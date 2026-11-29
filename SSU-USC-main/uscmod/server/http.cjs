@@ -2,9 +2,9 @@
 const { randomUUID } = require("node:crypto");
 const { isIP } = require("node:net");
 const { ServiceError } = require("./settings.cjs");
-const PUBLIC_ACTIONS = new Set(["studentActivateAccount"]);
+const PUBLIC_ACTIONS = new Set(["studentActivateAccount", "studentLoginWithId"]);
 const SURVEY_STUDENT_ACTIONS = new Set(["needsAssessmentPublic", "needsAssessmentSubmit"]);
-const ACTIONS = new Set(["reportingCapabilities","reportingPage","reportingExportAudit","reportingCaptureEligibility","participationStudents", "participationEligible", "participationAcademicGroups", "participationQR", "participationRegister", "participationLookup", "participationConfirm", "participationRoster", "participationHistory", ...PUBLIC_ACTIONS, ...SURVEY_STUDENT_ACTIONS, "officerDirectory", "officerCandidateFind", "officerAssignmentManage", "officerAssignments", "officerTracklist", "officerActivityList", "officerRecord", "officerReportSubmit", "officerModuleAction", "announcementDraftList", "announcementWorkflow", "accountReplace", "notificationReadList", "notificationReadMark", "needsAssessmentManage", "needsAssessmentList", "needsAssessmentResponses", "studentAnnualPreview", "studentAnnualApply", "studentAnnualResolve", "studentRegistrationLookup", "studentRegistrationIssue", "studentAnnualJob", "studentActivationResend", "studentRecordsList", "studentRecordDetail", "studentRecordSetStanding"]);
+const ACTIONS = new Set(["reportingCapabilities","reportingPage","reportingExportAudit","reportingCaptureEligibility","participationStudents", "participationEligible", "participationAcademicGroups", "participationQR", "participationRegister", "participationLookup", "participationConfirm", "participationRoster", "participationHistory", ...PUBLIC_ACTIONS, ...SURVEY_STUDENT_ACTIONS, "selfRegisterStudent", "studentRegistrationDraft", "enrollmentStatus", "enrollmentTermSave", "enrollmentEvidenceSubmit", "enrollmentReviewList", "enrollmentReviewEvidence", "enrollmentReviewDecide", "enrollmentPurgeExpired", "officerDirectory", "officerCandidateFind", "officerAssignmentManage", "officerAssignments", "officerTracklist", "officerActivityList", "officerRecord", "officerReportSubmit", "officerModuleAction", "announcementDraftList", "announcementWorkflow", "accountReplace", "notificationReadList", "notificationReadMark", "needsAssessmentManage", "needsAssessmentList", "needsAssessmentResponses", "studentAnnualPreview", "studentAnnualApply", "studentAnnualResolve", "studentRegistrationLookup", "studentRegistrationIssue", "studentAnnualJob", "studentActivationResend", "studentRecordsList", "studentRecordDetail", "studentRecordSetStanding"]);
 const STATUS = { "invalid-argument": 400, unauthenticated: 401, "permission-denied": 403, "not-found": 404, "already-exists": 409, "failed-precondition": 412, aborted: 409, "resource-exhausted": 429, unavailable: 503 };
 // Static categories only: never log raw exceptions or configuration values.
 function startupCategory(error) {
@@ -88,14 +88,16 @@ function createManagementHTTPHandler({ getRuntime, hosted = Boolean(process.env.
       }
       const request = { data, rawRequest: { ip: clientIP(req, hosted) } };
       if (PUBLIC_ACTIONS.has(action)) {
-        request.rawRequest.ip = await runtime.limitPublicRequest(action, request.rawRequest.ip);
+        request.rawRequest.ip = await runtime.limitPublicRequest(action, request.rawRequest.ip, data.studentId);
       } else {
         const match = /^Bearer ([^\s]+)$/.exec(req.headers.authorization || "");
         if (!match || match[1].length > 10000) throw new ServiceError("unauthenticated", "Please sign in first.");
         try { const token = await runtime.verifyIdToken(match[1]); request.auth = { uid: token.uid, token }; }
         catch { throw new ServiceError("unauthenticated", "Your session could not be verified. Sign in again."); }
       }
-      if (SURVEY_STUDENT_ACTIONS.has(action)) request.rawRequest.ip = await runtime.limitPublicRequest(action, request.rawRequest.ip);
+      if (SURVEY_STUDENT_ACTIONS.has(action) || ["selfRegisterStudent", "studentRegistrationDraft", "enrollmentEvidenceSubmit"].includes(action)) {
+        request.rawRequest.ip = await runtime.limitPublicRequest(action, request.rawRequest.ip, request.auth?.uid);
+      }
       const result = await runtime.handlers[action](request);
       send(200, { data: result });
     } catch (error) {

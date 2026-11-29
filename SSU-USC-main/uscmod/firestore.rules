@@ -89,6 +89,17 @@ service cloud.firestore {
         && ownProfile().accountStatus == "approved"
         && ownProfile().schoolProvisioned == true;
     }
+    function portalStudent() {
+      return schoolStudent() || (activeProfileRole("student")
+        && ownProfile().get("selfRegistered", false) == true
+        && ownProfile().get("accountRemoved", false) == false
+        && ownProfile().get("accountRemovalPending", false) == false
+        && request.auth.token.get("email_verified", false) == true);
+    }
+    function validActivityEligibility() {
+      let required = request.resource.data.get("requiresEnrollmentVerification", false);
+      return required is bool && (!required || request.resource.data.registrationMode == "internal");
+    }
     function verifiedStudent() {
       return schoolStudent() && ownProfile().isVerifiedStudent == true;
     }
@@ -244,11 +255,12 @@ service cloud.firestore {
     }
     match /events/{eventId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && validActivityEligibility();
+      allow delete: if isAdmin();
 
       // Students may read their own participation. Trusted API transactions own writes.
       match /registrations/{userId} {
-        allow read: if (schoolStudent() && ownUser(userId)) || isOfficerOrAdmin();
+        allow read: if (portalStudent() && ownUser(userId)) || isOfficerOrAdmin();
         // Schedules, eligibility, UID identity and attendance are validated atomically
         // by the authenticated participation API. Browser clients cannot bypass it.
         allow create, update, delete: if false;
@@ -257,11 +269,12 @@ service cloud.firestore {
 
     match /programs/{programId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update: if isAdmin() && validActivityEligibility();
+      allow delete: if isAdmin();
 
       // Program registrations follow the same trusted participation workflow.
       match /registrations/{userId} {
-        allow read: if (schoolStudent() && ownUser(userId)) || isOfficerOrAdmin();
+        allow read: if (portalStudent() && ownUser(userId)) || isOfficerOrAdmin();
         // Schedules, eligibility, UID identity and attendance are validated atomically
         // by the authenticated participation API. Browser clients cannot bypass it.
         allow create, update, delete: if false;
@@ -282,7 +295,7 @@ service cloud.firestore {
         || (isAdmin()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               "officerAssignmentId", "role", "officePosition", "officerPermissions", "officerPermissionSource", "roleEffectiveDate",
-              "yearLevel", "academicYear", "studentRecordId", "academicRevision",
+              "yearLevel", "academicYear", "studentRecordId", "academicRevision", "selfRegistered",
               "graduationImportId", "droppedImportId", "importRestrictionId", "standingManagedDisabled",
               "graduatedAtMs", "droppedAtMs", "accessRestoreImportId"
             ])
@@ -318,7 +331,7 @@ service cloud.firestore {
       allow list: if isOfficerOrAdmin();
 
       // Normal student login: create the first real tracked sign-in.
-      allow create: if (schoolStudent()
+      allow create: if (portalStudent()
         && uid() == studentUid
         && request.resource.data.keys().hasOnly([
           "studentUid", "department", "program", "signInCount", "firstSignInAt", "lastSignInAt"
@@ -359,7 +372,7 @@ service cloud.firestore {
                 && request.resource.data.firstSignInAt is timestamp
                 && request.resource.data.lastSignInAt is timestamp)));
 
-      allow update: if schoolStudent()
+      allow update: if portalStudent()
         && uid() == studentUid
         && resource.data.studentUid == uid()
         && request.resource.data.studentUid == uid()
@@ -402,7 +415,7 @@ service cloud.firestore {
         || isOfficerOrAdmin()
       );
       allow list: if signedIn() && (resource.data.studentUid == uid() || isOfficerOrAdmin());
-      allow create: if schoolStudent()
+      allow create: if portalStudent()
         && validComplaintIdentity(request.resource.data)
         && request.resource.data.studentUid == uid()
         && request.resource.data.studentId == get(/databases/$(database)/documents/users/$(uid())).data.studentId
@@ -511,12 +524,12 @@ service cloud.firestore {
     match /complaint_rate_limits/{userId} {
       allow get: if signedIn() && userId == uid();
       allow list: if false;
-      allow create: if schoolStudent()
+      allow create: if portalStudent()
         && userId == uid()
         && request.resource.data.keys().hasOnly(["studentUid", "lastSubmittedAt"])
         && request.resource.data.studentUid == uid()
         && request.resource.data.lastSubmittedAt == request.time;
-      allow update: if schoolStudent()
+      allow update: if portalStudent()
         && userId == uid()
         && resource.data.studentUid == uid()
         && request.resource.data.studentUid == uid()

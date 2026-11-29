@@ -91,6 +91,11 @@
   ],
   "fieldOverrides": [
     {
+      "collectionGroup": "enrollment_evidence_files",
+      "fieldPath": "bytes",
+      "indexes": []
+    },
+    {
       "collectionGroup": "deleted_announcements",
       "fieldPath": "expiresAt",
       "ttl": true,

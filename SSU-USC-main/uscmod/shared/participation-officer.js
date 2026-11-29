@@ -36,13 +36,31 @@ export function mountParticipationOfficer(source) {
     '<button type="button" class="participation-close" aria-label="Close camera scanner">×</button><h2>Scan attendance</h2>';
   styleParticipationDialog(cameraDialog);
   document.body.append(cameraDialog);
+  const profileDialog = document.createElement("dialog");
+  profileDialog.className = "participation-dialog";
+  profileDialog.setAttribute("aria-label", "Confirm student identity");
+  profileDialog.innerHTML = '<h2>Confirm student identity</h2><p data-identity-error role="status"></p><button type="button" data-cancel-profile autofocus>Cancel</button>';
+  styleParticipationDialog(profileDialog);
+  document.body.append(profileDialog);
+  const identityPanel = dialog.querySelector("[data-identity]");
+  const confirmButton = dialog.querySelector("[data-confirm]");
+  profileDialog.querySelector("[data-identity-error]").before(identityPanel);
+  profileDialog.append(confirmButton);
+  profileDialog.querySelector("[data-cancel-profile]").onclick = () => profileDialog.close();
+  profileDialog.addEventListener("cancel", event => { if (confirmButton.disabled) event.preventDefault(); });
+  profileDialog.addEventListener("close", () => {
+    if (pending) {
+      clearIdentity();
+      message.textContent = "Scan the student again to confirm their identity.";
+    }
+  });
   const scannerSection = dialog.querySelector("[data-scanner]"),
     scannerAnchor = document.createComment("scanner card"),
     messageAnchor = document.createComment("scanner status");
   scannerSection.before(scannerAnchor);
   dialog.querySelector(".participation-message").before(messageAnchor);
   const get = (selector) =>
-      dialog.querySelector(selector) || cameraDialog.querySelector(selector),
+      dialog.querySelector(selector) || cameraDialog.querySelector(selector) || profileDialog.querySelector(selector),
     message = get('[role="status"]');
   let eventId = "",
     rows = [],
@@ -95,6 +113,7 @@ export function mountParticipationOfficer(source) {
     pending = null;
     get("[data-identity]").replaceChildren();
     get("[data-confirm]").hidden = true;
+    if (profileDialog.open) profileDialog.close();
   }
   function selectPanel(scanner) {
     get("[data-roster]").hidden = scanner;
@@ -212,7 +231,7 @@ export function mountParticipationOfficer(source) {
       `<h4>${escape(p.fullName)}</h4><p>${escape(p.studentId)} · ${escape(p.college)}<br>${escape(p.program)} · ${escape(p.yearLevel)} · ${escape(p.section)}</p><p>${escape(result.registrationStatus)} · ${escape(studentStatus({ status: result.attendanceStatus }))}</p><p>Time-in: ${escape(manilaTime(result.timeInAtMs))} · Time-out: ${escape(manilaTime(result.timeOutAtMs))}</p>${confirmed ? "" : `<p>Compare the student’s physical school ID before confirming ${mode === "in" ? "time-in" : "time-out"}.</p>`}`;
     if (
       p.photoURL &&
-      /^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(p.photoURL)
+      /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p.photoURL)
     ) {
       const image = document.createElement("img");
       image.src = p.photoURL;
@@ -236,6 +255,8 @@ export function mountParticipationOfficer(source) {
       pending = result;
       renderIdentity(result, mode);
       get("[data-confirm]").hidden = false;
+      profileDialog.querySelector("[data-identity-error]").textContent = "";
+      profileDialog.showModal();
       message.textContent = "Identity confirmation required.";
     } catch (error) {
       message.textContent = error.message;
@@ -387,6 +408,7 @@ export function mountParticipationOfficer(source) {
     if (!pending || busy) return;
     busy = true;
     get("[data-confirm]").disabled = true;
+    profileDialog.querySelector("[data-cancel-profile]").disabled = true;
     const version = requestVersion;
     const identity = pending,
       activityId = eventId,
@@ -404,18 +426,14 @@ export function mountParticipationOfficer(source) {
       while (get("[data-recent]").children.length > 10)
         get("[data-recent]").lastElementChild.remove();
       clearIdentity();
-      renderIdentity(
-        { ...identity, ...result, attendanceStatus: result.status },
-        mode,
-        true,
-      );
       await load();
       message.textContent = entry.textContent;
     } catch (error) {
-      message.textContent = error.message;
+      profileDialog.querySelector("[data-identity-error]").textContent = error.message;
     } finally {
       busy = false;
       get("[data-confirm]").disabled = false;
+      profileDialog.querySelector("[data-cancel-profile]").disabled = false;
     }
   };
   get("tbody").addEventListener("click", async (event) => {

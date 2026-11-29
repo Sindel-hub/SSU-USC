@@ -9,6 +9,7 @@ import {
 import { doc, getDoc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 import { isActiveStudentStanding, studentStandingLabel } from "../../shared/student-standing.js";
 import { openSupabaseRecoveryPage, authenticateVerifiedGmailLogin, callStudentEmailService } from "../../shared/supabase-email-service.js";
+import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 
 const dom = {
   signinForm: document.getElementById("signinForm"),
@@ -162,7 +163,7 @@ async function resolveLoginCandidates(identifier) {
     // Manual accounts without institutional email use an internal Firebase alias.
     return [alias || `${id}@student.ssu-usc.local`];
   }
-  if (!isEmail(value)) throw new Error("Enter your institutional email address or your Student ID.");
+  if (!isEmail(value)) throw new Error("Enter your email address or Student ID.");
   const direct = normalizeEmail(value);
   const alias = await schoolAuthAliasForEmail(direct);
   return [alias || direct];
@@ -170,6 +171,8 @@ async function resolveLoginCandidates(identifier) {
 
 async function signInByIdentifier(identifier, password) {
   if (isPersonalGmail(identifier)) {
+    // Isolated previews use Firebase without the deployed email service.
+    if (globalThis.USC_ENVIRONMENT === "staging") return signInSecurely(normalizeEmail(identifier), password);
     // Server password proof selects the verified mapping first. Native Gmail is
     // eligible only when the server confirms no valid verified mapping exists.
     const account = await authenticateVerifiedGmailLogin(normalizeEmail(identifier), password);
@@ -187,6 +190,19 @@ async function signInByIdentifier(identifier, password) {
     catch (error) {
       lastError = error;
       if (!["auth/invalid-credential", "auth/wrong-password", "auth/user-not-found", "auth/invalid-email"].includes(error?.code)) throw error;
+    }
+  }
+  if (isStudentId(identifier) && candidates[0] === `${normalizeStudentId(identifier)}@student.ssu-usc.local`) {
+    let account;
+    try {
+      account = await hostedManagementCall("studentLoginWithId", { studentId: normalizeStudentId(identifier), password });
+    } catch (error) {
+      if (error.code === "resource-exhausted") throw error;
+    }
+    if (account?.uid && account.authEmail) {
+      const credential = await signInSecurely(account.authEmail, password);
+      if (credential.user.uid === account.uid) return credential;
+      await signOut(auth);
     }
   }
   throw lastError || Object.assign(new Error("Invalid school account or password."), { code: "auth/invalid-credential" });
@@ -212,8 +228,8 @@ function bindSignin() {
     event.preventDefault();
     const identifier = clean(dom.signinIdentifierInput?.value);
     const password = dom.signinPasswordInput?.value || "";
-    if (!identifier) return alert("Enter your institutional email or Student ID.");
-    if (!password) return alert("Enter your school-issued password.");
+    if (!identifier) return alert("Enter your email or Student ID.");
+    if (!password) return alert("Enter your password.");
 
     buttonState(true);
     try {
@@ -240,10 +256,19 @@ function bindSignin() {
 
       const profileSnap = await getDoc(doc(db, "users", user.uid));
       if (!profileSnap.exists()) {
+        if (!tokenRole && !credential.verifiedGmailUid && token.claims.firebase?.sign_in_provider === "password"
+          && isEmail(identifier) && normalizeEmail(user.email) === normalizeEmail(identifier)) {
+          location.assign("register.html");
+          return;
+        }
         await cleanupAndAlert("Your school account profile was not found. Contact the system administrator.");
         return;
       }
       const profile = profileSnap.data();
+      if (profile.selfRegistered === true && !user.emailVerified) {
+        await cleanupAndAlert("Confirm your registration email before signing in.");
+        return;
+      }
       const schoolIssuedEmail = profile.schoolProvisioned === true
         && ["student", "officer"].includes(profile.role)
         && normalizeEmail(identifier) === normalizeEmail(profile.institutionalEmail);
@@ -282,8 +307,8 @@ function bindSignin() {
     } catch (error) {
       console.error("Sign-in error:", error);
       if (["auth/invalid-credential","auth/wrong-password","auth/user-not-found"].includes(error.code)) {
-        alert("Invalid school account or password.");
-      } else if (error.code === "auth/too-many-requests") {
+        alert("Invalid email, Student ID, or password.");
+      } else if (["auth/too-many-requests","resource-exhausted"].includes(error.code)) {
         alert("Too many failed sign-in attempts. Wait before trying again or use password reset.");
       } else if (error.code === "auth/user-disabled") {
         alert("This account has been disabled. Contact the system administrator.");
@@ -300,7 +325,9 @@ function bindSignin() {
 
 function bindRecovery() {
   dom.forgotPasswordBtn?.addEventListener("click", () => {
-    openSupabaseRecoveryPage();
+    const recoveryPage = dom.forgotPasswordBtn.getAttribute?.("data-recovery-url");
+    if (recoveryPage) location.assign(recoveryPage);
+    else openSupabaseRecoveryPage();
   });
 }
 

@@ -60,6 +60,16 @@ html.usc-profile-scroll-locked,body.usc-profile-scroll-locked,body.usc-profile-d
 }
 
 /* School-account password management */
+.usc-profile-enrollment-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: #244fa2;
+  font-size: .85rem;
+  font-weight: 700;
+  text-underline-offset: .16em;
+}
+.usc-profile-password-card[hidden] { display: none; }
 .usc-profile-password-card {
   margin: 4px 22px 18px;
   padding: 16px;

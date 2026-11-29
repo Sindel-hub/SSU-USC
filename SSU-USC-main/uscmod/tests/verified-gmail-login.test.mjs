@@ -49,7 +49,7 @@ function browser({verified=true,returnedUid='school-uid',nativeGmail=false,nativ
  const elements={signinForm:form,signinIdentifier:{value:'personal@gmail.com'},signinPassword:{value:'correct-password',addEventListener:(event,fn)=>{handlers['password-'+event]=fn;}},forgotPasswordBtn:{addEventListener:(event,fn)=>{handlers.recover=fn;}}};
  const auth={currentUser:null},location={};
  const aliases=new Map([['id_001234',h.user.email],['email_'+createHash('sha256').update('student@ssu.edu.ph').digest('hex'),h.user.email]]);
- const ctx=vm.createContext({auth,db:{},crypto:webcrypto,TextEncoder,console,location,URL,
+ const ctx=vm.createContext({auth,db:{},crypto:webcrypto,TextEncoder,console,location,URL,URLSearchParams,
   document:{createElement:()=>({setAttribute:()=>{}}),getElementById:id=>elements[id]||null},alert:msg=>alerts.push(msg),
   sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},
   institutionalEmailForDisplay,isActiveStudentStanding,studentStandingLabel,
@@ -179,7 +179,7 @@ for(const change of [h=>h.profile.schoolProvisioned=false,h=>h.profile.instituti
 test('unverified school-issued email still requires the password',async()=>{
  const h=browser();h.elements.signinIdentifier.value='student@ssu.edu.ph';h.elements.signinPassword.value='incorrect';
  await h.handlers.submit({preventDefault(){}});
- assert.match(h.alerts.join(' '),/Invalid school account or password/);
+ assert.match(h.alerts.join(' '),/Invalid email, Student ID, or password/);
  assert.equal(h.auth.currentUser,null);
 });
 test('school-issued email cannot restore suspended access',async()=>{

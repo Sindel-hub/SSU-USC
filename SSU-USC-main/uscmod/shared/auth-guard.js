@@ -189,8 +189,9 @@ async function verifyProtectedPage() {
         if (profileRole !== role) { resolve(await fail("Your account role is being updated. Sign in again after the administrator completes the change.")); return; }
 
         if (role === "student") {
-          if (status !== "approved" || profile.schoolProvisioned !== true) {
-            resolve(await fail("This is not an active school-provisioned student account. Contact the system administrator.")); return;
+          const emailConfirmedRegistration = profile.selfRegistered === true && token.claims.email_verified === true;
+          if (status !== "approved" || (profile.schoolProvisioned !== true && !emailConfirmedRegistration)) {
+            resolve(await fail("This student account is not ready for portal access. Contact the system administrator.")); return;
           }
           const electionEligibility = await currentElectionEligibility(profile);
           if (isElectionProtectedPath() && electionEligibility.unavailable) {

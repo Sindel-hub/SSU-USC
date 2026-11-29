@@ -23,9 +23,14 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
     }
     if (out.startTime && out.endTime && out.endTime <= out.startTime) fail("End time must follow start time.");
     out.registrationMode = input.registrationMode;
+    out.requiresEnrollmentVerification = input.requiresEnrollmentVerification === true;
+    if (out.requiresEnrollmentVerification && out.registrationMode !== "internal") fail("Enrollment verification requires portal registration.");
     if (!["internal", "external", "none"].includes(out.registrationMode)) fail("Invalid registration mode.");
     if ((!previous || previous.participationVersion === 1) && input.participationVersion !== 1) {
       fail("Configure internal registration and attendance schedules before publishing.");
+    }
+    if (previous?.participationStarted && out.requiresEnrollmentVerification !== (previous.requiresEnrollmentVerification === true)) {
+      fail("Registration has started. Enrollment eligibility cannot be changed.");
     }
     const deadline = input.participationVersion === 1 ? input.registrationClosesAtMs : input.registrationDeadlineMs;
     // Existing closed registration deadlines may be preserved during unrelated edits; never accept a newly entered past deadline.

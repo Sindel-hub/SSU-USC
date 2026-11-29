@@ -93,7 +93,14 @@ export function createGmailPasswordAuthenticator(deps) {
         const auth = await deps.authUser(targetUid);
         const profile = await deps.profile(targetUid);
         if (!owner || owner.uid !== targetUid || !auth || auth.uid !== targetUid || auth.disabled
-            || auth.email !== user.email || !deps.activeNativeProfile?.(profile)) return {status:401, body:{ok:false, message:GMAIL_LOGIN_FAILURE}};
+            || auth.email !== user.email) return {status:401, body:{ok:false, message:GMAIL_LOGIN_FAILURE}};
+        const unfinishedRegistration = profile === null && normalized(auth.email) === normalized(input.email);
+        const registeredStudent = profile?.selfRegistered === true && profile.role === 'student'
+          && profile.accountStatus === 'approved' && profile.isActive === true && profile.studentStanding === 'active'
+          && !profile.accountRemoved && !profile.accountRemovalPending && auth.emailVerified === true;
+        if (!unfinishedRegistration && !registeredStudent && !deps.activeNativeProfile?.(profile)) {
+          return {status:401, body:{ok:false, message:GMAIL_LOGIN_FAILURE}};
+        }
         account = {uid:targetUid, authEmail:auth.email};
         loginMethod = 'firebase-native';
       }

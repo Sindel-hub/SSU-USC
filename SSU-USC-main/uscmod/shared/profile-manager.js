@@ -591,6 +591,10 @@ function createDrawer() {
         <p class="usc-profile-photo-help">JPG, PNG or WebP. Maximum 5 MB.</p>
       </div>
     </div>
+    <section id="uscProfileEnrollment" class="usc-profile-password-card" hidden aria-label="Enrollment verification">
+      <div class="usc-profile-password-head"><strong>Enrollment verification</strong></div>
+      <a class="usc-profile-enrollment-link" href="${new URL('../dashboard/student-access.html#enrollmentVerification', import.meta.url).href}">Upload a form or view your status</a>
+    </section>
     <form id="uscProfileForm" class="usc-profile-form">
       <label>Full Name<input id="uscProfileFullName" type="text" maxlength="80" autocomplete="name" /></label>
       <label>Email Address<input id="uscProfileEmail" type="text" readonly /></label>
@@ -665,6 +669,7 @@ function fillDrawer(profile) {
   document.getElementById("uscProfilePosition").value = profile.officePosition || (profile.role === "admin" ? "System Administrator" : "Not applicable");
   document.getElementById("uscProfileStudentIdRow").hidden = !profile.studentId;
   document.getElementById("uscProfilePositionRow").hidden = profile.role === "student";
+  document.getElementById("uscProfileEnrollment").hidden = profile.role !== "student";
   const institutionalSettings = document.getElementById("institutionalEmailSettings");
   if (institutionalSettings) institutionalSettings.hidden = !["student", "officer"].includes(profile.role);
   const gmailSettings = document.getElementById("gmailSettings");

@@ -70,6 +70,38 @@ test('oversized or malformed credentials consume a budget but return no identity
   const h=fixture();assert.equal((await h.run(input)).status,401);assert.deepEqual(h.calls,['budget']);
  }
 });
+test('native Gmail can finish registration or sign in after email confirmation',async()=>{
+ const h=fixture();
+ h.revoke();
+ h.user.email=valid.email;
+ h.deps.authByEmail=async()=>h.user;
+ const active={role:'student',selfRegistered:true,isActive:true,accountStatus:'approved',studentStanding:'active'};
+ h.deps.profile=async()=>active;
+ h.user.emailVerified=true;
+ assert.equal((await h.run(valid)).body.loginMethod,'firebase-native');
+ h.user.emailVerified=false;
+ assert.equal((await h.run(valid)).status,401);
+ h.user.emailVerified=true;
+ assert.equal((await h.run({...valid,password:'wrong'})).status,401);
+ active.accountRemovalPending=true;
+ assert.equal((await h.run(valid)).status,401);
+ h.deps.profile=async()=>null;
+ assert.equal((await h.run(valid)).body.loginMethod,'firebase-native');
+ h.user.email='different@gmail.com';
+ assert.equal((await h.run(valid)).status,401);
+});
+test('an existing verified Gmail mapping still decides which UID can sign in',async()=>{
+ const h=fixture();
+ const native={uid:'native-student',email:valid.email,emailVerified:true};
+ h.deps.authByEmail=async()=>native;
+ let provenEmail;
+ h.deps.passwordIdentity=async email=>{
+  provenEmail=email;
+  return {uid:native.uid};
+ };
+ assert.equal((await h.run(valid)).status,401);
+ assert.equal(provenEmail,h.user.email);
+});
 test('frontend rejects legacy successful metadata responses without the password-proof protocol',async()=>{
  const source=fs.readFileSync(new URL('../shared/supabase-email-service.js',import.meta.url),'utf8')
   .replace(/import\s+[\s\S]*?from\s+["'][^"']+["'];/g,'').replace(/export /g,'')

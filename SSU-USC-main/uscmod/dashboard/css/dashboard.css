@@ -13,6 +13,49 @@ body.student-app-shell ::-webkit-scrollbar-thumb { background:var(--student-scro
 body.student-app-shell ::-webkit-scrollbar-thumb:hover { background:rgba(18,52,80,.68); }
 body.student-app-shell ::-webkit-scrollbar-corner { background:transparent; }
 
+.student-enrollment-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  margin: 12px 0 16px;
+  padding: 13px 16px;
+  border: 1px solid #d9e5f3;
+  border-radius: 14px;
+  background: #f4f8ff;
+  color: #183c65;
+}
+.student-enrollment-info { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.student-enrollment-icon {
+  flex: 0 0 38px;
+  display: grid;
+  place-items: center;
+  height: 38px;
+  border-radius: 9px;
+  color: #2256ad;
+  background: #e2edff;
+}
+.student-enrollment-info h2 { margin: 0; font-size: 1rem; }
+.student-enrollment-info p { margin: 3px 0 0; color: #4c6582; font-size: .88rem; }
+.student-enrollment-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 13px; }
+.student-enrollment-actions a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  font-size: .89rem;
+  font-weight: 750;
+  color: #244fa2;
+}
+.student-enrollment-actions a:first-child {
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #244fa2;
+  color: #fff;
+  text-decoration: none;
+}
+.student-enrollment-actions a:first-child:hover { background: #173d86; }
+
 :root {
   --usc-blue: #0c9fe0;
   --usc-cyan: #1bb7ec;

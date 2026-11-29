@@ -14,9 +14,23 @@ import {
 } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 import { signOut } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
 import { callSecure, hydrateMediaImages, resolveMediaUrl } from "../../shared/security-client.js";
+import { hostedManagementCall } from "../../shared/hosted-management-client.js";
+import { canUploadEnrollment, enrollmentStatusLabel } from "../../shared/enrollment-status.js";
 
 const uscAuthAllowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (uscAuthAllowed !== true) await new Promise(() => {});
+
+const enrollmentSummary = document.getElementById("dashboardEnrollmentStatus");
+const enrollmentAction = document.getElementById("dashboardEnrollmentAction");
+if (enrollmentSummary && enrollmentAction) {
+  hostedManagementCall("enrollmentStatus").then(result => {
+    const state = enrollmentStatusLabel(result.status);
+    enrollmentSummary.textContent = result.term ? state : state + " · Submissions are closed";
+    enrollmentAction.textContent = canUploadEnrollment(result) ? "Upload enrollment form" : "View enrollment verification";
+  }).catch(() => {
+    enrollmentSummary.textContent = "Open enrollment verification to check your status.";
+  });
+}
 
 
 const SESSION_FLAG_KEY = "activeSession";

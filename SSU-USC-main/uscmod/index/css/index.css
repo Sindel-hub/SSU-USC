@@ -1106,3 +1106,31 @@ img,svg{max-width:100%}
 /* Center the existing card without changing its dimensions or authentication UI. */
 .login-page { justify-content:center; padding-inline:18px; }
 .login-page .glass-panel { margin-inline:auto; }
+
+.login-page .signin-stack .forgot-password-btn {
+  align-self: center;
+  margin: -3px 0 0;
+  padding: 4px 10px;
+  min-height: 28px;
+  text-align: center;
+  text-underline-offset: .18em;
+}
+.login-page .signin-stack .forgot-password-btn:hover { text-decoration: underline; }
+.login-page .signin-stack .signin-btn { margin-top: 0; }
+.login-page .create-account-btn {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: .5rem 1rem;
+  border: 1px solid #ffffff85;
+  border-radius: 14px;
+  background: #122f5738;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.login-page .create-account-btn:hover { background: #122f577d; }
+.login-page .create-account-btn:focus-visible,
+.login-page .forgot-password-btn:focus-visible { outline: 3px solid #a5e5ff; outline-offset: 3px; }
