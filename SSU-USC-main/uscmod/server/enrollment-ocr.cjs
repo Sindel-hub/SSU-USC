@@ -1,5 +1,6 @@
 
 'use strict';
+const { accessSync } = require('node:fs');
 const path = require('node:path');
 const { canonicalDepartment, canonicalProgram } = require('../functions/student-records-model.js');
 
@@ -95,17 +96,35 @@ async function inspectEnrollmentImage(bytes, identity, term) {
   if (activeWorkers >= 2) return { outcome: 'unavailable', fields: {} };
   activeWorkers++;
   let worker;
+  let stage = 'assets';
   try {
+    // The OCR worker chooses its WebAssembly variant at runtime. Keep all LSTM
+    // variants and their full-core counterparts visible to the deployer's file tracer.
+    accessSync(require.resolve('tesseract.js-core/tesseract-core.wasm'));
+    accessSync(require.resolve('tesseract.js-core/tesseract-core-simd.wasm'));
+    accessSync(require.resolve('tesseract.js-core/tesseract-core-relaxedsimd.wasm'));
+    accessSync(require.resolve('tesseract.js-core/tesseract-core-lstm.wasm'));
+    accessSync(require.resolve('tesseract.js-core/tesseract-core-simd-lstm.wasm'));
+    accessSync(require.resolve('tesseract.js-core/tesseract-core-relaxedsimd-lstm.wasm'));
+    const workerPath = require.resolve('tesseract.js/src/worker-script/node/index.js');
+    const langPath = path.dirname(require.resolve('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz'));
     const { createWorker, OEM, PSM } = require('tesseract.js');
-    const language = path.join(path.dirname(require.resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int');
-    worker = await createWorker('eng', OEM.LSTM_ONLY, { langPath: language, cacheMethod: 'none', errorHandler() {} });
+    stage = 'worker';
+    worker = await createWorker('eng', OEM.LSTM_ONLY, { workerPath, langPath, cacheMethod: 'none', errorHandler() {} });
     await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO });
+    stage = 'recognition';
     const { data } = await worker.recognize(bytes, {}, { tsv: true, text: false });
     return compareEnrollment(tsvLines(data.tsv), identity, term);
-  } catch {
+  } catch (error) {
+    if (stage === 'recognition' && /Error attempting to read image\./.test(String(error))) {
+      return { outcome: 'unreadable', fields: {} };
+    }
+    // Runtime logs contain no student details, document text, or original errors.
+    console.warn('Enrollment OCR failed at stage: ' + stage);
     return { outcome: 'unavailable', fields: {} };
   } finally {
     try { await worker?.terminate(); }
+    catch { console.warn('Enrollment OCR worker could not shut down.'); }
     finally { activeWorkers--; }
   }
 }

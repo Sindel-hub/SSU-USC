@@ -4,6 +4,7 @@ import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 const id = name => document.getElementById(name);
 const status = id('reviewStatus'), termForm = id('enrollmentTermForm'), queue = id('enrollmentQueue');
 const pending = id('pendingEvidence'), panel = id('evidenceReview'), image = id('reviewEvidenceImage');
+const imageError = id('reviewEvidenceImageError');
 const decision = id('evidenceDecision'), more = id('moreEvidence'), refresh = id('refreshEvidence');
 const fieldNames = {
   university: 'University', studentId: 'Student ID', fullName: 'Student name', academicYear: 'Academic year',
@@ -45,6 +46,7 @@ async function showEvidence(entry, button) {
   const ticket = ++imageRequest;
   selected = null;
   panel.hidden = true;
+  image.hidden = imageError.hidden = true;
   image.removeAttribute('src');
   button.disabled = true;
   try {
@@ -56,10 +58,16 @@ async function showEvidence(entry, button) {
     id('evidenceIdentity').textContent = [identity.fullName, identity.studentId, identity.college, identity.program, identity.yearLevel, identity.section].filter(Boolean).join(' · ');
     decision.reset();
     showComparison(result.comparison);
-    image.src = 'data:' + result.mime + ';base64,' + result.image;
     panel.hidden = false;
     id('reviewEvidenceTitle').focus();
     message('');
+    image.src = 'data:' + result.mime + ';base64,' + result.image;
+    try {
+      await image.decode();
+      if (ticket === imageRequest) image.hidden = false;
+    } catch {
+      if (ticket === imageRequest) imageError.hidden = false;
+    }
   } catch (error) {
     if (ticket === imageRequest) message(error.message, true);
   } finally {

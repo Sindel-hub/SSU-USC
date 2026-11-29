@@ -52,7 +52,8 @@
         <p id="ocrSummary"></p>
         <dl id="ocrFields"></dl>
       </section>
-      <img id="reviewEvidenceImage" class="access-evidence" alt="Submitted SSU enrollment form">
+      <img id="reviewEvidenceImage" class="access-evidence" alt="Submitted SSU enrollment form" hidden>
+      <p id="reviewEvidenceImageError" role="status" hidden>The enrollment image could not be displayed. You can request a new submission below.</p>
       <form id="evidenceDecision">
         <label class="access-field">Decision
           <select name="decision" required><option value="" selected disabled>Choose a decision</option><option value="verified">Verify for this semester</option><option value="resubmit">Request a new submission</option><option value="rejected">Reject for this semester</option></select>
@@ -62,6 +63,6 @@
       </form>
     </section>
   </main>
-  <script type="module" src="review.js?v=ocr-2"></script>
+  <script type="module" src="review.js?v=ocr-3"></script>
 </body>
 </html>

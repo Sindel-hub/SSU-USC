@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { compareEnrollment } = require('../server/enrollment-ocr.cjs');
+const { compareEnrollment, inspectEnrollmentImage } = require('../server/enrollment-ocr.cjs');
 
 const identity = {
   studentId: '001231', fullName: 'Ana Mariá Sample', college: 'College of Engineering',
@@ -38,4 +38,12 @@ test('outdated or unreadable forms call for resubmission', () => {
   const old = recognized(expected.map(value => value.replace('2026-27', '2025-26')));
   assert.equal(compareEnrollment(old, identity, term).outcome, 'outdated');
   assert.equal(compareEnrollment([], identity, term).outcome, 'unreadable');
+});
+
+test('packaged OCR opens a valid PNG and recognizes a blank form as unreadable', async () => {
+  const blank = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABeSURBVGhD7c+xDQAwCMAw/n+63XnAQorHbJl33OxwTQNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgPaB8pT0sJ143N+AAAAAElFTkSuQmCC',
+    'base64'
+  );
+  assert.equal((await inspectEnrollmentImage(blank, identity, term)).outcome, 'unreadable');
 });

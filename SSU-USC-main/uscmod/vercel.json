@@ -33,8 +33,7 @@
   ],
   "functions": {
     "api/management.js": {
-      "maxDuration": 300,
-      "includeFiles": "node_modules/{tesseract.js/src/worker-script/**,tesseract.js-core/**,@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz}"
+      "maxDuration": 300
     }
   }
 }
