@@ -70,6 +70,8 @@ body:has(.engagement-report-dialog[open]) { overflow:hidden !important; }
 .engagement-record-body dd { font-size:13px; line-height:1.6; margin:4px 0 0; overflow-wrap:anywhere; }
 .engagement-record-body p { font-size:13px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
 .engagement-record-body h3 { font-size:14px; margin:18px 0 12px; }
+.engagement-record-body > h3:first-child { margin-top:0; }
+.engagement-record-actions { display:flex; justify-content:flex-end; margin-top:16px; }
 .engagement-table-scroll { overflow-x:auto; }
 .engagement-table-scroll table { width:100%; border-collapse:collapse; text-align:left; font-size:12px; }
 .engagement-table-scroll :is(th,td) { padding:10px; border-bottom:1px solid #e2eaf3; line-height:1.6; vertical-align:top; min-width:100px; overflow-wrap:anywhere; }
@@ -129,7 +131,7 @@ body.officer-app-shell:is(.event-management-page,.program-management-page) .hero
  .engagement-chart-panel .engagement-legend,.engagement-chart-panel .engagement-chart-total { margin-top:12px; }
 }
 
-/* A single centered landscape dialog hosts all record analytics. */
+/* The activity list remains in a landscape dialog while a separate window shows analytics. */
 .engagement-report-dialog[open] {
   position:fixed; inset:0; margin:auto !important;
   width:min(1320px,92vw); max-width:92vw; max-height:90dvh;

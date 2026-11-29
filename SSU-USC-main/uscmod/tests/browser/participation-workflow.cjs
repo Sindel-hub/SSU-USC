@@ -11,7 +11,7 @@ const server = http.createServer((req, res) => {
   const name = new URL(req.url, "http://localhost").pathname;
   if (name === "/")
     return res.end(
-      "<!doctype html><main id='report'></main><div id='form'></div>",
+      "<!doctype html><body style='font-family:Arial,sans-serif'><main id='report'></main><div id='form'></div>",
     );
   const file = path.join(root, name);
   if (
@@ -59,13 +59,14 @@ const server = http.createServer((req, res) => {
           contentType: "text/javascript",
           body: `export async function hostedManagementCall(action, args) {
           if (action === "reportingExportAudit") return { generatedBy: "Test Officer", atMs: Date.now() };
-          if (action !== "reportingPage" || args.source !== "${source}" || args.eventId !== "selected")
+          if (action !== "reportingPage" || args.source !== "${source}" || !["selected", "other"].includes(args.eventId))
             throw Error("Wrong activity");
           globalThis.analyticsReads++;
-          const out = args.since != null ? globalThis.deltaRows : globalThis.fixtureRows;
+          const out = args.eventId === "other" ? globalThis.otherRows :
+            args.since != null ? globalThis.deltaRows : globalThis.fixtureRows;
           const offset = Number(args.after || 0);
           return { rows: out.slice(offset, offset + 40), next: offset+40 < out.length ? String(offset+40) : null,
-            event: { id: "selected", source: args.source, title: "Selected Activity", venue: "USC Hall",
+            event: { id: args.eventId, source: args.source, title: args.eventId === "other" ? "Other Activity" : "Selected Activity", venue: "USC Hall",
               eventDate: "2026-11-29", timeOutClosesAtMs: Date.now()+3600000 }, nowMs: Date.now(), mayViewRecords: true };
         }`,
         }),
@@ -100,12 +101,13 @@ const server = http.createServer((req, res) => {
           academicSnapshot: {
             fullName: i === 1 ? "A Sample Student" : "Sample Student " + i,
             studentId: String(i).padStart(5, "0"),
-            college: "College of Arts and Sciences",
-            program: "BSIT",
-            yearLevel: "Fourth Year",
-            section: "4A",
+            college: i === 51 ? "College of Education" : "College of Arts and Sciences",
+            program: i === 51 ? "BSEd" : i === 52 ? "BS Psychology" : "BSIT",
+            yearLevel: i === 51 || i === 53 ? "Second Year" : i === 52 ? "Third Year" : "Fourth Year",
+            section: ({51: "2A", 52: "3A", 53: "2A", 54: "4B"})[i] || "4A",
           },
         }));
+        globalThis.otherRows = [fixtureRows[51]];
         mountEngagementAnalytics(document.querySelector("#report"), {
           kind: source,
           canGenerate: () => true,
@@ -117,12 +119,18 @@ const server = http.createServer((req, res) => {
               eventDate: "2026-11-29",
               venue: "USC Hall",
               category: "Test",
+              audience: "All Students",
+              registrationMode: "internal",
               status: "Published",
               startTime: "08:00",
               endTime: "18:00",
             },
+            { id: "other", title: "Other Activity", eventDate: "2026-11-30", status: "Published", registrationMode: "internal" },
           ],
-          new Map(),
+          new Map([
+            ["selected", { state: "ready", records: fixtureRows.map((row) => row.academicSnapshot) }],
+            ["other", { state: "ready", records: otherRows.map((row) => row.academicSnapshot) }],
+          ]),
         );
         const real = new DOMParser().parseFromString(
           await fetch(`/usc-admin/${source}/${source}.html`).then((response) =>
@@ -135,6 +143,7 @@ const server = http.createServer((req, res) => {
         globalThis.formBinding = bindParticipationForm(form, source);
       }, source);
       const form = page.locator("#eventForm");
+      assert.equal(await form.getByText("Registration Method", { exact: true }).count(), 0);
       assert.equal(
         await form
           .locator("#eventRegistrationMode,[data-reporting-term]")
@@ -196,19 +205,39 @@ const server = http.createServer((req, res) => {
         .getByRole("button", { name: "View Detailed Analytics" })
         .click();
       const report = page.locator(".engagement-report-dialog");
-      await report.locator("[data-record]").selectOption("selected");
       const card = report.locator('[data-report-id="selected"]');
+      const other = report.locator('[data-report-id="other"]');
       await card.locator("summary").click();
+      if (process.env.SSU_REVIEW_ARTIFACTS)
+        await report.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `activity-scope-${source}-details.png`) });
+      await other.locator("summary").click();
+      assert.equal(await card.getAttribute("open"), null);
+      assert.equal(await page.evaluate(() => analyticsReads), 0);
+      await other.getByRole("button", { name: "View Analytics" }).click();
+      await page.locator(".ma-report-heading h3").filter({ hasText: "Other Activity" }).waitFor();
+      assert.equal(await page.locator(".ma-summary article").first().locator("strong").innerText(), "1");
+      await page.keyboard.press("Escape");
+      await other.getByRole("button", { name: "View Analytics" }).waitFor();
+      assert.equal(await other.getAttribute("open"), "");
+      assert.equal(await other.getByRole("button", { name: "View Analytics" }).evaluate((button) => button === document.activeElement), true);
+      await report.locator("[data-record]").selectOption("selected");
+      await card.locator("summary").click();
+      assert.equal(await card.getByRole("heading", { name: source === "events" ? "Event Details" : "Program Details" }).count(), 1);
+      assert.equal(await card.locator("dl").getByText("USC Hall", { exact: true }).count(), 1);
       assert.equal(
         await card.locator(".module-analytics-panel,table").count(),
         0,
       );
-      assert.equal(await page.evaluate(() => analyticsReads), 0);
+      assert.equal(await page.evaluate(() => analyticsReads), 1);
       await card.getByRole("button", { name: "View Analytics" }).click();
       const analytics = page.getByRole("dialog", {
         name: "Activity data analytics",
       });
-      await analytics.locator(".ma-doughnut").waitFor();
+      await analytics.locator(".ma-program-pie").waitFor();
+      assert.equal(await analytics.locator(".ma-report-heading h3").innerText(), "Selected Activity");
+      assert.equal(await analytics.locator(".ma-breadcrumb [aria-current]").innerText(), "University-wide");
+      assert.equal(await analytics.locator("[data-section]").count(), 0);
+      assert.equal(await analytics.locator(".ma-program-legend").getByText("BSEd", { exact: true }).count(), 1);
       assert.equal(await analytics.locator("[data-program]").count(), 0);
       assert.equal(
         await analytics
@@ -229,10 +258,26 @@ const server = http.createServer((req, res) => {
       await analytics
         .locator("[data-department]")
         .selectOption("College of Arts and Sciences");
+      const registered = analytics.locator(".ma-summary article").first().locator("strong");
+      assert.equal(await registered.innerText(), "54");
+      assert.equal(await analytics.locator(".ma-program-legend").getByText("BSEd", { exact: true }).count(), 0);
       await analytics.locator('[data-program="BSIT"]').click();
+      assert.equal(await registered.innerText(), "53");
+      assert.equal(await analytics.locator('[data-year="3"]').isDisabled(), true);
+      assert.equal(await analytics.locator("[data-section]").count(), 0);
       assert.equal(await page.getByRole("dialog").count(), 1);
       await analytics.locator('[data-year="4"]').click();
+      assert.equal(await registered.innerText(), "52");
       await analytics.locator('[data-section="4A"]').click();
+      assert.equal(await registered.innerText(), "51");
+      assert.equal(await analytics.locator(".ma-breadcrumb [aria-current]").innerText(), "4A");
+      if (process.env.SSU_REVIEW_ARTIFACTS) {
+        await analytics.evaluate((node) => { node.scrollTop = 0; });
+        await analytics.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `activity-scope-${source}-department.png`) });
+      }
+      await analytics.getByRole("button", { name: "University-wide" }).click();
+      assert.equal(await registered.innerText(), "55");
+      assert.equal(await analytics.locator("[data-section]").count(), 0);
       await analytics
         .locator("[data-record-status]")
         .selectOption("Registered");
@@ -315,7 +360,7 @@ const server = http.createServer((req, res) => {
         await analytics.screenshot({
           path: path.join(
             process.env.SSU_REVIEW_ARTIFACTS,
-            `participation-workflow-${source}.png`,
+            `activity-scope-${source}-university.png`,
           ),
         });
       }
