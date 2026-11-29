@@ -306,16 +306,6 @@ function openPublishedDetails(card) {
   details.className = 'event-full-detail-info';
   for (const node of [...content.childNodes]) if (node !== image) details.append(node);
   if (image) { const media=document.createElement('div');media.className='event-full-detail-media';media.append(image);content.prepend(media); }
-  if (hasOfficerPermission("reports.generate")) {
-    const analytics = document.createElement("button");
-    analytics.type = "button";
-    analytics.className = "btn-primary";
-    analytics.textContent = "Data Analytics";
-    analytics.setAttribute("aria-haspopup", "dialog");
-    const activityId = fullDetailId;
-    analytics.onclick = () => openActivityAnalytics(fullDetailDialog, analytics, "programs", activityId, () => hasOfficerPermission("reports.generate"));
-    details.append(analytics);
-  }
   content.append(details);
   content.classList.toggle('has-media', Boolean(image));
   content.scrollTop = 0;
@@ -326,6 +316,12 @@ function openPublishedDetails(card) {
 recentEventsList?.addEventListener('click', event => {
   const card = event.target.closest('.event-published-card[data-record-id]');
   if (!card) return;
+  const analytics = event.target.closest('[data-open-analytics]');
+  if (analytics) {
+    const canGenerate = () => hasOfficerPermission("reports.generate");
+    if (canGenerate()) openActivityAnalytics(null, analytics, "programs", card.dataset.recordId, canGenerate);
+    return;
+  }
   if (event.target.closest('[data-view-details]')) { openPublishedDetails(card); return; }
   if (!event.target.closest('button, a, input, select, textarea, .event-card-actions')) openPublishedDetails(card);
 });
@@ -412,6 +408,8 @@ function renderEvents(events) {
             ${mode === "external" && isValidExternalUrl(eventItem.externalRegistrationUrl) ? `<a href="${escapeHtml(eventItem.externalRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Open registration link</a>` : ""}
           </template>
           <div class="event-card-actions">
+            <button class="mini-btn light" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog">View Details</button>
+            ${hasOfficerPermission("reports.generate") ? '<button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>' : ''}
             ${participantButton}
             <button class="mini-btn danger" type="button" data-delete-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Archive</button>
             <button class="mini-btn light" type="button" data-edit-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage">Edit</button>

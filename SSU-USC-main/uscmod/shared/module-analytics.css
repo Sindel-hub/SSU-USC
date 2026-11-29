@@ -526,7 +526,6 @@ dialog.ma-modal { box-sizing: border-box; }
 .module-analytics-panel .ma-summary article:nth-child(4) { border-top-color: #aebded; }
 .module-analytics-panel .ma-summary article:nth-child(5) { border-top-color: #ecd092; }
 .module-analytics-panel .ma-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.module-analytics-panel .ma-status-wide { grid-column: auto; }
 .module-analytics-panel .ma-rate-card {
   justify-content: center;
   flex-wrap: wrap;
@@ -534,10 +533,55 @@ dialog.ma-modal { box-sizing: border-box; }
   padding: 12px 0 4px;
 }
 .module-analytics-panel .ma-doughnut { width: clamp(112px, 13vw, 154px); }
-@media (min-width: 1120px) {
-  .module-analytics-panel .ma-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr); }
-  .module-analytics-panel .ma-status-wide { grid-column: span 2; }
-}
 @media (max-width: 700px) {
   .module-analytics-panel .ma-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+dialog.ma-modal {
+  width: min(1320px, calc(100vw - 40px));
+  max-height: calc(100dvh - 48px);
+}
+.module-analytics-panel .ma-overall { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
+.module-analytics-panel .ma-breadcrumb:empty { display: none; }
+.module-analytics-panel .ma-overall + .ma-breadcrumb:empty + .ma-grid { margin-top: 16px; }
+.module-analytics-panel .ma-pair { height: clamp(155px, 23vh, 255px); }
+.module-analytics-panel .ma-pair span { width: clamp(16px, 3vw, 40px); }
+.module-analytics-panel .ma-count-chart button { flex-basis: 72px; }
+.module-analytics-panel .ma-metric-row .ma-progress { height: 12px; }
+@media (max-width: 850px) {
+  .module-analytics-panel .ma-overall { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  dialog.ma-modal { width: calc(100vw - 24px); padding: 12px; }
+}
+
+.module-analytics-panel .ma-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.module-analytics-panel .ma-breadcrumb:empty + .ma-reference-grid { margin-top: 16px; }
+.module-analytics-panel .ma-reference-grid > section { box-shadow: none; }
+.ma-reference-grid .ma-count-chart { margin-top: 8px; }
+.ma-reference-grid .ma-count-chart button { flex: 1 0 50px; }
+.ma-reference-grid .ma-count-chart button:disabled { opacity: .55; }
+.ma-program-pie {
+  width: min(100%, 208px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin: 8px auto 12px;
+}
+.ma-program-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 4px;
+  max-height: 110px;
+  overflow: auto;
+}
+.ma-program-legend button, .ma-section-bar {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.ma-program-legend button { grid-template-columns: 9px minmax(0, 1fr) auto; }
+.ma-program-legend button:disabled { color: inherit; opacity: 1; cursor: default; }
+.ma-program-legend i { width: 9px; height: 9px; border-radius: 2px; }
+.ma-section-bar { width: 100%; grid-template-columns: minmax(38px, auto) minmax(0, 1fr) auto; margin: 6px 0; }
+.ma-section-bar .ma-progress { margin: 0; }
