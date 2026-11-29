@@ -1,3 +1,5 @@
+import { announceAttendanceChange } from "./attendance-updates.js";
+import { studentStatus } from "./student-participation.mjs";
 import { showParticipationExport } from "./participation-export.js";
 import {
   styleParticipationDialog,
@@ -204,6 +206,21 @@ export function mountParticipationOfficer(source) {
       requestVersion++;
     }
   });
+  function renderIdentity(result, mode, confirmed = false) {
+    const p = result.student;
+    get("[data-identity]").innerHTML =
+      `<h4>${escape(p.fullName)}</h4><p>${escape(p.studentId)} · ${escape(p.college)}<br>${escape(p.program)} · ${escape(p.yearLevel)} · ${escape(p.section)}</p><p>${escape(result.registrationStatus)} · ${escape(studentStatus({ status: result.attendanceStatus }))}</p><p>Time-in: ${escape(manilaTime(result.timeInAtMs))} · Time-out: ${escape(manilaTime(result.timeOutAtMs))}</p>${confirmed ? "" : `<p>Compare the student’s physical school ID before confirming ${mode === "in" ? "time-in" : "time-out"}.</p>`}`;
+    if (
+      p.photoURL &&
+      /^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(p.photoURL)
+    ) {
+      const image = document.createElement("img");
+      image.src = p.photoURL;
+      image.alt = "Student profile";
+      image.className = "participation-photo";
+      get("[data-identity]").prepend(image);
+    }
+  }
   async function lookup(qr) {
     if (busy || pending || !dialog.open) return;
     const mode = get("[data-mode]").value;
@@ -217,19 +234,7 @@ export function mountParticipationOfficer(source) {
       const result = await request("participationLookup", { qr, mode });
       if (version !== requestVersion || !dialog.open) return;
       pending = result;
-      const p = result.student;
-      get("[data-identity]").innerHTML =
-        `<h4>${escape(p.fullName)}</h4><p>${escape(p.studentId)} · ${escape(p.college)}<br>${escape(p.program)} · ${escape(p.yearLevel)} · ${escape(p.section)}</p><p>${escape(result.registrationStatus)} · ${escape(result.attendanceStatus)}</p><p>Compare the student’s physical school ID before confirming ${mode === "in" ? "time-in" : "time-out"}.</p>`;
-      if (
-        p.photoURL &&
-        /^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/.test(p.photoURL)
-      ) {
-        const image = document.createElement("img");
-        image.src = p.photoURL;
-        image.alt = "Student profile";
-        image.className = "participation-photo";
-        get("[data-identity]").prepend(image);
-      }
+      renderIdentity(result, mode);
       get("[data-confirm]").hidden = false;
       message.textContent = "Identity confirmation required.";
     } catch (error) {
@@ -384,12 +389,14 @@ export function mountParticipationOfficer(source) {
     get("[data-confirm]").disabled = true;
     const version = requestVersion;
     const identity = pending,
+      activityId = eventId,
       mode = get("[data-mode]").value;
     try {
       const result = await request("participationConfirm", {
         confirmation: identity.confirmation,
         identityConfirmed: true,
       });
+      announceAttendanceChange(source, activityId);
       if (version !== requestVersion || !dialog.open) return;
       const entry = document.createElement("li");
       entry.textContent = `${identity.student.fullName} — ${mode === "in" ? "Time-in" : "Time-out"} ${manilaTime(mode === "in" ? result.timeInAtMs : result.timeOutAtMs)}`;
@@ -397,6 +404,11 @@ export function mountParticipationOfficer(source) {
       while (get("[data-recent]").children.length > 10)
         get("[data-recent]").lastElementChild.remove();
       clearIdentity();
+      renderIdentity(
+        { ...identity, ...result, attendanceStatus: result.status },
+        mode,
+        true,
+      );
       await load();
       message.textContent = entry.textContent;
     } catch (error) {

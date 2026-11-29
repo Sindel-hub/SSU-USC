@@ -6,7 +6,19 @@ import {
   selectScope,
   yearBreakdown,
   breakdown,
+  compareParticipationRecords,
 } from "../shared/module-analytics-model.mjs";
+test("record ordering treats equivalent year labels alike and keeps unknown years last", () => {
+  const records = [
+    { yearLevel: "", fullName: "A" },
+    { yearLevel: "5th Year", fullName: "D" },
+    { yearLevel: "Fourth Year", fullName: "C" },
+    { yearLevel: "4th Year", fullName: "B" },
+    { yearLevel: "First Year", fullName: "E" },
+  ];
+  records.sort((a, b) => compareParticipationRecords(a, b, "yearLevel"));
+  assert.deepEqual(records.map((row) => row.fullName), ["E", "B", "C", "D", "A"]);
+});
 const event = { timeOutClosesAtMs: 2000 };
 const rows = [
   {
@@ -65,6 +77,19 @@ test("upcoming and ongoing windows show pending, and legacy records never invent
       .absent,
     null,
   );
+});
+test("live checked-in and awaiting counts are separate and neither counts as attended", () => {
+  const live = attendanceSummary([
+    { registered: true, status: "Registered" },
+    { registered: true, status: "Checked In", timeInAtMs: 800 },
+    { registered: true, status: "Completed", timeInAtMs: 400, timeOutAtMs: 900 },
+  ], event, 1000);
+  assert.equal(live.registered, 3);
+  assert.equal(live.attended, 1);
+  assert.equal(live.checkedIn, 1);
+  assert.equal(live.awaiting, 1);
+  assert.equal(live.absent, null);
+  assert.equal(live.incomplete, 0);
 });
 test("both navigation orders preserve the same year/program/section cohort", () => {
   let a = selectScope({}, "college", "CAS");

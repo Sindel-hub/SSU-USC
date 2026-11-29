@@ -37,6 +37,31 @@ export function scopeRows(rows, state = {}) {
           : r.section === state.section)),
   );
 }
+const participationOrder = [
+  "college",
+  "program",
+  "yearLevel",
+  "section",
+  "fullName",
+  "studentId",
+];
+const unrecordedYearOrder = YEAR_LABELS.length + 1;
+export function compareParticipationRecords(a, b, sort) {
+  const fields = participationOrder.includes(sort)
+    ? [sort, ...participationOrder.filter((field) => field !== sort)]
+    : participationOrder;
+  for (const field of fields) {
+    const order =
+      field === "yearLevel"
+        ? (Number(yearKey(a.yearLevel)) || unrecordedYearOrder) -
+          (Number(yearKey(b.yearLevel)) || unrecordedYearOrder)
+        : String(a[field] || "").localeCompare(String(b[field] || ""), undefined, {
+            numeric: true,
+          });
+    if (order) return order;
+  }
+  return 0;
+}
 export function attendanceSummary(rows, event, now) {
   const registered = rows.filter((r) => r.registered),
     attended = registered.filter((r) => r.status === "Completed").length,
@@ -54,6 +79,8 @@ export function attendanceSummary(rows, event, now) {
       ? registered.filter((r) => r.status === "Absent").length
       : null,
     incomplete: registered.filter((r) => r.status === "Incomplete").length,
+    checkedIn: registered.filter((r) => r.status === "Checked In").length,
+    awaiting: registered.filter((r) => r.status === "Registered").length,
     pending: registered.filter(
       (r) => !["Completed", "Incomplete", "Absent"].includes(r.status),
     ).length,

@@ -2,43 +2,65 @@ import { SSU_PROGRAMS } from "../usc-admin/student-registration/js/ssu-programs.
 import { hostedManagementCall } from "./hosted-management-client.js";
 import { validateParticipationSchedule } from "./event-participation-model.mjs";
 export function bindParticipationForm(form, source) {
-  const labels = {
-    registrationOpensAtMs: "Registration opens",
-    registrationClosesAtMs: "Registration closes",
-    timeInOpensAtMs: "Time-in opens",
-    timeInClosesAtMs: "Time-in closes",
-    timeOutOpensAtMs: "Time-out opens",
-    timeOutClosesAtMs: "Time-out closes",
-  };
   const panel = document.createElement("fieldset");
   panel.className = "event-form-section participation-card";
   panel.innerHTML =
-    '<legend>Registration and attendance</legend><p>Schedules use Asia/Manila time. Choose all students or specific academic groups.</p><div class="participation-grid"></div>';
-  const grid = panel.querySelector(".participation-grid");
-  for (const [key, label] of Object.entries(labels)) {
-    const element = document.createElement("label");
-    element.textContent = label;
-    const input = document.createElement("input");
-    input.type = "datetime-local";
-    input.required = true;
-    input.dataset.participationSchedule = key;
-    element.append(input);
-    grid.append(element);
+    "<legend>Registration and attendance</legend><p>Asia/Manila time</p>";
+  const activityDate = form.querySelector("#eventDate");
+  const schedules = new Map();
+  for (const [title, prefix, attendance] of [
+    ["Registration Schedule", "registration", false],
+    ["Attendance Time-In Schedule", "timeIn", true],
+    ["Attendance Time-Out Schedule", "timeOut", true],
+  ]) {
+    const group = document.createElement("fieldset");
+    group.className = "participation-schedule-group";
+    group.innerHTML = `<legend>${title}</legend><div class="participation-grid"></div>`;
+    const columns = group.lastElementChild;
+    for (const edge of ["Opens", "Closes"]) {
+      const key = prefix + edge + "AtMs";
+      const label =
+        prefix === "registration"
+          ? "Registration"
+          : prefix === "timeIn"
+            ? "Time-In"
+            : "Time-Out";
+      const field = document.createElement("div");
+      const controlLabel = document.createElement("label");
+      controlLabel.textContent = `${label} ${edge}`;
+      const input = document.createElement("input");
+      input.type = attendance ? "time" : "datetime-local";
+      input.dataset.participationSchedule = key;
+      const slot = { input, date: null, auto: true };
+      if (attendance) {
+        const dateLabel = document.createElement("label");
+        dateLabel.textContent = `${label} ${edge} date`;
+        slot.date = document.createElement("input");
+        slot.date.type = "date";
+        slot.date.dataset.attendanceDate = key;
+        slot.date.addEventListener("input", () => {
+          slot.auto = !slot.date.value;
+        });
+        dateLabel.append(slot.date);
+        field.append(dateLabel);
+      }
+      controlLabel.append(input);
+      field.append(controlLabel);
+      columns.append(field);
+      schedules.set(key, slot);
+    }
+    panel.append(group);
   }
-  const terms = {};
-  for (const [key, label] of Object.entries({
-    academicYear: "Academic year",
-    semester: "Semester",
-  })) {
-    const el = document.createElement("label");
-    el.textContent = label;
-    const control = document.createElement("input");
-    control.maxLength = 80;
-    control.dataset.reportingTerm = key;
-    el.append(control);
-    grid.append(el);
-    terms[key] = control;
+  function applyAttendanceDate() {
+    for (const slot of schedules.values()) {
+      if (slot.date && slot.auto) slot.date.value = activityDate?.value || "";
+    }
   }
+  activityDate?.addEventListener("input", applyAttendanceDate);
+  activityDate?.addEventListener("change", applyAttendanceDate);
+  const grid = document.createElement("div");
+  grid.className = "participation-grid";
+  panel.append(grid);
   const groups = {};
   for (const [key, label] of Object.entries({
     college: "Departments",
@@ -148,23 +170,9 @@ export function bindParticipationForm(form, source) {
       more.disabled = false;
     }
   });
-  const mode = form.querySelector("#eventRegistrationMode");
-  if (mode) {
-    mode.replaceChildren(new Option("Register inside USC Portal", "internal"));
-    mode.value = "internal";
-  }
-  form
-    .querySelector("#eventExternalRegistrationField")
-    ?.setAttribute("hidden", "");
-  const deadline = form.querySelector("#eventRegistrationDeadline");
-  form
-    .querySelector("#eventRegistrationDeadlineField")
-    ?.setAttribute("hidden", "");
-  if (deadline) deadline.required = false;
-  for (const id of ["eventStartTime", "eventEndTime"]) {
-    const control = form.querySelector("#" + id);
-    if (control) control.required = true;
-  }
+  const activityTimes = ["eventStartTime", "eventEndTime"].map((id) =>
+    form.querySelector("#" + id),
+  );
   let savedParticipation = null;
   function read() {
     const input = {
@@ -172,19 +180,24 @@ export function bindParticipationForm(form, source) {
         Object.entries(groups).map(([key, select]) => [key, values(select)]),
       ),
     };
-    for (const control of panel.querySelectorAll(
-      "[data-participation-schedule]",
-    ))
-      input[control.dataset.participationSchedule] = Date.parse(
-        control.value + ":00+08:00",
-      );
-    const config = validateParticipationSchedule(input);
-    const result = {
-      ...config,
-      ...Object.fromEntries(
-        Object.entries(terms).map(([key, input]) => [key, input.value.trim()]),
-      ),
-    };
+    const legacy =
+      savedParticipation?.id && savedParticipation.participationVersion !== 1;
+    if (legacy && [...schedules.values()].every(({ input }) => !input.value)) {
+      return {
+        registrationMode: savedParticipation.registrationMode || "none",
+        externalRegistrationUrl:
+          savedParticipation.externalRegistrationUrl || "",
+      };
+    }
+    for (const [key, { input: control, date }] of schedules) {
+      const value = date ? `${date.value}T${control.value}` : control.value;
+      const saved = savedParticipation?.[key];
+      input[key] =
+        saved && value === localValue(saved)
+          ? saved
+          : Date.parse(value + ":00+08:00");
+    }
+    const result = validateParticipationSchedule(input);
     if (
       savedParticipation?.participationStarted &&
       Object.entries(result).some(
@@ -198,27 +211,28 @@ export function bindParticipationForm(form, source) {
       );
     return result;
   }
-  panel.addEventListener("input", () => {
-    if (deadline) {
-      const closing = panel.querySelector(
-        '[data-participation-schedule="registrationClosesAtMs"]',
-      );
-      deadline.value = closing.value;
-    }
-  });
+  const localValue = (ms) =>
+    ms ? new Date(ms + 8 * 3600000).toISOString().slice(0, 16) : "";
   let fillVersion = 0;
   function fill(saved = {}) {
     fillVersion++;
     savedParticipation = saved;
-    for (const [key, input] of Object.entries(terms))
-      input.value = saved[key] || "";
-    for (const control of panel.querySelectorAll(
-      "[data-participation-schedule]",
-    )) {
-      const value = saved[control.dataset.participationSchedule];
-      control.value = value
-        ? new Date(value + 8 * 3600000).toISOString().slice(0, 16)
-        : "";
+    const requireSchedule = !saved.id || saved.participationVersion === 1;
+    for (const control of activityTimes)
+      if (control) control.required = requireSchedule;
+    for (const [key, slot] of schedules) {
+      slot.input.required = requireSchedule;
+      if (slot.date) slot.date.required = requireSchedule;
+      const value = localValue(saved[key]);
+      if (slot.date) {
+        slot.auto = !value;
+        slot.date.value = value
+          ? value.slice(0, 10)
+          : activityDate?.value || "";
+        slot.input.value = value.slice(11);
+      } else {
+        slot.input.value = value;
+      }
     }
     for (const [key, select] of Object.entries(groups)) {
       const selected = saved.targetParticipants?.[key] || [];
@@ -229,7 +243,6 @@ export function bindParticipationForm(form, source) {
       for (const option of select.options)
         option.selected = selected.includes(option.value);
     }
-    if (mode) mode.value = "internal";
     allControl.checked = !Object.values(saved.targetParticipants || {}).some(
       (values) => values.length,
     );
@@ -238,10 +251,6 @@ export function bindParticipationForm(form, source) {
       select.parentElement.hidden = allControl.checked;
     });
     more.hidden = allControl.checked;
-    if (deadline)
-      deadline.value = panel.querySelector(
-        '[data-participation-schedule="registrationClosesAtMs"]',
-      ).value;
   }
   form.addEventListener("reset", () => {
     const version = fillVersion;

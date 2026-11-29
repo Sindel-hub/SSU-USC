@@ -878,3 +878,17 @@ dialog.registration-success-dialog {
     padding-inline: 10px;
   }
 }
+
+.participation-schedule-group {
+  border: 1px solid #d5e4f2;
+  border-radius: 10px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  min-width: 0;
+}
+.participation-schedule-group legend { padding-inline: 6px; }
+.participation-schedule-group .participation-grid > div { min-width: 0; display: grid; gap: 8px; }
+.participation-schedule-group input { box-sizing: border-box; width: 100%; }
+@media (max-width: 560px) {
+  fieldset.participation-card .participation-schedule-group .participation-grid { grid-template-columns: minmax(0, 1fr); }
+}

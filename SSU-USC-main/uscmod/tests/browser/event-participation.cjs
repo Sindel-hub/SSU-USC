@@ -567,12 +567,15 @@ const server = http.createServer(async (req, res) => {
     timeOutOpensAtMs: 10800000,
     timeOutClosesAtMs: 14400000,
   };
-  for (const [field, offset] of Object.entries(times))
-    await form
-      .locator(`[data-participation-schedule="${field}"]`)
-      .fill(new Date(f.now + offset + 8 * 3600000).toISOString().slice(0, 16));
-  await form.locator('[data-reporting-term="academicYear"]').fill("2026-2027");
-  await form.locator('[data-reporting-term="semester"]').fill("First");
+  for (const [field, offset] of Object.entries(times)) {
+    const local = new Date(f.now + offset + 8 * 3600000).toISOString().slice(0, 16);
+    const control = form.locator(`[data-participation-schedule="${field}"]`);
+    if (field.startsWith("time")) {
+      await form.locator(`[data-attendance-date="${field}"]`).fill(local.slice(0, 10));
+      await control.fill(local.slice(11));
+    } else await control.fill(local);
+  }
+  assert.equal(await form.locator("[data-reporting-term]").count(), 0);
   await form
     .locator("fieldset.participation-card")
     .screenshot({ path: path.join(output, "event-form.png") });
@@ -813,7 +816,7 @@ const server = http.createServer(async (req, res) => {
     await officer.setViewportSize({width:1440,height:1000});
     await officer.goto(base+'/usc-admin/'+source+'/'+source+'.html');
     await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
-    await officer.locator('[data-view-details="'+id+'"]').click();
+    await officer.locator('.event-card-actions [data-view-details="'+id+'"]').click();
     const detail=officer.locator('.event-full-detail-dialog[open]');
     assert.ok((await detail.locator('.event-full-detail-info').innerText()).includes('Synthetic'));
     assert.equal(await detail.locator('.event-full-detail-media img').count(),1);
@@ -836,75 +839,73 @@ const server = http.createServer(async (req, res) => {
   assert.equal(await officer.locator('[data-detailed-analytics]').count(),0);
   const assemblyCard=analyticsModal.locator('[data-report-id="assembly"]');
   await assemblyCard.locator(':scope > summary').click();
-  const phaseAnalytics=assemblyCard.locator('.module-analytics-panel');
-  await phaseAnalytics.locator('select[data-department]').waitFor();
-  assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
-  assert.equal(await assemblyCard.locator('.engagement-supplementary').getAttribute('open'),null);
-  const bounds=await analyticsModal.boundingBox();
-  assert.ok(Math.abs(bounds.x+bounds.width/2-720)<2);
-  assert.ok(Math.abs(bounds.y+bounds.height/2-500)<2);
-  assert.ok(bounds.width>=1440*.89 && bounds.height<=1000*.91);
+  assert.equal(await assemblyCard.locator(".module-analytics-panel,table").count(), 0);
+  const reportBounds = await analyticsModal.boundingBox();
+  assert.ok(Math.abs(reportBounds.x + reportBounds.width / 2 - 720) < 2);
+  assert.ok(reportBounds.width >= 1440 * .89 && reportBounds.height <= 1000 * .91);
+  await assemblyCard.locator("[data-view-analytics]").click();
+  const phaseAnalytics = officer.getByRole("dialog", { name: "Activity data analytics" });
+  await phaseAnalytics.locator("[data-department]").waitFor();
+  assert.equal(await phaseAnalytics.locator("[data-program]").count(), 0);
+  assert.equal(await phaseAnalytics.locator("[data-section]").count(), 0);
   for (const [college, abbreviation, color] of departmentColors) {
-    const group=phaseAnalytics.locator('g[data-college="'+college+'"]');
-    assert.equal(await group.locator('rect').getAttribute('fill'),color);
+    const group = phaseAnalytics.locator(`button[data-college="${college}"]`);
+    assert.equal(await group.locator(".ma-pair > span").count(), 2);
+    assert.ok((await group.locator(".ma-pair > span").last().getAttribute("style")).includes(color));
     assert.ok((await group.textContent()).includes(abbreviation));
   }
-  await phaseAnalytics.locator('path[data-program]').first().click();assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');
-  await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"] rect').click();
-  assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'College of Arts and Sciences');
-  for (const [college,,color] of departmentColors) assert.equal(await phaseAnalytics.locator('g[data-college="'+college+'"] rect').getAttribute('fill'),color);
-  assert.equal(await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"]').getAttribute('class'),'');
-  assert.ok((await phaseAnalytics.locator('g[data-college="College of Engineering"]').getAttribute('class')).includes('ma-faded'));
-  await phaseAnalytics.locator('g[data-year="4"] rect').click();
-  await phaseAnalytics.locator('.ma-program-choice').first().click();
-  await phaseAnalytics.locator('[data-section]').first().click();
-  assert.ok((await phaseAnalytics.locator('.ma-records').innerText()).includes('990001'));
+  await phaseAnalytics.locator('[data-college="College of Arts and Sciences"]').click();
+  await phaseAnalytics.locator("[data-program]").first().click();
+  await phaseAnalytics.locator('[data-year="4"]').click();
+  await phaseAnalytics.locator("[data-section]").first().click();
+  assert.ok((await phaseAnalytics.locator(".ma-records:not(.ma-live)").innerText()).includes("990001"));
   const scopedDownload = officer.waitForEvent("download");
-  await phaseAnalytics.locator('[data-export]').click();
-  const scopedWorkbookDownload = await scopedDownload;
+  await phaseAnalytics.locator('[data-export="attendees"]').click();
   const scopedBook = new ExcelJS.Workbook();
-  await scopedBook.xlsx.load(fs.readFileSync(await scopedWorkbookDownload.path()));
+  await scopedBook.xlsx.load(fs.readFileSync(await (await scopedDownload).path()));
   assert.ok(scopedBook.getWorksheet("Individual Attendance Records"));
   const scopedContents = JSON.stringify(scopedBook.model);
   assert.ok(scopedContents.includes("990001"));
   assert.ok(!scopedContents.includes("Service Program"));
   assert.ok(!scopedContents.includes("CHART-COENG"));
-  await phaseAnalytics.locator('[data-student-search]').fill('not-a-student');assert.ok((await phaseAnalytics.locator('.ma-records').innerText()).includes('No matching students'));
-  await phaseAnalytics.locator('[data-back]').click();assert.equal(await phaseAnalytics.locator('[data-section]').count(),1);
-  await officer.locator('[data-report-id="'+createdId+'"] > summary').click();
-  await officer.locator('[data-report-id="'+createdId+'"] [data-department]').waitFor();
-  assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),1);
-  assert.equal(await assemblyCard.getAttribute('open'),null);
-  await assemblyCard.locator(':scope > summary').click();
-  await phaseAnalytics.locator('[data-department]').waitFor();
-  assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');
-  assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
-  await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"] rect').click();
-  await phaseAnalytics.locator('path[data-program]').first().press('Enter');
-  await phaseAnalytics.locator('g[data-year="4"] rect').click();
-  assert.equal(await phaseAnalytics.locator('[data-section]').count(),1);
-  await phaseAnalytics.locator('[data-reset]').click();assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
-  await analyticsModal.locator('.engagement-report-body').evaluate(el=>el.scrollTop=0);
-  await analyticsModal.screenshot({path:path.join(output,'inline-analytics-desktop.png')});
+  await phaseAnalytics.locator("[data-student-search]").fill("not-a-student");
+  assert.ok((await phaseAnalytics.locator(".ma-records:not(.ma-live)").innerText()).includes("No matching students"));
+  await phaseAnalytics.locator("[data-reset]").click();
+  assert.equal(await phaseAnalytics.locator("[data-department]").inputValue(), "");
+  assert.equal(await phaseAnalytics.locator("[data-section]").count(), 0);
+  await phaseAnalytics.evaluate(dialog => { dialog.scrollTop = 0; });
+  await phaseAnalytics.screenshot({ path: path.join(output, "participation-analytics-desktop.png") });
   await officer.setViewportSize({width:390,height:844});
-  const mobileBounds=await analyticsModal.boundingBox();assert.ok(mobileBounds.x>=0 && mobileBounds.x+mobileBounds.width<=391);
-  assert.ok(await analyticsModal.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  await analyticsModal.screenshot({path:path.join(output,'inline-analytics-mobile.png')});
-  await analyticsModal.locator('.engagement-close').click();
-  await officer.locator('#engagementAnalytics .engagement-open').click();
-  assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),0);
-  await analyticsModal.locator('.engagement-close').click();
-  await officer.goto(base+'/usc-admin/programs/programs.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));await officer.locator('#engagementAnalytics .engagement-open').click();
+  const mobileBounds = await phaseAnalytics.boundingBox();
+  assert.ok(mobileBounds.x >= 0 && mobileBounds.x + mobileBounds.width <= 391);
+  assert.ok(await phaseAnalytics.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  await phaseAnalytics.screenshot({ path: path.join(output, "participation-analytics-mobile.png") });
+  await phaseAnalytics.getByRole("button", { name: "Back to Detailed Report" }).click();
+  assert.equal(await assemblyCard.getAttribute("open"), "");
+  await analyticsModal.locator(".engagement-close").click();
+  await officer.locator("#engagementAnalytics .engagement-open").click();
+  assert.equal(await analyticsModal.locator("details.engagement-record[open]").count(), 0);
+  await analyticsModal.locator(".engagement-close").click();
+  await officer.goto(base+'/usc-admin/programs/programs.html');
+  await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+  await officer.locator("#engagementAnalytics .engagement-open").click();
   assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
-  await officer.locator('[data-report-id="service"] > summary').click();
-  const programAnalytics=officer.locator('[data-report-id="service"] .module-analytics-panel');await programAnalytics.locator('[data-department]').waitFor();assert.ok(!(await programAnalytics.innerText()).includes('General Assembly'));assert.equal(await officer.locator('dialog[open]').count(),1);await officer.locator('.engagement-close').click();
+  const serviceCard = officer.locator('[data-report-id="service"]');
+  await serviceCard.locator("summary").click();
+  assert.equal(await serviceCard.locator(".module-analytics-panel,table").count(), 0);
+  await serviceCard.locator("[data-view-analytics]").click();
+  await phaseAnalytics.locator("[data-department]").waitFor();
+  assert.ok(!(await phaseAnalytics.innerText()).includes("General Assembly"));
+  assert.equal(await officer.getByRole("dialog").count(), 1);
+  await phaseAnalytics.getByRole("button", { name: "Back to Detailed Report" }).click();
+  await officer.locator(".engagement-close").click();
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
   await officer.getByRole('button',{name:'Complaint Reports',exact:true}).click();
   const reportFrame=officer.frameLocator('.complaint-report-dialog iframe');
   await reportFrame.locator('#reportMessage').filter({hasText:'Updated'}).waitFor();
   assert.equal(await reportFrame.locator('[data-tab="attendance"]').count(),0);assert.ok((await reportFrame.locator('#reportTable').innerText()).includes('Synthetic reporting concern'));
   assert.equal(await reportFrame.locator('#reportEvents option').count(),0);
-  console.log('PASS: one centered inline analytics modal, accordion switching/reset, actual department colors/labels, both navigation orders, scoped export, responsive layouts and module-owned complaint reports.');
+  console.log('PASS: dedicated analytics modal, accordion state restoration, actual department colors/labels, Events and Programs navigation, scoped export, responsive layouts and module-owned complaint reports.');
   console.log("Browser errors:", errors);
   assert.deepEqual(errors, []);
   await browser.close();

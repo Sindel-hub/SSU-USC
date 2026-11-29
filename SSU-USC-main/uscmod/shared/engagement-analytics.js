@@ -1,9 +1,8 @@
-import {mountModuleAnalytics} from './module-analytics.js';
+import {openActivityAnalytics} from './module-analytics.js';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
 export function mountEngagementAnalytics(root, { kind, canGenerate }) {
-  let activeId = null, activePanel = null, activeAnalytics = null;
-  function clearActive() { activeAnalytics?.dispose(); activeId=null; activePanel=null; activeAnalytics=null; }
+  let analyticsOpen = false;
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
   let records=[], registrations=new Map(), ready=false, error='', signature='';
@@ -30,7 +29,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
   const currentReport=(overrides={})=>buildEngagementReport(records,registrations,{kind,recordId:recordSelect.value,status:statusSelect.value,...overrides});
   let returnFocus=null;
   function open(status='all') {
-    clearActive();
+    for (const card of dialog.querySelectorAll('details.engagement-record[open]')) card.open = false;
     statusSelect.value=status;recordSelect.value='';
     returnFocus=document.activeElement;
     renderReport();
@@ -53,19 +52,13 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     const host=dialog.querySelector('[data-report-items]');
     const previousScroll=host.parentElement.scrollTop;
     const focusedRecord=host.contains(document.activeElement)?document.activeElement.closest('[data-report-id]')?.dataset.reportId:null;
-    const focusedPart=document.activeElement?.matches('[data-individual]')?'button':document.activeElement?.matches('.engagement-table-scroll')?'region':'summary';
-    const openIds=new Set(activeId ? [activeId] : []);
+    const focusedPart=document.activeElement?.matches('[data-view-analytics]')?'[data-view-analytics]':'summary';
+    const openIds=new Set([...host.querySelectorAll("details.engagement-record[open]")].map(card=>card.dataset.reportId));
     host.innerHTML=error?'<p class="engagement-no-records">Reload this page to reconnect.</p>':!ready?'<p class="engagement-no-records">Loading records…</p>':report.items.map(item=>`<details class="engagement-record" data-report-id="${e(item.id)}"${openIds.has(item.id)?' open':''}><summary><span><strong>${e(item.title)}</strong><small>${e(item.eventDate || 'Date not set')} · ${e(registrationSummary(item))}</small></span><span class="engagement-record-status">${e(item.status)}</span></summary>
-      <div class="engagement-record-body"><div data-inline-analytics></div><details class="engagement-supplementary"><summary>${kind==='programs'?'Program':'Event'} Details and registration records</summary><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
-      <h3>${e(registrationSummary(item))}</h3>${item.registrationAvailability==='ready'?`<div class="engagement-table-scroll" role="region" aria-label="Portal registrations" tabindex="0"><table><thead><tr><th>Name</th><th>Student ID</th><th>Program / college</th><th>Registered</th></tr></thead><tbody>${item.participants.map(p=>`<tr><td>${e(p.fullName || 'Not recorded')}</td><td>${e(p.studentId || 'Not recorded')}</td><td>${e(p.program)} / ${e(p.college)}</td><td>${e(p.status)}<small>${e(date(p.registeredAt))}</small></td></tr>`).join('') || '<tr><td colspan="4">No portal registrations recorded.</td></tr>'}</tbody></table></div>`:''}
-      <button class="engagement-individual-report" data-rbac-permission="reports.generate" data-individual="${e(item.id)}" type="button"${canGenerate()?'':' disabled'}>Generate Status Report — this ${noun}</button></details></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
-    if (activeId) {
-      const card = [...host.querySelectorAll('.engagement-record')].find(el => el.dataset.reportId === activeId);
-      if (card && activePanel) card.querySelector('[data-inline-analytics]').replaceWith(activePanel);
-      else clearActive();
-    }
+      <div class="engagement-record-body"><h3>${kind==='programs'?'Program':'Event'} Details</h3><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
+      <button class="engagement-individual-report" data-view-analytics="${e(item.id)}" type="button" aria-haspopup="dialog"${canGenerate()?'':' disabled'}>View Analytics</button></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
     host.parentElement.scrollTop=previousScroll;
-    if(focusedRecord){const record=[...host.querySelectorAll('[data-report-id]')].find(el=>el.dataset.reportId===focusedRecord);record?.querySelector(focusedPart==='button'?'[data-individual]':focusedPart==='region'?'.engagement-table-scroll':'summary')?.focus({preventScroll:true});}
+    if(focusedRecord){const record=[...host.querySelectorAll('[data-report-id]')].find(el=>el.dataset.reportId===focusedRecord);record?.querySelector(focusedPart)?.focus({preventScroll:true});}
     const allowed=canGenerate();
     dialog.querySelector('.engagement-generate').disabled=!ready || !!error || !allowed;
     if(!allowed)exportMessage.textContent='Report generation is not included in your assigned permissions.';
@@ -97,7 +90,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     root.querySelector('.engagement-pie-button').setAttribute('aria-label',`${ready?`${total} ${noun}s. ${STATUS_DEFINITIONS.map(s=>`${s.name}: ${report.breakdown[s.name]}`).join('. ')}`:'Data loading'}. Open detailed status report`);
     root.querySelector('.engagement-legend').innerHTML=STATUS_DEFINITIONS.filter(s=>s.name!=='Unscheduled'||report.breakdown.Unscheduled).map(s=>`<button type="button" data-status="${s.name}"><i aria-hidden="true" style="background:${s.color}"></i><span>${s.name}</span><strong>${ready?report.breakdown[s.name]:'—'}</strong><small>${ready?`${total?Math.round(report.breakdown[s.name]/total*100):0}%`:'—'}</small></button>`).join('');
     root.querySelector('.engagement-feed-state').textContent=error || (ready?`Live records · Status updated ${new Date().toLocaleTimeString()}`:`Loading ${noun}s…`);
-    if(dialog.open)renderReport();
+    if(dialog.open && !analyticsOpen)renderReport();
   }
   root.addEventListener('click',event=>{
     const status=event.target.closest('[data-status]');if(status){open(status.dataset.status);return;}
@@ -112,23 +105,24 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     for(const s of STATUS_DEFINITIONS){end+=report.total?report.breakdown[s.name]/report.total*100:0;if(pct<end){open(s.name);return;}}open();
   });
   dialog.querySelector('.engagement-close').addEventListener('click',close);
-  dialog.addEventListener('close',()=>{clearActive();if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
-  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}const item=event.target.closest('[data-individual]');if(item)generate(item.dataset.individual);});
-  dialog.querySelector('[data-report-items]').addEventListener('toggle', event => {
-    const card = event.target;
-    if (!card.isConnected || !card.matches('details.engagement-record')) return;
-    if (!card.open) { if(activeId === card.dataset.reportId)clearActive(); return; }
-    if (activeId === card.dataset.reportId && activeAnalytics) return;
-    for (const other of dialog.querySelectorAll('details.engagement-record[open]')) if(other !== card)other.open=false;
-    clearActive();
-    activeId=card.dataset.reportId;
-    activePanel=card.querySelector('[data-inline-analytics]');
-    activeAnalytics=mountModuleAnalytics(kind,canGenerate,activePanel);
-    activeAnalytics.open(activeId);
-  }, true);
+  dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
+  dialog.addEventListener('click', event => {
+    const trigger = event.target.closest('[data-view-analytics]');
+    if (trigger && !analyticsOpen && canGenerate()) {
+      analyticsOpen = true;
+      openActivityAnalytics(dialog, trigger, kind, trigger.dataset.viewAnalytics, canGenerate, () => {
+        analyticsOpen = false;
+      });
+      return;
+    }
+    if (event.target === dialog) {
+      const bounds = dialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close();
+    }
+  });
   dialog.querySelector('.engagement-generate').addEventListener('click',()=>generate());
   recordSelect.addEventListener('change',()=>{statusSelect.value='all';exportMessage.textContent='';renderReport();});statusSelect.addEventListener('change',()=>{exportMessage.textContent='';renderReport();});
-  window.addEventListener('usc-officer-profile-updated',()=>{if(dialog.open)renderReport();});
+  window.addEventListener('usc-officer-profile-updated',()=>{if(dialog.open && !analyticsOpen)renderReport();});
   refresh();
   return { update(nextRecords,nextRegistrations) { records=nextRecords;registrations=nextRegistrations;ready=true;error='';refresh(); }, setError(message) { ready=false;error=message;records=[];registrations=new Map();refresh(); } };
 }

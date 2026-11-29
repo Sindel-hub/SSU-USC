@@ -1,3 +1,4 @@
+import { listenAttendanceChanges } from "./attendance-updates.js";
 import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { auth } from "../firebase/firebase-config.js";
@@ -32,7 +33,8 @@ async function loadParticipationOverview() {
 }
 if (authorized === true && auth.currentUser) {
   void loadParticipationOverview();
-  setInterval(loadParticipationOverview, 60000);
+  setInterval(loadParticipationOverview, 30000);
+  listenAttendanceChanges(loadParticipationOverview);
   document.addEventListener("visibilitychange", loadParticipationOverview);
   try {
     const uid = auth.currentUser.uid;

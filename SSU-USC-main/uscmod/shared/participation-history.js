@@ -1,3 +1,4 @@
+import { listenAttendanceChanges } from "./attendance-updates.js";
 import { styleParticipationDialog } from "./participation-ui.js";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { manilaTime } from "./event-participation-model.mjs";
@@ -16,8 +17,7 @@ import {
 } from "./student-participation.mjs";
 export function participationSummary(rows, includeIncomplete = false) {
   const registered = rows.filter(row => row.status !== "Not Registered");
-  const attended = registered.filter(row => row.timeInAtMs != null ||
-    ["Checked In", "Completed", "Incomplete"].includes(row.status)).length;
+  const attended = registered.filter(row => row.status === "Completed").length;
   const missed = registered.filter(row => row.status === "Absent").length;
   const rate = registered.length ? Math.round(attended / registered.length * 100) + "%" : "—";
   return [
@@ -53,7 +53,7 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
   dialog.innerHTML = `<button type="button" class="participation-close" aria-label="Close participation history">×</button><h2>Events and Programs Participation</h2><p role="status">Loading participation…</p><div class="participation-controls">
   <label>Activity type<select data-type><option value="">All</option><option value="events">Events</option><option value="programs">Programs</option></select></label>
   <label>Sort by<select data-sort><option value="newest">Newest to oldest</option><option value="oldest">Oldest to newest</option><option value="status">Participation status</option></select></label>
-  <label>Search activities<input type="search" data-search></label><label>Status<select data-status><option value="">All statuses</option><option>Registered</option><option>Attended</option><option>Incomplete Attendance</option><option>Absent</option></select></label>
+  <label>Search activities<input type="search" data-search></label><label>Status<select data-status><option value="">All statuses</option><option>Registered</option><option>Checked In</option><option>Attended</option><option>Incomplete Attendance</option><option>Absent</option></select></label>
   <label>From<input type="date" data-from></label><label>Until<input type="date" data-until></label></div>
   <div class="participation-scroll"><table class="participation-table"><thead><tr><th>Event or Program Title</th><th>Activity Type</th><th>Activity Date</th><th>Registration Date</th><th>Participation Status</th><th class="participation-time">Time In</th><th class="participation-time">Time Out</th><th class="participation-action">Details</th></tr></thead><tbody></tbody></table></div>`;
   styleParticipationDialog(dialog);
@@ -69,7 +69,7 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
   document.body.append(dialog);
   dialog.showModal();
   dialog.querySelector(".participation-close").onclick = () => dialog.close();
-  dialog.onclose = () => dialog.remove();
+  dialog.onclose = () => { clearInterval(timer); stopListening(); dialog.remove(); };
   let rows = [];
   const field = (key) => dialog.querySelector(`[data-${key}]`);
   field("type").value = source || "";
@@ -96,7 +96,7 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
         [...row.cells].forEach((cell, index) => { cell.dataset.label = labels[index]; });
     });
     dialog.querySelector('[role="status"]').textContent =
-      `${selected.length} participation records. Attendance is verified by an authorized officer. Incomplete Attendance includes a time-in awaiting the required time-out.`;
+      `${selected.length} participation records. Attendance is verified by an authorized officer. Checked In means time-out has not been recorded.`;
   }
   dialog
     .querySelectorAll("input,select")
@@ -117,10 +117,27 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
       button.focus();
     };
   };
-  try {
-    rows = await loadStudentParticipation(call, studentUid);
-    if (dialog.open) render();
-  } catch (error) {
-    dialog.querySelector('[role="status"]').textContent = error.message;
+  let fetching = false;
+  let loaded = false;
+  async function refresh() {
+    if (document.hidden || !dialog.open || fetching) return;
+    fetching = true;
+    try {
+      const updated = await loadStudentParticipation(call, studentUid);
+      if (dialog.open && (!loaded || JSON.stringify(rows) !== JSON.stringify(updated))) {
+        loaded = true;
+        rows = updated;
+        render();
+      }
+    } catch (error) {
+      if (dialog.open) dialog.querySelector('[role="status"]').textContent = error.message;
+    } finally {
+      fetching = false;
+    }
   }
+  const stopListening = listenAttendanceChanges(event => {
+    if (!source || event?.source === source) void refresh();
+  });
+  const timer = setInterval(refresh, 30000);
+  await refresh();
 }

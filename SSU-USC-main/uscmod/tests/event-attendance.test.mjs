@@ -368,6 +368,39 @@ test("published events use configured participation schedules and lock them afte
     /locked/,
   );
 });
+test("editing locked events and programs without term fields preserves their historical academic metadata", async () => {
+  const f = participationFixture();
+  const { createOfficerModuleHandlers } = require("../server/officer-modules.cjs");
+  const h = createOfficerModuleHandlers({
+    db: f.db, history: f.history, ...f.authorization,
+    Timestamp: { fromMillis: value => value }, clock: () => f.now,
+  });
+  for (const module of ["events", "programs"]) {
+    const recordId = "historical-" + module;
+    const input = {
+      ...f.schedule,
+      title: "Historical activity",
+      venue: "Campus",
+      description: "Historical record",
+      eventDate: new Date(f.now).toISOString().slice(0, 10),
+      startTime: "08:00",
+      endTime: "18:00",
+    };
+    await h.officerModuleAction(f.req("operator", {
+      module, action: "publish", operationId: recordId,
+      input: { ...input, academicYear: "2025–2026", semester: "Second" },
+    }));
+    f.records.get(`${module}/${recordId}`).participationStarted = true;
+    await h.officerModuleAction(f.req("operator", {
+      module, action: "update", recordId, operationId: "edit-" + recordId,
+      input: { ...input, title: "Updated title" },
+    }));
+    const record = f.records.get(`${module}/${recordId}`);
+    assert.equal(record.academicYear, "2025–2026");
+    assert.equal(record.semester, "Second");
+    assert.equal(record.timeOutClosesAtMs, input.timeOutClosesAtMs);
+  }
+});
 test("participation pages retain snapshot filters and cannot cross the officer source permission", async () => {
   const f = participationFixture();
   await f.register("first");
