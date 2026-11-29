@@ -390,7 +390,9 @@ test("editing locked events and programs without term fields preserves their his
       module, action: "publish", operationId: recordId,
       input: { ...input, academicYear: "2025–2026", semester: "Second" },
     }));
-    f.records.get(`${module}/${recordId}`).participationStarted = true;
+    const published = f.records.get(`${module}/${recordId}`);
+    if (module === "programs") assert.equal(published.hostOrganization, "");
+    published.participationStarted = true;
     await h.officerModuleAction(f.req("operator", {
       module, action: "update", recordId, operationId: "edit-" + recordId,
       input: { ...input, title: "Updated title" },

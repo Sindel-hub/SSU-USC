@@ -635,7 +635,7 @@ function buildDashboardEventItem(eventItem, isHighlighted = false) {
       </div>
       <div class="event-copy">
         <h4>${escapeHtml(safeText(eventItem.title, eventItem.sourceType === "program" ? "Untitled Program" : "Untitled Event"))}</h4>
-        <p>${escapeHtml(eventItem.sourceType === "program" ? `${safeText(eventItem.hostOrganization, "External partner")} · ${safeText(eventItem.venue, "Venue to be announced")}` : safeText(eventItem.venue, "Venue to be announced"))}</p>
+        <p>${escapeHtml(eventItem.sourceType === "program" ? `${safeText(eventItem.hostOrganization, "Host not specified")} · ${safeText(eventItem.venue, "Venue to be announced")}` : safeText(eventItem.venue, "Venue to be announced"))}</p>
         <div class="event-meta-inline">
           <span>${escapeHtml(audience)}</span>
           <span>${escapeHtml(reminderText)}</span>

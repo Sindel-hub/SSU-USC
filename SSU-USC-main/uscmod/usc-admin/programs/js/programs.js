@@ -368,7 +368,7 @@ function renderEvents(events) {
             <span class="event-core-meta-item"><i class="fa-regular fa-calendar"></i><span><small>Date</small><strong>${escapeHtml(formatEventDate(eventItem.eventDate))}</strong></span></span>
             <span class="event-core-meta-item"><i class="fa-regular fa-clock"></i><span><small>Time</small><strong>${escapeHtml(safeText(eventItem.startTime, "TBA"))}${eventItem.endTime ? ` - ${escapeHtml(eventItem.endTime)}` : ""}</strong></span></span>
             <span class="event-core-meta-item"><i class="fa-solid fa-location-dot"></i><span><small>Venue</small><strong>${escapeHtml(safeText(eventItem.venue, "TBA"))}</strong></span></span>
-            <span class="event-core-meta-item"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span><small>Host</small><strong>${escapeHtml(safeText(eventItem.hostOrganization, "External partner"))}</strong></span></span>
+            <span class="event-core-meta-item"><i class="fa-solid fa-handshake" aria-hidden="true"></i><span><small>Host</small><strong>${escapeHtml(safeText(eventItem.hostOrganization, "Not specified"))}</strong></span></span>
           </div>
           <div class="item-text">${escapeHtml(safeText(eventItem.description, "No program description provided."))}</div>
           <div class="event-meta-line">
@@ -565,8 +565,8 @@ eventForm?.addEventListener("submit", async (event) => {
   const participationNotes = safeText(eventParticipationNotesInput?.value);
   const hostOrganization = safeText(programHostOrganizationInput?.value);
 
-  if (!title || !eventDate || !venue || !description || !hostOrganization) {
-    alert("Please complete all required program fields, including the host organization.");
+  if (!title || !eventDate || !venue || !description) {
+    alert("Please complete all required program fields.");
     return;
   }
 
