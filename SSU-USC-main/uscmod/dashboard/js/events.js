@@ -533,6 +533,7 @@ async function openEventDetails(id) {
   registrationState.innerHTML = `<div class="events-registration-loading"><i class="fa-solid fa-spinner fa-spin"></i> Checking your participation status...</div>`;
   detailActions.innerHTML = "";
   renderDetail(eventItem, null);
+  detailModal.querySelector(".events-detail-dialog").scrollTop = 0;
   void renderDetailImage(eventItem);
 
   if (registrationMode(eventItem) === "internal") {
