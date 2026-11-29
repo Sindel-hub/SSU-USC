@@ -104,6 +104,19 @@ test('actual verification handler enables frontend lookup of the same Firebase U
  assert.equal(rows[0].verification_token_hash,null);
  assert.ok(requests.every(request=>request.password==='synthetic-password'));
 });
+test('the Gmail endpoint supports a student who registered directly with Gmail',async()=>{
+ rows=[];
+ user={...user,email:'personal@gmail.com',emailVerified:true};
+ owner=user;
+ profile={...profile,schoolProvisioned:false,selfRegistered:true};
+ const signedIn=await client.authenticateVerifiedGmailLogin(user.email,'synthetic-password');
+ assert.deepEqual({...signedIn},{uid,authEmail:user.email,loginMethod:'firebase-native'});
+ user.emailVerified=false;
+ await assert.rejects(client.authenticateVerifiedGmailLogin(user.email,'synthetic-password'),/Unable to sign in/);
+ profile=null;
+ const unfinished=await client.authenticateVerifiedGmailLogin(user.email,'synthetic-password');
+ assert.equal(unfinished.uid,uid);
+});
 test('expired verification cannot enable Gmail lookup',async()=>{
  rows[0].verification_expires_at=new Date(Date.now()-1).toISOString();
  assert.equal((await post({action:'verify',token})).status,410);

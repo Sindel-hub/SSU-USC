@@ -138,6 +138,7 @@ function createEligibilityHandlers({
           .select(
             "role",
             "schoolProvisioned",
+            "selfRegistered",
             "accountStatus",
             "isActive",
             "accountRemoved",
@@ -160,7 +161,7 @@ function createEligibilityHandlers({
           .filter((doc) => {
             const p = doc.data();
             return (
-              p.schoolProvisioned === true &&
+              (p.schoolProvisioned === true || p.selfRegistered === true) &&
               p.accountStatus === "approved" &&
               p.isActive !== false &&
               !p.accountRemoved &&

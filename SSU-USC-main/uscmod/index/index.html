@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SSU USC Portal - Login</title>
-  <link rel="stylesheet" href="css/index.css?v=9-responsive-help&amp;refinements=1" />
+  <link rel="stylesheet" href="css/index.css?v=9-responsive-help&amp;account-actions=4" />
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
   <script src="../shared/app-config.js"></script>
 <link rel="stylesheet" href="../shared/mobile-usability.css?v=4" />
@@ -66,7 +66,8 @@
             </div>
 
             <button class="btn btn-blue signin-btn" type="submit">Sign in</button>
-            <button class="account-switch forgot-password-btn" id="forgotPasswordBtn" type="button">Forgot password?</button>
+            <a class="create-account-btn" href="register.html">Create account</a>
+            <button class="account-switch forgot-password-btn" id="forgotPasswordBtn" type="button" data-recovery-url="forgot-password.html">Forgot password?</button>
           </form>
         </div>
       </div>
@@ -78,14 +79,14 @@
   <dialog id="loginHelpDialog" class="login-help-dialog" aria-labelledby="loginHelpTitle">
     <div class="login-help-heading"><h2 id="loginHelpTitle">Sign-in help</h2><button type="button" id="closeLoginHelp" aria-label="Close sign-in help" autofocus>×</button></div>
     <ul>
-      <li>Use your institutional email or Student ID, or the personal Gmail verified in your Profile.</li>
-      <li>Enter your current password. New accounts use the school-issued password.</li>
+      <li>Use your Student ID, registration email, or an email linked to your school account.</li>
+      <li>Enter your current password.</li>
       <li>Forgot your password? Close this guide and select <strong>Forgot password?</strong></li>
     </ul>
     <p>For account access, contact your system administrator.</p>
   </dialog>
   <script src="js/login-help.js?v=2" defer></script>
   <script src="../shared/password-visibility.js"></script>
-  <script type="module" src="js/index.js?v=numeric-id-1-gmail-login-5"></script>
+  <script type="module" src="js/index.js?v=numeric-id-1-gmail-login-8"></script>
 </body>
 </html>

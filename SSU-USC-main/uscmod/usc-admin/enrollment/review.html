@@ -1,0 +1,67 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Enrollment review · SSU USC</title>
+  <link rel="stylesheet" href="../../shared/student-access.css">
+  <script src="../../shared/app-config.js"></script>
+  <script type="module" src="../../shared/auth-guard.js"></script>
+</head>
+<body>
+  <header class="access-header">
+    <span class="access-brand"><img src="../shared/assets/USClogo.webp" alt="">SSU University Student Council</span>
+    <a id="enrollmentBack" href="../overview/overview.html">Overview</a>
+  </header>
+  <main class="access-main">
+    <h1>Enrollment review</h1>
+    <p id="reviewStatus" class="access-status" role="status">Loading review queue…</p>
+    <section id="enrollmentQueue" class="access-card" hidden>
+      <div class="access-queue-heading">
+        <h2>Pending enrollment forms <span id="pendingEvidenceCount" class="access-badge"></span></h2>
+        <button id="refreshEvidence" class="access-button secondary" type="button">Refresh</button>
+      </div>
+      <p id="reviewTerm"></p>
+      <ul id="pendingEvidence" class="access-list"></ul>
+      <button id="moreEvidence" class="access-button secondary" hidden>Load more</button>
+    </section>
+        <form id="enrollmentTermForm" class="access-card" hidden>
+      <h2>Verification semester</h2>
+      <div class="access-grid">
+        <label class="access-field">Academic year
+          <input name="academicYear" placeholder="2026-2027" pattern="[0-9]{4}-[0-9]{4}" maxlength="9" required>
+        </label>
+        <label class="access-field">Semester
+          <select name="semester"><option value="1">First</option><option value="2">Second</option><option value="summer">Summer</option></select>
+        </label>
+        <label class="access-field">Last day of verification validity<input name="endDate" type="date" required></label>
+      </div>
+      <label class="enrollment-auto-option"><input type="checkbox" name="autoAccept"> Automatically verify forms when OCR reliably matches all required fields</label>
+      <p>Enable automatic verification after testing representative SSU forms from the colleges you serve.</p>
+      <div class="access-actions">
+        <button class="access-button" type="submit">Save semester</button>
+        <button id="purgeExpiredEvidence" class="access-button secondary" type="button">Remove expired images</button>
+      </div>
+    </form>
+<section id="evidenceReview" class="access-card" hidden>
+      <h2 id="reviewEvidenceTitle" tabindex="-1">Review enrollment form</h2>
+      <p id="evidenceIdentity"></p>
+      <section class="enrollment-ocr" aria-labelledby="ocrTitle">
+        <h3 id="ocrTitle">OCR comparison</h3>
+        <p id="ocrSummary"></p>
+        <dl id="ocrFields"></dl>
+      </section>
+      <img id="reviewEvidenceImage" class="access-evidence" alt="Submitted SSU enrollment form">
+      <form id="evidenceDecision">
+        <label class="access-field">Decision
+          <select name="decision" required><option value="" selected disabled>Choose a decision</option><option value="verified">Verify for this semester</option><option value="resubmit">Request a new submission</option><option value="rejected">Reject for this semester</option></select>
+        </label>
+        <label class="access-field">Note to student (required for rejection or resubmission)<textarea name="note" maxlength="500" rows="3"></textarea></label>
+        <button class="access-button">Record decision</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="review.js?v=ocr-2"></script>
+</body>
+</html>

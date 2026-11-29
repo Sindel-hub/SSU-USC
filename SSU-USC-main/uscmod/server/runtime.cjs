@@ -13,6 +13,7 @@ const { createAccountReplacementHandlers } = require("./account-replacement.cjs"
 const {createEventParticipationHandlers} = require("./event-participation.cjs");
 const {createReportingHandlers}=require("./reporting.cjs");
 const {createEligibilityHandlers}=require("./reporting-eligibility.cjs");
+const { createStudentAccessHandlers } = require("./student-access.cjs");
 let cached;
 function startupStep(step, operation) {
   try { return operation(); }
@@ -25,18 +26,45 @@ function startupStep(step, operation) {
   }
 }
 function createPublicLimiter({ db, key, clock = Date.now }) {
-  return async (action, ip) => {
-    const bucket = action === "needsAssessmentPublic" ? "read" : "write";
+  return async (action, ip, studentId) => {
+    const bucket = action === "needsAssessmentPublic" ? "read" :
+      ["selfRegisterStudent", "studentRegistrationDraft"].includes(action) ? "registration" :
+        action === "studentLoginWithId" ? "login" : action === "enrollmentEvidenceSubmit" ? "enrollment" : "write";
     const digest = createHmac("sha256", key).update(`${bucket}:${ip}`).digest("hex");
     const ref = db.collection("hosted_request_limits").doc(digest);
     const window = Math.floor(clock() / 60000);
+    const identityPattern = { login: /^\d{1,64}$/, enrollment: /^[A-Za-z0-9_-]{1,128}$/ }[bucket];
+    const limits = [[ref, bucket === "read" ? 120 : 30]];
+    if (identityPattern?.test(studentId)) {
+      const identityKey = createHmac("sha256", key).update(bucket + ":" + studentId).digest("hex");
+      limits.push([db.collection("hosted_request_limits").doc(identityKey), bucket === "login" ? 8 : 5]);
+    }
     await db.runTransaction(async tx => {
-      const snap = await tx.get(ref), previous = snap.data();
-      const count = previous?.window === window ? previous.count : 0;
-      if (count >= (bucket === "read" ? 120 : 30)) throw new ServiceError("resource-exhausted", "Too many requests from this network. Please wait a minute.");
-      tx.set(ref, { window, count: count + 1, lastSeenAt: clock() });
+      const snapshots = await Promise.all(limits.map(([document]) => tx.get(document)));
+      const counts = snapshots.map(snap => {
+        const previous = snap.data();
+        return previous?.window === window ? previous.count : 0;
+      });
+      if (counts.some((count, index) => count >= limits[index][1])) {
+        throw new ServiceError("resource-exhausted", "Too many requests. Please wait a minute.");
+      }
+      limits.forEach(([document], index) => tx.set(document, { window, count: counts[index] + 1, lastSeenAt: clock() }));
     });
     return digest;
+  };
+}
+function createPasswordIdentity(apiKey, base = "https://identitytoolkit.googleapis.com") {
+  return async (email, password) => {
+    const endpoint = new URL("v1/accounts:signInWithPassword", base);
+    endpoint.searchParams.set("key", apiKey);
+    const response = await fetch(endpoint, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: false }),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    return typeof result.localId === "string" ? result.localId : null;
   };
 }
 function getRuntime() {
@@ -53,15 +81,16 @@ function getRuntime() {
   const adminAuth = startupStep("auth-client", () => getAuth(app));
   const authorization = createAuthorization({ db });
   const sendActivation = createActivationMailer({ publicOrigin: settings.publicOrigin, createTransport: nodemailer.createTransport });
-  const dependencies = { db, adminAuth, ...authorization, HttpsError: ServiceError, sendActivation };
+  const dependencies = { db, adminAuth, ...authorization, HttpsError: ServiceError, sendActivation,
+    passwordIdentity: createPasswordIdentity(settings.webConfig.apiKey) };
   const history = createOfficerHistory({ ...dependencies });
   cached = {
     settings,
-    handlers: { ...createReportingHandlers({...dependencies,history}), ...createEligibilityHandlers({...dependencies,history}), ...createEventParticipationHandlers({...dependencies, history}), ...createAccountReplacementHandlers(dependencies), ...createNotificationReadHandlers(dependencies), ...createAnnouncementWorkflow({ ...dependencies, history, Timestamp, publicOrigin: settings.publicOrigin }), ...createNeedsAssessmentHandlers({ ...dependencies, history }), ...createStudentRecordHandlers(dependencies), ...history.handlers, ...createOfficerModuleHandlers({ ...dependencies, history, Timestamp }) },
+    handlers: { ...createStudentAccessHandlers(dependencies), ...createReportingHandlers({...dependencies,history}), ...createEligibilityHandlers({...dependencies,history}), ...createEventParticipationHandlers({...dependencies, history}), ...createAccountReplacementHandlers(dependencies), ...createNotificationReadHandlers(dependencies), ...createAnnouncementWorkflow({ ...dependencies, history, Timestamp, publicOrigin: settings.publicOrigin }), ...createNeedsAssessmentHandlers({ ...dependencies, history }), ...createStudentRecordHandlers(dependencies), ...history.handlers, ...createOfficerModuleHandlers({ ...dependencies, history, Timestamp }) },
     verifyIdToken: token => adminAuth.verifyIdToken(token, true),
     verifyAppCheckToken: token => getAppCheck(app).verifyToken(token),
     limitPublicRequest: createPublicLimiter({ db, key: settings.account.private_key })
   };
   return cached;
 }
-module.exports = { getRuntime, createPublicLimiter };
+module.exports = { getRuntime, createPublicLimiter, createPasswordIdentity };

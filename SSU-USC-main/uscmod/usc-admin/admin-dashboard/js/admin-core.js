@@ -88,7 +88,8 @@ export function normalizeUser(docSnap) {
     academicYear: String(data.academicYear || "").trim(),
     academicRevision: String(data.academicRevision || "").trim(),
     studentStanding: normalizeStudentStanding(data.studentStanding, data.enrollmentStatus),
-    studentStandingLabel: studentStandingLabel(data.studentStanding || "active"),
+    studentStandingLabel: data.selfRegistered === true && !data.studentRecordId && data.studentStanding === "active"
+      ? "Active" : studentStandingLabel(data.studentStanding || "active"),
     enrollmentStatus: String(data.enrollmentStatus || "").trim(),
     college: String(data.college || data.department || "").trim(),
     program: formatSsuProgram(String(data.college || data.department || "").trim(), String(data.program || "").trim()),

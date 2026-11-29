@@ -7,11 +7,15 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-test('public signup is removed and school identifier login is present', () => {
+test('portal login has one sign-in form and a direct account creation link', () => {
   const html = read('index/index.html');
+  const signup = read('index/register.html');
   const js = read('index/js/index.js');
-  assert.doesNotMatch(html, /Create an account|signupForm|Valid Gmail Address/i);
-  assert.match(html, /Institutional Email or Student ID/i);
+  assert.equal([...html.matchAll(/type="submit">Sign in<\/button>/g)].length, 1);
+  assert.match(html, /href="register\.html">Create account<\/a>/);
+  assert.match(html, /placeholder="Student ID or email"/);
+  assert.doesNotMatch(html, /mode=signin|Sign in with registration email/);
+  assert.match(signup, /href="index\.html">Sign in<\/a>/);
   assert.match(js, /resolveLoginCandidates/);
 });
 
@@ -45,7 +49,7 @@ test('student profile always contains the Gmail self-service section above passw
   const profile = read('shared/profile-manager.js');
   const email = read('shared/email-settings.js');
   const gmailIndex = profile.indexOf('id="gmailSettings"');
-  const passwordIndex = profile.indexOf('usc-profile-password-card');
+  const passwordIndex = profile.indexOf('id="uscProfileChangePassword"');
   assert.ok(gmailIndex >= 0 && passwordIndex > gmailIndex);
   assert.match(email, /<label[^>]*for="gmailAddress">Personal Gmail address<\/label>/);
   assert.match(email, /id="gmailAddress" type="email"/);
@@ -68,8 +72,10 @@ test('wrong replacement password never falls through to the disabled previous lo
   const source=read('index/js/index.js');
   const body=source.slice(source.indexOf('async function signInByIdentifier('),source.indexOf('async function signInSecurely('));
   const attempts=[];
-  const login=new Function('isPersonalGmail','resolveLoginCandidates','signInSecurely',body+';return signInByIdentifier;')(
-    ()=>false,async()=>['replacement@student.ssu-usc.local'],async email=>{attempts.push(email);throw Object.assign(Error('Wrong password'),{code:'auth/invalid-credential'});}
+  const login=new Function('isPersonalGmail','isStudentId','normalizeStudentId','resolveLoginCandidates','signInSecurely','hostedManagementCall',body+';return signInByIdentifier;')(
+    ()=>false,()=>true,value=>value,async()=>['replacement@student.ssu-usc.local'],
+    async email=>{attempts.push(email);throw Object.assign(Error('Wrong password'),{code:'auth/invalid-credential'});},
+    async()=>{attempts.push('unexpected private lookup');}
   );
   await assert.rejects(login('123','wrong'),{code:'auth/invalid-credential'});
   assert.deepEqual(attempts,['replacement@student.ssu-usc.local']);

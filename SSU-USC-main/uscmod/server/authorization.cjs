@@ -6,10 +6,13 @@ function createAuthorization({ db, clock = Date.now }) {
     const auth = request.auth;
     if (!auth?.uid) throw new ServiceError("unauthenticated", "Please sign in first.");
     let role = String(auth.token.role || "").toLowerCase();
-    if (useOfficerProfile && roles.includes("officer") && role !== "admin" && !request.trustedProfile) {
+    if (((useOfficerProfile && roles.includes("officer") && role !== "admin") ||
+        (!role && roles.includes("student"))) && !request.trustedProfile) {
       request.trustedProfile = (await db.doc(`users/${auth.uid}`).get()).data();
     }
     if (useOfficerProfile && roles.includes("officer") && role !== "admin" && request.trustedProfile?.role === "officer") role = "officer";
+    if (!role && roles.includes("student") && request.trustedProfile?.role === "student" &&
+        (request.trustedProfile.schoolProvisioned === true || request.trustedProfile.selfRegistered === true)) role = "student";
     if (!roles.includes(role)) throw new ServiceError("permission-denied", "This account is not authorized for this action.");
     if (role === "admin" && auth.token.email_verified !== true) throw new ServiceError("failed-precondition", "Administrator email verification is required.");
     if (!request.trustedProfile) {
@@ -19,6 +22,9 @@ function createAuthorization({ db, clock = Date.now }) {
     }
     const profile = request.trustedProfile;
     if (profile.role !== role || profile.accountStatus !== "approved" || profile.isActive === false || profile.accountRemoved === true || profile.accountRemovalPending === true || (role !== "admin" && profile.studentStanding && profile.studentStanding !== "active")) throw new ServiceError("permission-denied", "This account is inactive, unapproved, or its role has changed.");
+    if (role === "student" && profile.selfRegistered === true && auth.token.email_verified !== true) {
+      throw new ServiceError("permission-denied", "Confirm your account email to continue.");
+    }
     if (role === "officer" && profile.officerAssignmentId) {
       const a = (await db.doc(`officer_assignments/${profile.officerAssignmentId}`).get()).data();
       if (!active(a, clock()) || a.officerUid !== auth.uid) throw new ServiceError("permission-denied", "Your officer assignment is not active. Contact the administrator for turnover.");

@@ -1,0 +1,63 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Student registration · SSU USC</title>
+  <link rel="stylesheet" href="css/registration.css?v=3">
+  <script src="../shared/app-config.js"></script>
+</head>
+<body class="portal-access">
+  <header class="portal-access-header">
+    <a class="portal-brand" href="../home/home.html">
+      <img src="assets/SSUlogo.webp" alt=""><img src="assets/USClogo.webp" alt="">
+      <span><strong>University Student Council</strong><small>Samar State University</small></span>
+    </a>
+    <a href="index.html">Portal sign-in</a>
+  </header>
+  <main class="portal-access-main">
+    <div class="portal-access-photo" aria-hidden="true"></div>
+    <section class="portal-access-panel">
+      <h1 id="registrationTitle">Student registration</h1>
+      <p id="registrationIntro" class="portal-access-intro">Create an account to use USC services. You can verify your enrollment from your dashboard when you need it.</p>
+      <p id="registrationStatus" class="portal-notice" role="status" aria-live="polite">Checking your session…</p>
+      <form id="registrationAccount" hidden>
+        <div id="registrationFields" class="portal-details">
+          <div><label class="portal-field" for="registrationName">Student name</label><input id="registrationName" name="fullName" autocomplete="name" maxlength="120" required></div>
+          <div><label class="portal-field" for="registrationStudentId">Student ID</label><input id="registrationStudentId" name="studentId" inputmode="numeric" pattern="[0-9]{1,64}" maxlength="64" required></div>
+          <div class="portal-detail-wide"><label class="portal-field" for="registrationCollege">College / Campus</label><select id="registrationCollege" name="college" required></select></div>
+          <div class="portal-detail-wide"><label class="portal-field" for="registrationProgram">Program</label><select id="registrationProgram" name="program" required></select></div>
+          <div><label class="portal-field" for="registrationYear">Year level</label><select id="registrationYear" name="yearLevel" required><option value="">Choose year level</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></div>
+          <div><label class="portal-field" for="registrationSection">Section (optional)</label><input id="registrationSection" name="section" maxlength="30"></div>
+        </div>
+        <label class="portal-field" for="registrationAccountEmail">Registration email</label>
+        <input id="registrationAccountEmail" name="email" type="email" maxlength="200" autocomplete="username" placeholder="you@example.com" required>
+        <label class="portal-field" for="registrationPassword">Password</label>
+        <div class="portal-password">
+          <input id="registrationPassword" name="password" type="password" autocomplete="new-password" maxlength="128" aria-describedby="registrationPasswordHint" required>
+          <button class="portal-password-toggle" id="showRegistrationPassword" type="button" aria-controls="registrationPassword" aria-pressed="false">Show</button>
+        </div>
+        <p id="registrationPasswordHint" class="portal-field-hint">Use at least 8 characters.</p>
+        <button class="portal-action" type="submit">Create account</button>
+        <p class="portal-account-switch">Already registered? <a href="index.html">Sign in</a></p>
+      </form>
+      <section id="registrationSession" hidden>
+        <h2 id="registrationStep"></h2>
+        <p id="registrationEmail" class="portal-session-email"></p>
+        <div class="portal-session-actions">
+          <button class="portal-action" type="button" id="checkRegistrationEmail">I've confirmed my email</button>
+          <a class="portal-action" href="../dashboard/dashboard.html" id="continueRegistration" hidden>Open student dashboard</a>
+          <button class="portal-link-button" type="button" id="resendRegistrationEmail">Resend email</button>
+          <button class="portal-link-button" type="button" id="leaveRegistration">Switch account</button>
+        </div>
+      </section>
+      <form id="registrationDetails" hidden>
+        <h2>Student details</h2>
+        <button class="portal-action" type="submit">Finish registration</button>
+      </form>
+    </section>
+  </main>
+  <script type="module" src="js/register.js?v=4"></script>
+</body>
+</html>

@@ -495,6 +495,15 @@ function renderDetail(eventItem, registration = null, eligibilityState = null) {
 function registrationStateElement(eventItem, state, registration) {
   registrationState.innerHTML = '';
   const note = document.createElement('p');
+  if (state === 'Enrollment verification required') {
+    const link = document.createElement('a');
+    link.href = 'student-access.html#enrollmentVerification';
+    link.textContent = 'Verify your enrollment';
+    note.append(link, ' for the current semester before registering.');
+    registrationState.append(note);
+    detailActions.replaceChildren();
+    return;
+  }
   note.textContent = state === 'Not Eligible' ? `This event is intended for specific student groups. ${eventItem.audience || ''}` : registration ? `Participation status: ${state}` : 'Registration and attendance are recorded separately.';
   registrationState.append(note);
   detailActions.innerHTML = state === 'Register' && registrationMode(eventItem) === 'internal'

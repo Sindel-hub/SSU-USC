@@ -77,6 +77,38 @@ test("lookup only previews identity and confirmation records server time", async
   assert.equal(completed.status, "Completed");
   assert.equal(completed.durationMs, 3000);
 });
+test("self-registered students can check in while enrollment is pending", async () => {
+  const f = participationFixture();
+  Object.assign(f.records.get("users/first"), {
+    schoolProvisioned: false, selfRegistered: true,
+  });
+  f.records.set("enrollment_settings/current", { id: "current", expiresAtMs: f.now + 9000 });
+  const evidence = { termId: "current", status: "pending" };
+  f.records.set("enrollment_status/first", evidence);
+
+  const unsignedEmail = f.req("first");
+  unsignedEmail.auth.token.email_verified = false;
+  await assert.rejects(f.h.participationRegister(unsignedEmail), /Confirm your account email/);
+  await f.register("first");
+
+  const restricted = {
+    ...f.records.get("events/assembly"), requiresEnrollmentVerification: true,
+  };
+  f.records.set("events/restricted", restricted);
+  const request = f.req("first", { eventId: "restricted" });
+  await assert.rejects(f.h.participationRegister(request), /Verify your enrollment/);
+
+  const { payload } = await f.h.participationQR(f.req("first"));
+  const ticket = await f.lookup(payload);
+  assert.equal(ticket.student.studentId, "990001");
+  await f.confirm(ticket);
+  assert.equal(f.records.get("events/assembly/registrations/first").timeInAtMs, f.now);
+
+  evidence.status = "verified";
+  await f.h.participationRegister(request);
+  assert.equal(f.records.get("events/restricted/registrations/first").status, "Registered");
+});
+
 test("two officers scanning simultaneously cannot duplicate or overwrite time-in", async () => {
   const f = participationFixture();
   f.records.set("users/operator2", { ...f.records.get("users/operator") });

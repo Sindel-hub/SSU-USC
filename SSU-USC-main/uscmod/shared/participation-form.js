@@ -6,6 +6,11 @@ export function bindParticipationForm(form, source) {
   panel.className = "event-form-section participation-card";
   panel.innerHTML =
     "<legend>Registration and attendance</legend><p>Asia/Manila time</p>";
+  const enrollment = document.createElement("label");
+  const requireEnrollment = document.createElement("input");
+  requireEnrollment.type = "checkbox";
+  enrollment.append(requireEnrollment, " Require current enrollment verification");
+  panel.append(enrollment);
   const activityDate = form.querySelector("#eventDate");
   const schedules = new Map();
   for (const [title, prefix, attendance] of [
@@ -209,7 +214,7 @@ export function bindParticipationForm(form, source) {
       throw Error(
         "Registration has started. Participation schedules and academic classifications are locked.",
       );
-    return result;
+    return { ...result, requiresEnrollmentVerification: requireEnrollment.checked };
   }
   const localValue = (ms) =>
     ms ? new Date(ms + 8 * 3600000).toISOString().slice(0, 16) : "";
@@ -218,6 +223,9 @@ export function bindParticipationForm(form, source) {
     fillVersion++;
     savedParticipation = saved;
     const requireSchedule = !saved.id || saved.participationVersion === 1;
+    enrollment.hidden = !requireSchedule;
+    requireEnrollment.checked = saved.requiresEnrollmentVerification === true;
+    requireEnrollment.disabled = saved.participationStarted === true;
     for (const control of activityTimes)
       if (control) control.required = requireSchedule;
     for (const [key, slot] of schedules) {

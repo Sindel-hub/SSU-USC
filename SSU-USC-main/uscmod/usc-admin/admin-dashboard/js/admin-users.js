@@ -221,7 +221,7 @@ function renderTable() {
         <td class="mono">${escapeHtml(user.studentId || 'N/A')}</td>
         <td><span class="role-badge ${roleClass(user.role)}">${escapeHtml(user.role)}</span></td>
         <td><span class="status-badge ${statusClass(user.accountStatus)}">${escapeHtml(user.accountStatus)}</span></td>
-        <td><span class="verify-badge ${user.isVerifiedStudent ? 'verify-yes' : 'verify-no'}">${user.isVerifiedStudent ? 'Verified' : 'Unverified'}</span></td>
+        <td>${user.role === 'admin' ? '—' : `<span class="verify-badge ${user.isVerifiedStudent ? 'verify-yes' : 'verify-no'}">${user.isVerifiedStudent ? 'Verified' : 'Unverified'}</span>`}</td>
         <td><span class="active-badge ${user.isActive ? 'active-yes' : 'active-no'}">${user.isActive ? 'Active' : 'Inactive'}</span></td>
         <td>${escapeHtml(user.officePosition || '—')}</td>
         <td>${escapeHtml(formatDateTime(user.lastLoginAtMs))}</td>
@@ -288,7 +288,7 @@ function fillEditor(user) {
   dom.selectedUserLastActivity.textContent = formatDateTime(user.lastActivityAtMs);
   dom.selectedUserEffectiveDate.textContent = formatDateOnly(user.roleEffectiveDate);
   dom.selectedUserStanding.textContent = user.studentStandingLabel || user.studentStanding || 'Active / Enrolled';
-  dom.selectedUserVerified.textContent = user.isVerifiedStudent ? 'Verified' : 'Unverified';
+  dom.selectedUserVerified.textContent = user.role === 'admin' ? 'Not applicable' : user.isVerifiedStudent ? 'Verified' : 'Unverified';
   dom.selectedUserActive.textContent = user.isActive ? 'Active' : 'Inactive';
   dom.selectedUserComplaintCount.textContent = `${complaintSummary.total} total`;
   dom.selectedUserComplaintStatus.textContent = summarizeComplaintStates(complaintSummary);

@@ -34,7 +34,7 @@ function createEventParticipationHandlers({
   function activeStudent(profile) {
     if (
       !profile ||
-      profile.schoolProvisioned !== true ||
+      (profile.schoolProvisioned !== true && profile.selfRegistered !== true) ||
       profile.role !== "student" ||
       profile.accountStatus !== "approved" ||
       profile.isActive === false ||
@@ -52,9 +52,18 @@ function createEventParticipationHandlers({
       fail("unauthenticated", "Sign in with your student account.");
     const profile = (await db.doc(`users/${request.auth.uid}`).get()).data();
     activeStudent(profile);
+    if (profile.selfRegistered === true && request.auth.token?.email_verified !== true)
+      fail("permission-denied", "Confirm your account email to continue.");
     if (request.auth.token?.role && request.auth.token.role !== "student")
       fail("permission-denied", "Student access is required.");
     return profile;
+  }
+  async function enrollmentVerified(reader, uid) {
+    const [settings, evidence] = await Promise.all([
+      reader("enrollment_settings/current"), reader("enrollment_status/" + uid)
+    ]);
+    const term = settings.data(), record = evidence.data();
+    return Boolean(term && term.expiresAtMs > clock() && record?.termId === term.id && record.status === "verified");
   }
   function published(event) {
     if (!event || event.status !== "Published" || event.officerArchived)
@@ -231,6 +240,10 @@ function createEventParticipationHandlers({
             state: m.participationStatus(registration, event, clock()),
             nowMs: clock(),
           };
+        if (event.requiresEnrollmentVerification === true &&
+            !await enrollmentVerified(path => db.doc(path).get(), uid)) {
+          return { state: "Enrollment verification required", nowMs: clock() };
+        }
         let academic = profile;
         if (event.eligibilityPolicyVersion === 1) {
           if (
@@ -386,6 +399,10 @@ function createEventParticipationHandlers({
             alreadyRegistered: true,
           };
           return;
+        }
+        if (event.requiresEnrollmentVerification === true &&
+            !await enrollmentVerified(path => tx.get(db.doc(path)), uid)) {
+          fail("failed-precondition", "Verify your enrollment for the current semester before registering.");
         }
         if (event.registrationMode !== "internal")
           fail(

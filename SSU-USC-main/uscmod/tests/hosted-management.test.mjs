@@ -83,7 +83,7 @@ test('HTTP router rejects methods, wrong content types, forged envelopes and unk
   assert.equal((await request(f, 'removeAccount')).statusCode, 400);
   assert.equal((await request(f, '', {}, { body: { action: 'studentRecordsList', data: {}, auth: { uid: 'admin' } } })).statusCode, 400);
   assert.equal((await request(f, '', {}, { body: { action: 'studentRecordsList', data: { text: 'x'.repeat(1024 * 1024) } } })).statusCode, 400);
-  assert.equal(f.verifiedTokens.length, 0); assert.equal(ACTIONS.size, 43);
+  assert.equal(f.verifiedTokens.length, 0); assert.equal(ACTIONS.size, 53);
   for (const action of ["officerDirectory", "officerCandidateFind", "officerAssignmentManage", "officerAssignments", "officerTracklist", "officerActivityList", "officerRecord", "officerReportSubmit", "officerModuleAction"]) assert.ok(ACTIONS.has(action));
 });
 test('authenticated API calls reject missing, revoked and unauthorized student/officer tokens', async () => {
@@ -178,7 +178,7 @@ test('configuration and unexpected errors never disclose private details in resp
   assert.equal(response.statusCode, 503);assert.equal(response.body.includes('SECRET'), false);
 });
 test('browser transport sends protected requests to the same-origin API with access cookies and omits Firebase auth for anonymous actions', async () => {
-  const source = (await fs.readFile(new URL('../shared/hosted-management-client.js', import.meta.url), 'utf8')).replace(/^import .*\n/, '').replace('export async function', 'async function');
+  const source = (await fs.readFile(new URL('../shared/hosted-management-client.js', import.meta.url), 'utf8')).replace(/^import [^\r\n]*\r?\n/, '').replace('export async function', 'async function');
   const calls = [], context = vm.createContext({ auth: { currentUser: { getIdToken: async () => 'synthetic-token' } }, appCheck: null, functions: {}, AbortSignal, fetch: async (url, options) => { calls.push({ url, options }); return { ok: true, json: async () => ({ data: { ok: true } }) }; } });
   vm.runInContext(source + '\nglobalThis.testCall = hostedManagementCall;', context);
   await context.testCall('studentRecordsList', {});await context.testCall('studentActivateAccount', { token: 'synthetic' });
@@ -250,7 +250,7 @@ test('a Firestore quota error gives survey reads and writes a recoverable servic
 });
 
 test('survey client preserves safe service messages and support references', async () => {
-  const source = (await fs.readFile(path.join(import.meta.dirname, '../shared/needs-assessment-client.js'), 'utf8')).replace(/^import .*;\n/, '').replace('export async function surveyCall','async function surveyCall').split('export const escapeHtml')[0];
+  const source = (await fs.readFile(path.join(import.meta.dirname, '../shared/needs-assessment-client.js'), 'utf8')).replace(/^import [^\r\n]*;\r?\n/, '').replace('export async function surveyCall','async function surveyCall').split('export const escapeHtml')[0];
   const requestId='12345678-1234-1234-1234-123456789abc';
   let error=Object.assign(new Error('Hosted services are not configured. Contact the administrator.'),{code:'unavailable',requestId});
   const context=vm.createContext({hostedManagementCall:async()=>{throw error;}});
