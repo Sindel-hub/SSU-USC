@@ -1,3 +1,4 @@
+import {showRegistrationSuccess} from '../../shared/registration-success.js';
 import {hostedManagementCall} from "../../shared/hosted-management-client.js";
 import {registrationState as eventRegistrationState} from "../../shared/event-participation-model.mjs";
 import { auth, db } from "../../firebase/firebase-config.js";
@@ -690,6 +691,7 @@ detailActions?.addEventListener("click", async (event) => {
 
     const registration = await ownRegistration(eventId);
     renderDetail(eventItem, registration);
+    showRegistrationSuccess();
   } catch (error) {
     console.error("Unable to update event/program registration:", error);
     const message = clean(error?.message).toLowerCase().includes("permission")

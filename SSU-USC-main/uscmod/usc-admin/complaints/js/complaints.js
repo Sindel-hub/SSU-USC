@@ -416,7 +416,7 @@ function renderThread(selected) {
   complaintThread.innerHTML = threadEntries
     .map((entry) => {
       const rawAuthor = safeText(entry.by, "System");
-      const displayAuthor = rawAuthor === "Student" ? "Anonymous Student" : rawAuthor === "Officer" ? "USC Feedback" : rawAuthor;
+      const displayAuthor = rawAuthor === "Student" ? (selected.identityMode === "account" && selected.anonymous !== true && selected.isAnonymous !== true ? "Student" : "Anonymous Student") : rawAuthor === "Officer" ? "USC Feedback" : rawAuthor;
       const msgClass =
         rawAuthor === "Officer"
           ? "officer"
@@ -559,7 +559,7 @@ function renderDetails() {
     officeGuidance.textContent = suggestedComplaintOffice(selected.category);
     officeGuidance.hidden = !officeGuidance.textContent;
   }
-  if (detailStudent) detailStudent.value = getAnonymousComplainantLabel();
+  if (detailStudent) detailStudent.value = selected.identityMode === "account" && selected.anonymous !== true && selected.isAnonymous !== true ? safeText(selected.studentName, "Student") : getAnonymousComplainantLabel();
   if (detailSubject) detailSubject.value = safeText(selected.subject);
   if (detailComplaintText) detailComplaintText.value = safeText(selected.details);
 

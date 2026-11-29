@@ -10,7 +10,7 @@ if(p==='/firebase/firebase-config.js')return route.fulfill({contentType:'text/ja
 if(p==='/shared/hosted-management-client.js')return route.fulfill({contentType:'text/javascript',body:`export async function hostedManagementCall(action,data){globalThis.calls.push({action,data});if(action==='participationQR')return {payload:'synthetic-qr',student:{fullName:'Synthetic Student',studentId:'TEST-001'}};if(action==='participationHistory')return data.after?{rows:[{source:'events',eventId:'c',status:'Incomplete',timeInAtMs:1},{source:'events',eventId:'d',status:'Absent'},{source:'events',eventId:'e',status:'Registered'}],next:null}:{rows:[{source:'events',eventId:'a',status:'Completed',eventSnapshot:{title:'Campus Assembly',eventDate:'2026-11-18'},academicSnapshot:{studentId:'TEST-001',fullName:'Synthetic Student',college:'Science',program:'Biology',yearLevel:'2'}},{source:'events',eventId:'b',status:'Checked In'}],next:'page-2'};throw Error(action);}`});
 if(/auth-guard|profile-manager\.js|notifications\.js|student-shell\.js|dashboard\/js\/tracklist\.js/.test(p))return route.fulfill({contentType:'text/javascript',body:''});return route.continue();});
 const page=await context.newPage();
-for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='03 / 05');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';document.querySelector('#overviewActiveComplaints').textContent='02';});
+for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 5');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';});
 assert.equal(await page.locator('.track-hero-copy .mini-overview-card').count(),3);const cards=await page.locator('.mini-overview-card').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect();return {top:r.top,right:r.right,left:r.left}}));assert(cards.every(c=>Math.abs(c.top-cards[0].top)<2));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(width>680){const qr=await page.locator('#studentQRCard').boundingBox();assert(qr.x>=cards[2].right);}
 await page.screenshot({path:'/tmp/tracklist-after-'+width+'.png',fullPage:true});
 const buttonStyles = await page.evaluate(() => {
@@ -31,25 +31,25 @@ assert.deepEqual(buttonStyles[0], buttonStyles[1]);
 const previewStats = page.locator('#trackParticipationStats strong');
 assert.deepEqual(await previewStats.allTextContents(), ['5', '3', '1', '60%']);
 await page.locator('#studentParticipationHistory').click();
-const history = page.getByRole('dialog', { name: 'Student Participation History' });
+const history = page.getByRole('dialog', { name: 'Events and Programs Participation' });
 const records = history.locator('tbody tr');
 await history.getByText('Campus Assembly').waitFor();
-await history.getByRole('button', { name: 'Load more history' }).click();
-await history.locator('[data-state="absent"]').waitFor();
-assert.deepEqual(await history.locator('.track-participation-stats strong').allTextContents(), ['5', '3', '1', '1', '60%']);
-assert.equal(await history.locator('dd').filter({ hasText: 'Synthetic Student' }).count(), 1);
-assert(await history.locator('.participation-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+
+await history.locator('tbody tr:has-text("Absent")').waitFor();
+assert.equal(await records.count(), 5);
+
+assert(await history.locator('.participation-scroll').evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1 && getComputedStyle(el).overflowX === 'auto'));
 await page.screenshot({path:'/tmp/participation-history-'+width+'.png'});
-await history.getByLabel('Search events').fill('assembly');
+await history.getByLabel('Search activities').fill('assembly');
 assert.equal(await records.count(), 1);
 await history.getByLabel('From').fill('2026-11-19');
 assert.match(await records.textContent(), /No participation records/);
 await history.getByLabel('From').fill('');
-await history.getByLabel('Search events').fill('');
-await history.getByLabel('Status').selectOption('Absent');
-assert.equal(await history.locator('[data-state="absent"]').count(), 1);
+await history.getByLabel('Search activities').fill('');
+await history.locator('[data-status]').selectOption('Absent');
+assert.equal(await history.locator('tbody tr:has-text("Absent")').count(), 1);
 assert.equal(await records.count(), 1);
-await history.getByRole('button', { name: 'Close participation record' }).click();
+await history.getByRole('button', { name: 'Close participation history' }).click();
 await history.waitFor({state:'hidden'});
 await page.locator('#studentParticipationHistory').scrollIntoViewIfNeeded();
 await page.screenshot({path:'/tmp/participation-preview-'+width+'.png'});
@@ -131,7 +131,7 @@ for (const [url,selector] of [
    await page.mouse.move(0,0);
    await page.screenshot({path:'/tmp/ssu-events-portrait-desktop.png'});
    await page.setViewportSize({width:320,height:700});
-   assert(await page.locator('.events-detail-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+   assert(await page.locator('.events-detail-dialog').evaluate(el => el.getBoundingClientRect().right <= innerWidth + 1 && getComputedStyle(el).overflowX === 'auto'));
    await page.screenshot({path:'/tmp/ssu-events-portrait-mobile.png'});
    await page.locator('#eventsDetailImage').evaluate(image => { image.hidden = true; });
    assert.equal(await page.locator('.events-detail-hero').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 1);

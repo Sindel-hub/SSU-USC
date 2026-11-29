@@ -1,33 +1,39 @@
+import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { auth } from "../firebase/firebase-config.js";
-import { participationStatCards, participationSummary, showParticipationHistory } from "./participation-history.js";
+import { participationStatCards, showParticipationHistory } from "./participation-history.js";
 const authorized = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 const host = document.getElementById("myStudentQR");
 const message = document.getElementById("studentQRMessage");
-async function loadParticipationOverview(uid) {
-  const counter = document.getElementById("overviewEventParticipation");
+let overviewLoading = false;
+async function loadParticipationOverview() {
+  const uid = auth.currentUser?.uid;
   const stats = document.getElementById("trackParticipationStats");
-  if (!counter && !stats) return;
+  if (!uid || !stats || overviewLoading || document.hidden) return;
+  overviewLoading = true;
+  const cards = [
+    ["events", document.getElementById("overviewEventParticipation")],
+    ["programs", document.getElementById("overviewProgramParticipation")],
+  ];
   try {
-    const records = new Map();
-    let after = null;
-    do {
-      const page = await call("participationHistory", { after });
-      if (auth.currentUser?.uid !== uid) throw Error("Your account changed. Refresh to continue.");
-      for (const row of page.rows) records.set(`${row.source}_${row.eventId}`, row);
-      after = page.next;
-    } while (after);
-    const rows = [...records.values()];
-    const [, attended] = participationSummary(rows);
-    if (counter) counter.textContent = `${String(attended[1]).padStart(2, "0")} / ${String(rows.length).padStart(2, "0")}`;
-    if (stats) stats.innerHTML = participationStatCards(rows);
+    const rows = await loadStudentParticipation(call, uid);
+    if (auth.currentUser?.uid !== uid) return;
+    for (const [source, counter] of cards) {
+      const { attended, registered } = participationTotals(rows, source);
+      if (counter) counter.textContent = `${attended} / ${registered}`;
+    }
+    stats.innerHTML = participationStatCards(rows);
   } catch {
-    if (counter) counter.textContent = "Unavailable";
-    if (stats) stats.textContent = "Participation summary unavailable. You can still open your history to try again.";
+    for (const [, counter] of cards) if (counter) counter.textContent = "— / —";
+    stats.textContent = "Participation summary unavailable.";
+  } finally {
+    overviewLoading = false;
   }
 }
 if (authorized === true && auth.currentUser) {
-  void loadParticipationOverview(auth.currentUser.uid);
+  void loadParticipationOverview();
+  setInterval(loadParticipationOverview, 60000);
+  document.addEventListener("visibilitychange", loadParticipationOverview);
   try {
     const uid = auth.currentUser.uid;
     const result = await call("participationQR");
