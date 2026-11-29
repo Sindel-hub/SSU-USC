@@ -1,5 +1,4 @@
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
-import {mountParticipationTracklist} from "../../../shared/participation-tracklist.js";
 import {bindParticipationForm} from "../../../shared/participation-form.js";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js";
 import { trackedOfficerAction, activityAttributionText, activityHistoryHref } from '../../../shared/officer-activity-client.js';
@@ -36,7 +35,6 @@ const eventForm = document.getElementById("eventForm");
 const participationForm = bindParticipationForm(eventForm,"programs");
 if (hasOfficerPermission("programs.manage")) {
   mountParticipationOfficer("programs");
-  mountParticipationTracklist("programs");
 }
 const eventTitleInput = document.getElementById("eventTitle");
 const eventDateInput = document.getElementById("eventDate");
