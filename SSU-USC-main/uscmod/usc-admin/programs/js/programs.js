@@ -1,3 +1,4 @@
+import { openActivityAnalytics } from "../../../shared/module-analytics.js";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js";
@@ -305,6 +306,16 @@ function openPublishedDetails(card) {
   details.className = 'event-full-detail-info';
   for (const node of [...content.childNodes]) if (node !== image) details.append(node);
   if (image) { const media=document.createElement('div');media.className='event-full-detail-media';media.append(image);content.prepend(media); }
+  if (hasOfficerPermission("reports.generate")) {
+    const analytics = document.createElement("button");
+    analytics.type = "button";
+    analytics.className = "btn-primary";
+    analytics.textContent = "Data Analytics";
+    analytics.setAttribute("aria-haspopup", "dialog");
+    const activityId = fullDetailId;
+    analytics.onclick = () => openActivityAnalytics(fullDetailDialog, analytics, "programs", activityId, () => hasOfficerPermission("reports.generate"));
+    details.append(analytics);
+  }
   content.append(details);
   content.classList.toggle('has-media', Boolean(image));
   content.scrollTop = 0;

@@ -317,5 +317,120 @@
   opacity: 0.45;
 }
 @media (max-width: 700px) {
-  .module-analytics-panel .ma-chart-scroll svg text { font-size: 14px; }
+  .module-analytics-panel .ma-chart-scroll svg text {
+    font-size: 14px;
+  }
+}
+
+.ma-overall {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.ma-overall .ma-summary {
+  flex: 1 1 320px;
+  grid-template-columns: repeat(auto-fit, minmax(94px, 1fr));
+}
+.ma-doughnut {
+  width: 112px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.ma-doughnut b {
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: white;
+}
+.ma-status-key {
+  display: grid;
+  font-size: 0.85rem;
+}
+.ma-status-key i {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.35em;
+  border-radius: 50%;
+}
+.ma-count-chart {
+  display: flex;
+  overflow-x: auto;
+  gap: 4px;
+  padding: 6px 0;
+}
+.ma-count-chart button {
+  flex: 1 0 62px;
+  min-width: 0;
+  padding: 4px;
+}
+.ma-count-chart small,
+.ma-metric-row small {
+  display: block;
+}
+.ma-pair {
+  height: 100px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.ma-pair span {
+  width: 18px;
+  position: relative;
+}
+.ma-pair b {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #173452;
+  font-size: 0.75rem;
+}
+.ma-metric-row {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+}
+.ma-metric-row[aria-pressed="true"],
+.ma-count-chart [aria-pressed="true"] {
+  outline: 2px solid #2862ac;
+  outline-offset: -2px;
+}
+.ma-progress {
+  display: block;
+  height: 7px;
+  margin-top: 4px;
+  background: #e5edf6;
+  border-radius: 5px;
+}
+.ma-progress i {
+  display: block;
+  height: 100%;
+  background: #2871c4;
+  border-radius: inherit;
+}
+dialog.ma-modal {
+  width: min(1160px, calc(100vw - 32px));
+  max-height: 88vh;
+  padding: 20px;
+  border: 1px solid #c5d8ec;
+  border-radius: 16px;
+  color: #173452;
+}
+dialog.ma-modal::backdrop {
+  background: #142e50a0;
+}
+dialog.ma-suspended {
+  visibility: hidden;
+}
+dialog.ma-suspended::backdrop {
+  opacity: 0;
 }
