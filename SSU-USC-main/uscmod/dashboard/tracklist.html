@@ -81,10 +81,9 @@
               </div>
               <section class="track-hero-qr" id="studentQRCard" aria-labelledby="trackStudentQRTitle">
                 <header><span class="track-qr-eyebrow">EVENT CHECK-IN</span><h3 id="trackStudentQRTitle">My QR Code</h3></header>
-                <div id="myStudentQR" class="participation-qr" aria-label="Your personal attendance QR code"></div>
+                <button type="button" id="expandStudentQR" class="track-qr-trigger" aria-label="Expand QR Code" disabled><span id="myStudentQR" class="participation-qr"></span></button>
+                <span class="track-qr-hint">Tap to expand</span>
                 <p id="studentQRMessage" role="status">Loading your QR code…</p>
-                <div class="track-qr-actions"><button type="button" id="downloadStudentQR" disabled>Download QR Code</button><button type="button" id="expandStudentQR" disabled>Expand QR Code</button></div>
-                <details class="track-qr-identity"><summary>Student details</summary><div id="studentQRIdentity"></div></details>
               </section>
             </div>
 
@@ -221,6 +220,6 @@
   <script type="module" src="js/tracklist.js?v=tracklist-ui-fix-20260910"></script>
 <script type="module" src="../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
 <script src="../shared/student-sidebar-navigation.js"></script>
-<dialog id="expandedStudentQR" class="participation-dialog" aria-label="Expanded student QR code"><button type="button" class="participation-close" aria-label="Close QR code">×</button><div class="participation-qr"></div></dialog>
+<dialog id="expandedStudentQR" class="participation-dialog student-qr-modal" aria-labelledby="expandedQRTitle"><header><h2 id="expandedQRTitle">My Student QR Code</h2><button type="button" class="participation-close" aria-label="Close QR code">×</button></header><div class="student-qr-modal-grid"><section><h3>Student Information</h3><div id="studentQRIdentity"></div></section><section class="student-qr-modal-code"><div class="participation-qr"></div><button type="button" id="downloadStudentQR" disabled>Download QR Code</button><p>Present together with your physical school ID.</p></section></div></dialog>
 <script type="module" src="../shared/participation-student.js"></script></body>
 </html>

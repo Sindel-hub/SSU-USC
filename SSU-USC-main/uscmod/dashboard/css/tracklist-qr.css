@@ -1,35 +1,29 @@
-/* Keep the personal QR in the Tracklist hero, visible on every screen size. */
-.track-hero-qr {
-  width: min(100%, 326px);
-  justify-self: end;
-  padding: 16px;
-  margin-bottom: 16px;
-  border: 1px solid #cee3f2;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 8px 24px #194d7710;
-  color: #173f78;
-  text-align: center;
-  scroll-margin-top: 100px;
-  min-width: 0;
-}
-.track-hero-qr h3 { margin: 3px 0 8px; font-size: 18px; }
-.track-qr-eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .09em; color: #6985a0; }
-.track-hero-qr .participation-qr { width: 192px; max-width: 100%; min-height: 192px; margin: 0 auto; background: #fff; }
-.track-hero-qr #studentQRMessage { margin: 5px 0 10px; color: #637d98; font-size: 11px; line-height: 1.5; }
-.track-qr-actions { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
-.track-qr-actions button { padding: 9px; border: 1px solid #c5daed; border-radius: 8px; background: #f4f9ff; color: #235b94; font: 600 11px Roboto, Arial, sans-serif; cursor: pointer; min-height: 36px; }
-.track-qr-actions button:first-child { background: #235b94; color: #fff; border-color: #235b94; }
-.track-qr-actions button:disabled { opacity: .5; cursor: wait; }
-.track-qr-actions button:focus-visible,.track-qr-identity summary:focus-visible { outline: 3px solid #4b9cdb; outline-offset: 2px; }
-.track-qr-identity { margin-top: 10px; text-align: left; font-size: 11px; }
-.track-qr-identity summary { cursor: pointer; color: #637d98; text-align: center; }
-.track-qr-identity #studentQRIdentity { padding-top: 12px; gap: 10px; }
-.track-qr-identity #studentQRIdentity p { font-size: 12px; }
-@media(max-width:980px) {
-  .track-hero-qr { justify-self: center; margin: 8px 0 18px; }
-}
-@media(max-width:680px) {
-  .track-hero-qr { width: min(100%, 310px); padding: 14px; }
-  .track-qr-actions button { min-height: 44px; }
-}
+/* Scoped Tracklist QR layout; identity and payload generation remain shared. */
+.track-hero-top {align-items:start;grid-template-columns:minmax(0,1fr) 250px;}
+.track-hero-copy {padding-top:4px;}
+.track-hero-qr {width:250px;max-width:100%;justify-self:end;padding:12px;margin-bottom:12px;border:1px solid #cee3f2;border-radius:16px;background:#fff;text-align:center;color:#173f78;box-shadow:0 6px 20px #194d770c;}
+.track-hero-qr h3 {font-size:16px;margin:2px 0 6px;}
+.track-qr-eyebrow {font-size:9px;letter-spacing:.08em;color:#6985a0;}
+.track-qr-trigger {display:block;width:192px;max-width:100%;margin:auto;padding:0;border:0;background:#fff;cursor:pointer;border-radius:8px;}
+.track-qr-trigger:hover {box-shadow:0 0 0 3px #e5eff8;}
+.track-qr-trigger:focus-visible {outline:3px solid #4b9cdb;outline-offset:3px;}
+.track-qr-trigger:disabled {cursor:wait;}
+.track-hero-qr .participation-qr {display:block;width:192px;max-width:100%;min-height:192px;}
+.track-qr-hint {display:block;font-size:11px;font-weight:400;color:#939da8;margin-top:3px;}
+.track-hero-qr #studentQRMessage {font-size:10px;line-height:1.4;color:#69809a;margin:5px 0 0;}
+#expandedStudentQR.student-qr-modal {position:fixed;inset:0;margin:auto;width:min(810px,94vw);max-width:94vw;max-height:92dvh;padding:22px;border:1px solid #d9e6f2;border-radius:20px;box-sizing:border-box;color:#173f78;background:#fff;overflow:auto;}
+.student-qr-modal::backdrop {background:#132b4680;}
+.student-qr-modal header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dbe6f1;padding-bottom:12px;margin-bottom:16px;gap:12px;}
+.student-qr-modal h2 {font-size:22px;margin:0;}
+.student-qr-modal header button {border:0;border-radius:50%;width:34px;height:34px;background:#edf4f9;color:#245b91;font-size:24px;cursor:pointer;}
+.student-qr-modal-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;}
+.student-qr-modal h3 {font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6c89a7;margin:0 0 12px;}
+.student-qr-modal #studentQRIdentity {display:grid;grid-template-columns:1fr;gap:9px;}
+.student-qr-modal #studentQRIdentity p {font-size:13px;grid-column:auto;}
+.student-qr-modal #studentQRIdentity strong {font-size:11px;letter-spacing:0;text-transform:none;margin-bottom:2px;}
+.student-qr-modal-code {border-left:1px solid #dbe6f1;padding-left:24px;text-align:center;min-width:0;}
+.student-qr-modal-code .participation-qr {width:min(300px,100%);margin:auto;background:#fff;}
+.student-qr-modal-code button {display:block;width:100%;max-width:300px;margin:10px auto 0;border:0;border-radius:8px;padding:11px;background:#245d97;color:white;font:600 14px Roboto,Arial,sans-serif;cursor:pointer;}
+.student-qr-modal-code p {font-size:11px;line-height:1.5;color:#69809a;margin:7px 0 0;}
+@media(max-width:980px) {.track-hero-top {grid-template-columns:minmax(0,1fr) 230px;gap:16px;}.track-hero-qr{width:230px;}}
+@media(max-width:680px) {.track-hero-top{grid-template-columns:1fr;}.track-hero-qr{justify-self:center;width:240px;margin:8px 0 12px;}.student-qr-modal-grid{grid-template-columns:1fr;gap:18px;}.student-qr-modal-code{border-left:0;border-top:1px solid #dbe6f1;padding:16px 0 0;}.student-qr-modal h2{font-size:19px;}.student-qr-modal-code button{min-height:44px;}}

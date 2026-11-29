@@ -54,8 +54,10 @@ if (authorized === true && auth.currentUser) {
         const dialog = document.getElementById("expandedStudentQR");
         dialog.querySelector(".participation-qr").innerHTML = host.innerHTML;
         dialog.showModal();
+        dialog.scrollTop = 0;
       };
-      document.querySelector("#expandedStudentQR button").onclick = () =>
+      document.getElementById("expandedStudentQR").addEventListener("close", () => document.getElementById("expandStudentQR").focus());
+      document.querySelector("#expandedStudentQR .participation-close").onclick = () =>
         document.getElementById("expandedStudentQR").close();
       message.textContent =
         "Present this code together with your physical school ID.";

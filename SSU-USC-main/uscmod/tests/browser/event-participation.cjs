@@ -263,12 +263,27 @@ const server = http.createServer(async (req, res) => {
     await student.locator("#expandedStudentQR").evaluate((el) => el.open),
     false,
   );
+  await student.getByRole("button", {name:"Expand QR Code",exact:true}).click();
+  await student.locator('#expandedStudentQR[open] svg').waitFor();
+  assert.ok((await student.locator('#expandedStudentQR #studentQRIdentity').innerText()).includes('990001'));
+  const modalBounds=await student.locator('#expandedStudentQR').boundingBox();
+  assert.ok(modalBounds.width<=850 && modalBounds.width>=700);
+  assert.ok(Math.abs(modalBounds.x+modalBounds.width/2-720)<2);
+  assert.ok(Math.abs(modalBounds.y+modalBounds.height/2-500)<2);
+  assert.ok(await student.locator('#expandedStudentQR').evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+  await student.screenshot({path:'/workspace/review-artifacts/participation-ui/compact-qr-modal-desktop.png'});
+  await student.setViewportSize({width:390,height:844});
+  const expandedBounds=await student.locator('#expandedStudentQR .participation-qr').boundingBox();
+  assert.ok(expandedBounds.width<=320 && expandedBounds.width>200);
+  await student.locator('#expandedStudentQR .participation-qr').scrollIntoViewIfNeeded();
+  await student.screenshot({path:'/workspace/review-artifacts/participation-ui/compact-qr-modal-mobile.png'});
   const downloadPromise = student.waitForEvent("download");
   await student
     .getByRole("button", { name: "Download QR Code", exact: true })
     .click();
   const download = await downloadPromise;
   assert.equal(download.suggestedFilename(), "my-student-qr.svg");
+  await student.keyboard.press("Escape");
   f.records.delete("complaints/qr-layout");
   const events = await pageFor("first", "/dashboard/events.html");
   await events.locator('[data-participate-event="assembly"]').click();
