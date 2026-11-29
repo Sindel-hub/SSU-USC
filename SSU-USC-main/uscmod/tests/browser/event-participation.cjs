@@ -768,6 +768,25 @@ const server = http.createServer(async (req, res) => {
   for (const [college, abbreviation] of departmentColors.slice(1)) f.records.set("events/assembly/registrations/chart-"+abbreviation, {
     fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
   });
+  const landscapeImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dceefa"/><text x="40" y="220" fill="#245b91" font-size="32">Synthetic event poster</text></svg>');
+  for(const [source,id] of [['events','assembly'],['programs','service']]) {
+    f.records.get(source+'/'+id).imageUrl=landscapeImage;
+    await officer.setViewportSize({width:1440,height:1000});
+    await officer.goto(base+'/usc-admin/'+source+'/'+source+'.html');
+    await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+    await officer.locator('[data-view-details="'+id+'"]').click();
+    const detail=officer.locator('.event-full-detail-dialog[open]');
+    assert.ok((await detail.locator('.event-full-detail-info').innerText()).includes('Synthetic'));
+    assert.equal(await detail.locator('.event-full-detail-media img').count(),1);
+    const bounds=await detail.boundingBox();assert.ok(bounds.width>900);assert.ok(Math.abs(bounds.x+bounds.width/2-720)<2);assert.ok(Math.abs(bounds.y+bounds.height/2-500)<2);
+    assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await detail.screenshot({path:'/workspace/review-artifacts/event-participation/'+source+'-landscape-details.png'});
+    await officer.setViewportSize({width:390,height:844});
+    assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await detail.screenshot({path:'/workspace/review-artifacts/event-participation/'+source+'-mobile-details.png'});
+    await officer.keyboard.press('Escape');assert.equal(await officer.locator('.event-full-detail-dialog[open]').count(),0);
+  }
+  await officer.setViewportSize({width:1440,height:1000});
   await officer.unroute('**/shared/engagement-analytics.js*');
   await officer.goto(base+'/usc-admin/events/events.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
   await officer.locator('#engagementAnalytics .engagement-open').click();
