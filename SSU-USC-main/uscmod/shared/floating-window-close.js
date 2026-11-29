@@ -27,11 +27,33 @@ function visible(panel) {
  if (modal && panel !== modal && !modal.contains(panel)) return false;
  return panel.isConnected && panel.getClientRects().length > 0 && !panel.closest('[hidden],.hidden,[aria-hidden="true"]') && getComputedStyle(panel).visibility !== 'hidden' && (!(panel instanceof HTMLDialogElement) || panel.open);
 }
+function closeControl(panel) {
+ const buttons = [...panel.querySelectorAll('button')].filter(button =>
+  button.closest(panels) === panel && !/backdrop|overlay/i.test(button.className));
+ const icon = buttons.find(button =>
+  /[×✕✖]/.test(button.textContent) || button.querySelector('.fa-xmark,.fa-times'));
+ if (icon) return icon;
+ const close = buttons.find(button =>
+  /^close\b/i.test(button.getAttribute('aria-label') || button.textContent.trim()));
+ if (close) return close;
+ if (!(panel instanceof HTMLDialogElement) || !panel.open) return null;
+ const button = document.createElement('button');
+ button.type = 'button';
+ button.textContent = '×';
+ button.addEventListener('click', () => {
+  if (panel.requestClose) panel.requestClose();
+  else if (panel.dispatchEvent(new Event('cancel', { cancelable: true }))) panel.close();
+ });
+ panel.prepend(button);
+ return button;
+}
+const verticalOffsets = new WeakMap();
 function refresh() {
- for (const button of document.querySelectorAll('button')) {
-  if (controls.has(button) || !(/[×✕✖]/.test(button.textContent) || (button.closest('header,[class*="head"]') && /^close\b/i.test(button.textContent.trim())) || button.querySelector('.fa-xmark,.fa-times'))) continue;
-  const panel = button.closest(panels);
-  if (!panel || !button.showPopover) continue;
+ if (!HTMLElement.prototype.showPopover) return;
+ for (const panel of document.querySelectorAll(panels)) {
+  if (!visible(panel)) continue;
+  const button = closeControl(panel);
+  if (!button || controls.has(button)) continue;
   controls.set(button, panel);
   panel.classList.add('usc-floating-panel');
   panelSizes.observe(panel);
@@ -41,7 +63,10 @@ function refresh() {
   panel.style.setProperty('box-sizing','border-box','important');
   button.classList.add('usc-floating-close');
   button.setAttribute('popover','manual');
-  if (!button.getAttribute('aria-label')) button.setAttribute('aria-label','Close window');
+  if (!button.getAttribute('aria-label')) {
+   const label = button.textContent.trim();
+   button.setAttribute('aria-label', /^close\b/i.test(label) ? label : 'Close window');
+  }
  }
  for (const [button,panel] of controls) {
   if (!button.isConnected) {
@@ -49,9 +74,15 @@ function refresh() {
    if (!panel.isConnected) panelSizes.unobserve(panel);
    continue;
   }
-  if (!visible(panel)) {
+  if (!visible(panel) || button.closest('[hidden],.hidden,[aria-hidden="true"]')) {
    if (button.matches(':popover-open')) button.hidePopover();
    continue;
+  }
+  const previousOffset = verticalOffsets.get(panel) || 0;
+  const offset = Math.max(0, 58 - (panel.getBoundingClientRect().top - previousOffset));
+  if (offset !== previousOffset) {
+   panel.style.translate = offset ? `0 ${offset}px` : '';
+   verticalOffsets.set(panel, offset);
   }
   const r = panel.getBoundingClientRect();
   const left = Math.max(8, Math.min(innerWidth - 52, r.right - 38));

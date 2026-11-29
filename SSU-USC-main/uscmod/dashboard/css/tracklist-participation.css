@@ -21,7 +21,6 @@
   margin: 5px 0 0;
   color: #506582;
 }
-.track-participation-header button,
 .track-participation-history button[data-more] {
   min-height: 44px;
   padding: 10px 16px;
@@ -33,9 +32,7 @@
   font-weight: 700;
   cursor: pointer;
 }
-.track-participation-header button:hover,
 .track-participation-history button[data-more]:hover { background: #12366a; }
-.track-participation-header button span { margin-inline-start: 10px; }
 .track-participation-header button:focus-visible,
 .track-participation-history :is(button, input, select, .participation-scroll):focus-visible {
   outline: 2px solid #246bb3;

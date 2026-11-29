@@ -13,6 +13,21 @@ const page=await context.newPage();
 for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='03 / 05');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';document.querySelector('#overviewActiveComplaints').textContent='02';});
 assert.equal(await page.locator('.track-hero-copy .mini-overview-card').count(),3);const cards=await page.locator('.mini-overview-card').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect();return {top:r.top,right:r.right,left:r.left}}));assert(cards.every(c=>Math.abs(c.top-cards[0].top)<2));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(width>680){const qr=await page.locator('#studentQRCard').boundingBox();assert(qr.x>=cards[2].right);}
 await page.screenshot({path:'/tmp/tracklist-after-'+width+'.png',fullPage:true});
+const buttonStyles = await page.evaluate(() => {
+  const history = document.querySelector('#studentParticipationHistory');
+  const complaint = document.createElement('button');
+  complaint.className = 'modal-btn primary';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'preview-actions';
+  wrapper.append(complaint);
+  history.after(wrapper);
+  const properties = ['backgroundImage', 'color', 'borderRadius', 'boxShadow', 'fontWeight', 'padding'];
+  const styles = [history, complaint].map(button =>
+    properties.map(property => getComputedStyle(button)[property]));
+  wrapper.remove();
+  return styles;
+});
+assert.deepEqual(buttonStyles[0], buttonStyles[1]);
 const previewStats = page.locator('#trackParticipationStats strong');
 assert.deepEqual(await previewStats.allTextContents(), ['5', '3', '1', '60%']);
 await page.locator('#studentParticipationHistory').click();
@@ -44,8 +59,28 @@ await page.evaluate(()=>document.querySelector('#trackComplaintsModal').classLis
 console.log('PASS',width,'layout, 2-page attendance totals, QR, modal placement, colors, keyboard close');}
 // A dynamically mounted dialog uses the same shared styling without page-specific hooks.
 await page.evaluate(()=>{document.querySelector('#trackComplaintsModal').classList.add('hidden');const d=document.createElement('dialog');d.innerHTML='<button aria-label="Close dynamic window">×</button><h2>Dynamic window</h2>';d.querySelector('button').onclick=()=>d.close();document.body.append(d);d.showModal();});await page.waitForTimeout(100);assert.equal(await page.locator('dialog[open] button').evaluate(b=>b.matches(':popover-open')),true);await page.locator('dialog[open] button').click();assert.equal(await page.locator('dialog[open]').count(),0);console.log('PASS dynamic dialog close');
+await page.evaluate(() => {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'topAlignedWindow';
+  dialog.style.cssText = 'position:fixed;inset:0 auto auto 10px;margin:0;width:250px';
+  dialog.innerHTML = '<h2>Top-aligned window</h2>';
+  document.body.append(dialog);
+  dialog.showModal();
+});
+const topWindow = page.locator('#topAlignedWindow');
+const generatedClose = topWindow.getByRole('button', { name: 'Close window' });
+await generatedClose.waitFor();
+const closeBounds = await generatedClose.boundingBox();
+const windowBounds = await topWindow.boundingBox();
+assert(closeBounds.y >= 0 && closeBounds.y + closeBounds.height <= windowBounds.y);
+await generatedClose.focus();
+await page.keyboard.press('Enter');
+await topWindow.waitFor({ state: 'hidden' });
+console.log('PASS generated close for top-aligned window');
 for (const [url,selector] of [
  ['/home/home.html','#landingAnnouncementDialog'],
+ ['/usc-admin/announcements/announcements.html','#bulletinPhotosDialog'],
+ ['/usc-admin/needs-assessment/needs-assessment.html','#naResults'],
  ['/dashboard/events.html','#eventsDetailModal'],
  ['/usc-admin/admin-dashboard/users.html','#userEditorModal'],
  ['/usc-admin/admin-dashboard/audit.html','#auditRecordsDialog'],
@@ -54,7 +89,7 @@ for (const [url,selector] of [
 ]) {
  await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base)return route.abort();if(/\.(?:js|mjs)$/.test(u.pathname)&&!['/shared/app-config.js','/shared/floating-window-close.js'].includes(u.pathname))return route.fulfill({contentType:'text/javascript',body:''});return route.fallback();});
  await page.setViewportSize({width:390,height:700});await page.goto(base+url);
- await page.evaluate(selector=>{const el=document.querySelector(selector);if(!el)throw Error(selector);el.hidden=false;el.classList.remove('hidden');el.removeAttribute('aria-hidden');document.querySelector('#editorPanel')?.classList.remove('hidden');if(el.tagName==='DIALOG')el.showModal();},selector);
+ await page.evaluate(selector=>{const el=document.querySelector(selector);document.documentElement.classList.remove('usc-officer-access-pending');if(!el)throw Error(selector);el.hidden=false;el.classList.remove('hidden');el.removeAttribute('aria-hidden');document.querySelector('#editorPanel')?.classList.remove('hidden');if(el.tagName==='DIALOG')el.showModal();},selector);
  await page.waitForTimeout(150);const button=page.locator(selector+' button.usc-floating-close').first();assert.equal(await button.evaluate(b=>b.matches(':popover-open')),true,url);
  const rect=await button.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+44<=390&&rect.y+44<=700,url);const outside=await button.evaluate(b=>{const p=b.closest('.usc-floating-panel').getBoundingClientRect(),r=b.getBoundingClientRect();return r.bottom<=p.top+1;});if(!outside)console.log(await button.evaluate(b=>{const p=b.closest('.usc-floating-panel');return {panel:p.outerHTML.slice(0,150),p:p.getBoundingClientRect().toJSON(),b:b.getBoundingClientRect().toJSON(),max:getComputedStyle(p).maxHeight,overflow:getComputedStyle(p).overflow}}));assert(outside,url+' close is outside panel');
  assert.equal(await button.evaluate(b=>getComputedStyle(b).color),'rgb(107, 114, 128)',url);await button.hover();assert.equal(await button.evaluate(b=>getComputedStyle(b).color),'rgb(220, 38, 38)',url);console.log('PASS shared close control',url);
