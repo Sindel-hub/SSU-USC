@@ -92,7 +92,50 @@ for (const [url,selector] of [
  await page.evaluate(selector=>{const el=document.querySelector(selector);document.documentElement.classList.remove('usc-officer-access-pending');if(!el)throw Error(selector);el.hidden=false;el.classList.remove('hidden');el.removeAttribute('aria-hidden');document.querySelector('#editorPanel')?.classList.remove('hidden');if(el.tagName==='DIALOG')el.showModal();},selector);
  await page.waitForTimeout(150);const button=page.locator(selector+' button.usc-floating-close').first();assert.equal(await button.evaluate(b=>b.matches(':popover-open')),true,url);
  const rect=await button.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+44<=390&&rect.y+44<=700,url);const outside=await button.evaluate(b=>{const p=b.closest('.usc-floating-panel').getBoundingClientRect(),r=b.getBoundingClientRect();return r.bottom<=p.top+1;});if(!outside)console.log(await button.evaluate(b=>{const p=b.closest('.usc-floating-panel');return {panel:p.outerHTML.slice(0,150),p:p.getBoundingClientRect().toJSON(),b:b.getBoundingClientRect().toJSON(),max:getComputedStyle(p).maxHeight,overflow:getComputedStyle(p).overflow}}));assert(outside,url+' close is outside panel');
- assert.equal(await button.evaluate(b=>getComputedStyle(b).color),'rgb(107, 114, 128)',url);await button.hover();assert.equal(await button.evaluate(b=>getComputedStyle(b).color),'rgb(220, 38, 38)',url);console.log('PASS shared close control',url);
+ const eventDetails = selector === '#eventsDetailModal';
+ assert.equal(await button.evaluate(b=>getComputedStyle(b).color),eventDetails ? 'rgb(156, 163, 175)' : 'rgb(107, 114, 128)',url);
+ await button.hover();
+ if (eventDetails) {
+   await page.waitForFunction(() => getComputedStyle(document.querySelector('#eventsDetailClose')).color === 'rgb(0, 0, 0)');
+   const decoration = await button.evaluate(b => {
+     const style = getComputedStyle(b);
+     return [style.backgroundColor, style.boxShadow, style.borderTopWidth, style.borderRadius];
+   });
+   assert.deepEqual(decoration, ['rgba(0, 0, 0, 0)', 'none', '0px', '0px']);
+   await page.setViewportSize({width:1440,height:900});
+   await page.evaluate(() => {
+     const image = document.querySelector('#eventsDetailImage');
+     image.src = '/dashboard/assets/USClogo.webp';
+     image.hidden = false;
+     document.querySelector('#eventsDetailDescription').textContent = 'First paragraph.\n\nSecond paragraph.';
+     document.querySelector('#eventsDetailTitle').textContent = 'Campus Assembly';
+     const note = document.querySelector('#eventsDetailNote');
+     note.textContent = 'Participation instructions';
+     note.hidden = false;
+   });
+   await page.locator('#eventsDetailImage').evaluate(image => image.decode());
+   const panel = await page.locator('.events-detail-dialog').boundingBox();
+   const image = await page.locator('#eventsDetailImage').boundingBox();
+   const heading = await page.locator('#eventsDetailTitle').boundingBox();
+   const cards = await page.locator('.events-detail-facts > div').evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+   const facts = await page.locator('.events-detail-facts').boundingBox();
+   const note = await page.locator('#eventsDetailNote').boundingBox();
+   assert(image.x + image.width <= heading.x);
+   assert(Math.abs(panel.x + panel.width / 2 - 720) < 2);
+   assert.equal(new Set(cards).size, 1);
+   assert.equal(cards.length, 5);
+   assert.equal(note.width, facts.width);
+   assert.equal(await page.locator('#eventsDetailDescription').evaluate(el => getComputedStyle(el).whiteSpace), 'pre-wrap');
+   await page.mouse.move(0,0);
+   await page.screenshot({path:'/tmp/ssu-events-details-desktop.png'});
+   await page.setViewportSize({width:320,height:700});
+   assert(await page.locator('.events-detail-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+   await page.screenshot({path:'/tmp/ssu-events-details-mobile.png'});
+   await page.locator('#eventsDetailImage').evaluate(image => { image.hidden = true; });
+   assert.equal(await page.locator('.events-detail-hero').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 1);
+ } else {
+   assert.equal(await button.evaluate(b=>getComputedStyle(b).color),'rgb(220, 38, 38)',url);
+ }console.log('PASS shared close control',url);
 }
 
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});
