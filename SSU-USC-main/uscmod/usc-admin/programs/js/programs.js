@@ -300,6 +300,14 @@ function openPublishedDetails(card) {
   fullDetailId = card.dataset.recordId;
   const content = fullDetailDialog.querySelector('.event-full-detail-body');
   content.replaceChildren(template.content.cloneNode(true));
+  const image = content.querySelector('.event-published-thumb');
+  const details = document.createElement('div');
+  details.className = 'event-full-detail-info';
+  for (const node of [...content.childNodes]) if (node !== image) details.append(node);
+  if (image) { const media=document.createElement('div');media.className='event-full-detail-media';media.append(image);content.prepend(media); }
+  content.append(details);
+  content.classList.toggle('has-media', Boolean(image));
+  content.scrollTop = 0;
   if (!fullDetailDialog.open) fullDetailDialog.showModal();
   fullDetailDialog.querySelector('.event-full-detail-close').focus();
   hydrateMediaImages(content).catch(error => console.warn('Unable to load activity details media:',error));
