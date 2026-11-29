@@ -4,7 +4,8 @@ import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 const id = name => document.getElementById(name);
 const status = id('reviewStatus'), termForm = id('enrollmentTermForm'), queue = id('enrollmentQueue');
 const pending = id('pendingEvidence'), panel = id('evidenceReview'), image = id('reviewEvidenceImage');
-const imageError = id('reviewEvidenceImageError');
+const imageError = id('reviewEvidenceImageError'), ocrSummary = id('ocrSummary');
+const retry = id('retryEnrollmentOcr'), requestClearer = id('requestClearerEvidence');
 const decision = id('evidenceDecision'), more = id('moreEvidence'), refresh = id('refreshEvidence');
 const fieldNames = {
   university: 'University', studentId: 'Student ID', fullName: 'Student name', academicYear: 'Academic year',
@@ -23,7 +24,11 @@ const outcomes = {
 };
 
 function showComparison(comparison) {
-  id('ocrSummary').textContent = outcomes[comparison?.outcome] || outcomes.unavailable;
+  const outcome = comparison?.outcome;
+  const summary = outcomes[outcome] || outcomes.unavailable;
+  ocrSummary.textContent = summary;
+  retry.hidden = Boolean(outcome && outcome !== 'unavailable');
+  selected.queueLabel.textContent = summary;
   const list = id('ocrFields');
   list.replaceChildren();
   for (const [key, result] of Object.entries(comparison?.fields || {})) {
@@ -42,18 +47,19 @@ function message(value, error = false) {
   status.dataset.error = String(error);
 }
 
-async function showEvidence(entry, button) {
+async function showEvidence(entry, button, queueLabel) {
   const ticket = ++imageRequest;
   selected = null;
   panel.hidden = true;
   image.hidden = imageError.hidden = true;
+  retry.disabled = false;
   image.removeAttribute('src');
   button.disabled = true;
   try {
     const result = await hostedManagementCall('enrollmentReviewEvidence', { uid: entry.uid, submissionId: entry.submissionId });
     if (ticket !== imageRequest) return;
     if (!['image/jpeg', 'image/png'].includes(result.mime)) throw new Error('This image cannot be displayed.');
-    selected = entry;
+    selected = { ...entry, queueLabel };
     const identity = entry.identity;
     id('evidenceIdentity').textContent = [identity.fullName, identity.studentId, identity.college, identity.program, identity.yearLevel, identity.section].filter(Boolean).join(' · ');
     decision.reset();
@@ -74,6 +80,30 @@ async function showEvidence(entry, button) {
     button.disabled = false;
   }
 }
+
+retry.addEventListener('click', async () => {
+  if (!selected || retry.disabled) return;
+  const { uid, submissionId } = selected;
+  const ticket = imageRequest;
+  retry.disabled = true;
+  ocrSummary.textContent = 'Checking the saved image again?';
+  try {
+    const { comparison } = await hostedManagementCall('enrollmentReviewEvidence', { uid, submissionId, comparisonOnly: true });
+    if (ticket !== imageRequest) return;
+    showComparison(comparison);
+    if (retry.hidden) ocrSummary.focus();
+  } catch (error) {
+    if (ticket === imageRequest) ocrSummary.textContent = error.message;
+  } finally {
+    if (ticket === imageRequest) retry.disabled = false;
+  }
+});
+
+requestClearer.addEventListener('click', () => {
+  if (!selected) return;
+  decision.elements.namedItem('decision').value = 'resubmit';
+  decision.elements.namedItem('note').focus();
+});
 
 async function loadQueue(after = null) {
   const result = await hostedManagementCall('enrollmentReviewList', { after });
@@ -96,11 +126,11 @@ async function loadQueue(after = null) {
     button.type = 'button';
     button.className = 'access-button secondary';
     button.textContent = 'Open form';
-    button.addEventListener('click', () => void showEvidence(entry, button));
     const identity = document.createElement('div');
     const name = document.createElement('strong'), comparison = document.createElement('small');
     name.textContent = entry.identity.fullName + ' · ' + entry.identity.studentId;
     comparison.textContent = outcomes[entry.comparison] || 'OCR comparison available when opened';
+    button.addEventListener('click', () => void showEvidence(entry, button, comparison));
     identity.append(name, comparison);
     row.append(identity, button);
     pending.append(row);

@@ -307,7 +307,7 @@ function createStudentAccessHandlers({ db, adminAuth, passwordIdentity, requireA
 
     async enrollmentReviewEvidence(request) {
       await reviewAccess(request);
-      const { uid, submissionId } = request.data;
+      const { uid, submissionId, comparisonOnly } = request.data;
       if (typeof uid !== 'string' || !uidPattern.test(uid)) fail('invalid-argument', 'Invalid submission.');
       const [semester, saved, evidence] = await Promise.all([termRef.get(), statusRef(uid).get(), fileRef(uid).get()]);
       const record = saved.data(), file = evidence.data();
@@ -315,15 +315,21 @@ function createStudentAccessHandlers({ db, adminAuth, passwordIdentity, requireA
           currentStatus(record, semester.data(), clock()) !== 'pending') fail('not-found', 'This submission is no longer available.');
       const bytes = Buffer.from(file.bytes);
       let comparison = record.comparison;
-      if (!comparison || comparison.outcome === 'unavailable') {
-        comparison = await analyze(bytes, record.identity, semester.data());
-        await db.runTransaction(async tx => {
-          const latest = await tx.get(statusRef(uid));
-          if (latest.data()?.submissionId === submissionId && latest.data()?.status === 'pending') {
-            tx.update(statusRef(uid), { comparison });
+      if (!comparison?.outcome || comparison.outcome === 'unavailable') {
+        const analyzed = await analyze(bytes, record.identity, semester.data());
+        comparison = await db.runTransaction(async tx => {
+          const [latest, latestTerm] = await Promise.all([tx.get(statusRef(uid)), tx.get(termRef)]);
+          const current = latest.data();
+          if (current?.submissionId !== submissionId ||
+              currentStatus(current, latestTerm.data(), clock()) !== 'pending') {
+            fail('not-found', 'This submission is no longer available.');
           }
+          if (current.comparison?.outcome && current.comparison.outcome !== 'unavailable') return current.comparison;
+          tx.update(statusRef(uid), { comparison: analyzed });
+          return analyzed;
         });
       }
+      if (comparisonOnly === true) return { comparison };
       return { mime: file.mime, image: bytes.toString('base64'), comparison };
     },
 

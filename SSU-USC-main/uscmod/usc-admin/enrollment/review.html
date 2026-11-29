@@ -49,11 +49,13 @@
       <p id="evidenceIdentity"></p>
       <section class="enrollment-ocr" aria-labelledby="ocrTitle">
         <h3 id="ocrTitle">OCR comparison</h3>
-        <p id="ocrSummary"></p>
+        <p id="ocrSummary" role="status" tabindex="-1"></p>
         <dl id="ocrFields"></dl>
+        <button id="retryEnrollmentOcr" class="access-button secondary" type="button" hidden>Retry OCR</button>
       </section>
       <img id="reviewEvidenceImage" class="access-evidence" alt="Submitted SSU enrollment form" hidden>
-      <p id="reviewEvidenceImageError" role="status" hidden>The enrollment image could not be displayed. You can request a new submission below.</p>
+      <p id="reviewEvidenceImageError" role="status" hidden>The enrollment image could not be displayed.</p>
+      <button id="requestClearerEvidence" class="access-button secondary" type="button">Request a clearer image</button>
       <form id="evidenceDecision">
         <label class="access-field">Decision
           <select name="decision" required><option value="" selected disabled>Choose a decision</option><option value="verified">Verify for this semester</option><option value="resubmit">Request a new submission</option><option value="rejected">Reject for this semester</option></select>
@@ -63,6 +65,6 @@
       </form>
     </section>
   </main>
-  <script type="module" src="review.js?v=ocr-3"></script>
+  <script type="module" src="review.js?v=ocr-4"></script>
 </body>
 </html>

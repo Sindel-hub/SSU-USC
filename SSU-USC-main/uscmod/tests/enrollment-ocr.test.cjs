@@ -3,6 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { compareEnrollment, inspectEnrollmentImage } = require('../server/enrollment-ocr.cjs');
+const { createStudentAccessHandlers } = require('../server/student-access.cjs');
+const { historyFixture } = require('./helpers/officer-history-fixture.cjs');
 
 const identity = {
   studentId: '001231', fullName: 'Ana Mariá Sample', college: 'College of Engineering',
@@ -46,4 +48,57 @@ test('packaged OCR opens a valid PNG and recognizes a blank form as unreadable',
     'base64'
   );
   assert.equal((await inspectEnrollmentImage(blank, identity, term)).outcome, 'unreadable');
+});
+
+function pendingReview(inspectImage) {
+  const f = historyFixture();
+  const termId = '2026-2027-1', submissionId = 'test-form';
+  const bytes = Buffer.from([1, 2, 3, 4]);
+  f.records.set('enrollment_settings/current', { ...term, id: termId, expiresAtMs: f.now + 2000 });
+  const record = {
+    termId, submissionId, identity, status: 'pending', reviewByMs: f.now + 1000,
+    comparison: { outcome: 'unavailable', fields: {} }
+  };
+  f.records.set('enrollment_status/first', record);
+  f.records.set('enrollment_evidence_files/first', { submissionId, bytes, mime: 'image/png' });
+  const handlers = createStudentAccessHandlers({ db: f.db, ...f.authorization, clock: () => f.now, inspectImage });
+  const review = (uid = 'admin', comparisonOnly = true) =>
+    handlers.enrollmentReviewEvidence(f.req(uid, { uid: 'first', submissionId, comparisonOnly }));
+  return { f, review, bytes };
+}
+
+test('an authorized retry checks saved evidence and returns only comparison results', async () => {
+  let attempts = 0;
+  const { f, review, bytes } = pendingReview(async (input, storedIdentity) => {
+    attempts++;
+    assert.deepEqual(input, bytes);
+    assert.deepEqual(storedIdentity, identity);
+    return { outcome: 'review', fields: { studentId: 'mismatch' } };
+  });
+  await assert.rejects(review('first'), { code: 'permission-denied' });
+  const result = await review();
+  assert.deepEqual(result, { comparison: { outcome: 'review', fields: { studentId: 'mismatch' } } });
+  assert.equal(f.records.get('enrollment_status/first').status, 'pending');
+  assert.deepEqual(await review(), result);
+  assert.equal(attempts, 1);
+  assert.equal((await review('admin', false)).image, bytes.toString('base64'));
+});
+
+test('a slow OCR failure preserves a successful concurrent comparison', async () => {
+  const started = Promise.withResolvers(), completeSlow = Promise.withResolvers();
+  let attempts = 0;
+  const { f, review } = pendingReview(async () => {
+    if (++attempts === 1) {
+      started.resolve();
+      await completeSlow.promise;
+      return { outcome: 'unavailable', fields: {} };
+    }
+    return { outcome: 'match', fields: { studentId: 'match' } };
+  });
+  const slow = review();
+  await started.promise;
+  const fast = await review();
+  completeSlow.resolve();
+  assert.deepEqual(await slow, fast);
+  assert.deepEqual(f.records.get('enrollment_status/first').comparison, fast.comparison);
 });
