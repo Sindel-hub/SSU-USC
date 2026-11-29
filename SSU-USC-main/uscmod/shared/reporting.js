@@ -11,6 +11,11 @@ import {
   reportFilename,
   MAX_EXCEL_ROWS,
 } from "./reporting-export.mjs";
+const moduleScope=new URLSearchParams(location.search).get('module');
+if(moduleScope==='complaints'&&new URLSearchParams(location.search).get('embedded')==='1'){
+ document.documentElement.classList.add('reporting-embedded');
+ const style=document.createElement('style');style.textContent='.reporting-embedded .top-banner,.reporting-embedded .top-nav,.reporting-embedded .sidebar,.reporting-embedded .officer-shared-footer,.reporting-embedded .report-tabs{display:none!important}.reporting-embedded .app-shell{display:block!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important}.reporting-embedded .main{height:auto!important;overflow:visible!important;padding:12px!important}.reporting-embedded .page{padding:0!important}';document.head.append(style);
+}
 const allowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (allowed !== true) await new Promise(() => {});
 const root = document.querySelector("#reportingRoot"),
@@ -807,7 +812,7 @@ async function load(incremental = false) {
   configure();
   notice("Loading actual records…");
   try {
-    if (incremental && now() - lastCatalogRefresh > 300000) {
+    if (moduleScope!=="complaints" && incremental && now() - lastCatalogRefresh > 300000) {
       const selected = new Set(
           [...eventsControl.selectedOptions].map((o) => o.value),
         ),
@@ -910,6 +915,7 @@ root.addEventListener("click", async (event) => {
   if (!b) return;
   if (b.dataset.tab) {
     if (busy) return;
+    if(moduleScope==='complaints'&&b.dataset.tab!=='complaints')return;
     tab = b.dataset.tab;
     await resetReportFilters();
   } else if (b.hasAttribute("data-group")) {
@@ -1181,7 +1187,7 @@ try {
   lastCatalogRefresh = now();
   if (!caps.complaints)
     document.querySelector('[data-tab="complaints"]').hidden = true;
-  for (const source of ["events", "programs"])
+  for (const source of moduleScope==='complaints'?[]:["events", "programs"])
     catalog.push(
       ...(await allPages(call, { section: "catalog", source })).rows,
     );
@@ -1218,6 +1224,7 @@ try {
         : "attendance";
     state = saved.state || {};
   }
+  if(moduleScope==='complaints'){tab='complaints';state={};if(!caps.complaints)throw Error('Complaint reports are not assigned to your role.');}
   const selections = new Set(saved?.events || catalog.slice(0, 1).map(key));
   for (const option of eventsControl.options)
     option.selected = selections.has(option.value);

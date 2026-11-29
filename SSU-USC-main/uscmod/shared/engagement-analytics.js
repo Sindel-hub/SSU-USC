@@ -1,6 +1,8 @@
+import {mountModuleAnalytics} from './module-analytics.js';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
 export function mountEngagementAnalytics(root, { kind, canGenerate }) {
+  const detailedAnalytics=mountModuleAnalytics(kind,canGenerate);
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
   let records=[], registrations=new Map(), ready=false, error='', signature='';
@@ -54,7 +56,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     host.innerHTML=error?'<p class="engagement-no-records">Reload this page to reconnect.</p>':!ready?'<p class="engagement-no-records">Loading records…</p>':report.items.map(item=>`<details class="engagement-record" data-report-id="${e(item.id)}"${openIds.has(item.id)?' open':''}><summary><span><strong>${e(item.title)}</strong><small>${e(item.eventDate || 'Date not set')} · ${e(registrationSummary(item))}</small></span><span class="engagement-record-status">${e(item.status)}</span></summary>
       <div class="engagement-record-body"><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
       <h3>${e(registrationSummary(item))}</h3>${item.registrationAvailability==='ready'?`<div class="engagement-table-scroll" role="region" aria-label="Portal registrations" tabindex="0"><table><thead><tr><th>Name</th><th>Student ID</th><th>Program / college</th><th>Registered</th></tr></thead><tbody>${item.participants.map(p=>`<tr><td>${e(p.fullName || 'Not recorded')}</td><td>${e(p.studentId || 'Not recorded')}</td><td>${e(p.program)} / ${e(p.college)}</td><td>${e(p.status)}<small>${e(date(p.registeredAt))}</small></td></tr>`).join('') || '<tr><td colspan="4">No portal registrations recorded.</td></tr>'}</tbody></table></div>`:''}
-      <button class="engagement-individual-report" data-rbac-permission="reports.generate" data-individual="${e(item.id)}" type="button"${canGenerate()?'':' disabled'}>Generate Status Report — this ${noun}</button></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
+      <button type="button" data-detailed-analytics="${e(item.id)}">View Detailed Analytics</button><button class="engagement-individual-report" data-rbac-permission="reports.generate" data-individual="${e(item.id)}" type="button"${canGenerate()?'':' disabled'}>Generate Status Report — this ${noun}</button></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
     host.parentElement.scrollTop=previousScroll;
     if(focusedRecord){const record=[...host.querySelectorAll('[data-report-id]')].find(el=>el.dataset.reportId===focusedRecord);record?.querySelector(focusedPart==='button'?'[data-individual]':focusedPart==='region'?'.engagement-table-scroll':'summary')?.focus({preventScroll:true});}
     const allowed=canGenerate();
@@ -104,7 +106,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
   });
   dialog.querySelector('.engagement-close').addEventListener('click',close);
   dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
-  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}const item=event.target.closest('[data-individual]');if(item)generate(item.dataset.individual);});
+  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}const analytics=event.target.closest('[data-detailed-analytics]');if(analytics){detailedAnalytics.open(analytics.dataset.detailedAnalytics);return;}const item=event.target.closest('[data-individual]');if(item)generate(item.dataset.individual);});
   dialog.querySelector('.engagement-generate').addEventListener('click',()=>generate());
   recordSelect.addEventListener('change',()=>{statusSelect.value='all';exportMessage.textContent='';renderReport();});statusSelect.addEventListener('change',()=>{exportMessage.textContent='';renderReport();});
   window.addEventListener('usc-officer-profile-updated',()=>{if(dialog.open)renderReport();});
