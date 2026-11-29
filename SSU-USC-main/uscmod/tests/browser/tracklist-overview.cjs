@@ -120,17 +120,19 @@ for (const [url,selector] of [
    const cards = await page.locator('.events-detail-facts > div').evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
    const facts = await page.locator('.events-detail-facts').boundingBox();
    const note = await page.locator('#eventsDetailNote').boundingBox();
-   assert(image.x + image.width <= heading.x);
+   assert(image.y + image.height <= heading.y);
+   assert(panel.width <= 540);
    assert(Math.abs(panel.x + panel.width / 2 - 720) < 2);
-   assert.equal(new Set(cards).size, 1);
+   assert.equal(new Set(cards).size, 3);
+   assert.equal(cards[0], cards[1]);
    assert.equal(cards.length, 5);
    assert.equal(note.width, facts.width);
    assert.equal(await page.locator('#eventsDetailDescription').evaluate(el => getComputedStyle(el).whiteSpace), 'pre-wrap');
    await page.mouse.move(0,0);
-   await page.screenshot({path:'/tmp/ssu-events-details-desktop.png'});
+   await page.screenshot({path:'/tmp/ssu-events-portrait-desktop.png'});
    await page.setViewportSize({width:320,height:700});
    assert(await page.locator('.events-detail-dialog').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-   await page.screenshot({path:'/tmp/ssu-events-details-mobile.png'});
+   await page.screenshot({path:'/tmp/ssu-events-portrait-mobile.png'});
    await page.locator('#eventsDetailImage').evaluate(image => { image.hidden = true; });
    assert.equal(await page.locator('.events-detail-hero').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length), 1);
  } else {

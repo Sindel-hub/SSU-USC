@@ -1,29 +1,28 @@
 /* Shared student details layout for university events and external programs. */
 .events-detail-modal .events-detail-dialog {
   box-sizing: border-box;
-  width: min(89vw, 1560px);
+  width: min(540px, calc(100vw - 24px));
   max-height: calc(100dvh - 112px);
   overscroll-behavior: contain;
-  background: linear-gradient(150deg, #eaf3fe, #f8fbff 68%);
+  overflow-anchor: none;
+  background: #f8fbff;
 }
-.events-detail-modal .events-detail-body { padding: clamp(16px, 2vw, 32px); }
+.events-detail-modal .events-detail-body { padding: clamp(14px, 4vw, 24px); }
 .events-detail-hero {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: clamp(18px, 2.4vw, 38px);
-  margin-bottom: clamp(16px, 2vw, 26px);
-}
-.events-detail-hero:has(.events-detail-image:not([hidden])) {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 7fr);
+  gap: 16px;
+  margin-bottom: 18px;
 }
 .events-detail-image {
   display: block;
   width: 100%;
-  max-height: min(38dvh, 340px);
+  max-height: min(26dvh, 220px);
   object-fit: contain;
   object-position: center;
-  border-radius: 18px;
+  border-radius: 16px;
+  background: #eaf3fc;
 }
 .events-detail-image[hidden] { display: none; }
 .events-detail-modal .events-detail-head {
@@ -33,24 +32,26 @@
 }
 .events-detail-modal .events-detail-head h2 {
   margin-top: 8px;
-  font-size: clamp(24px, 3vw, 46px);
+  font-size: clamp(22px, 5vw, 30px);
   overflow-wrap: anywhere;
 }
-.events-detail-modal .events-detail-summary { margin: 16px 0 0; }
+.events-detail-modal .events-detail-summary { display: grid; justify-items: start; gap: 10px; margin: 12px 0 0; }
 .events-detail-modal .events-detail-summary p {
-  flex: 1 1 260px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: clamp(14px, 1.2vw, 19px);
+  font-size: 15px;
 }
 .events-detail-modal .events-detail-facts {
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .events-detail-modal .events-detail-facts > div {
-  background: linear-gradient(150deg, #f1f8ff, #e2f0fc);
+  min-height: 0;
+  padding: 11px;
+  background: #fff;
   border-color: #c9e0f7;
 }
+.events-detail-modal .events-detail-facts > div:last-child { grid-column: 1 / -1; }
 .events-detail-modal .events-detail-facts i {
   display: grid;
   place-items: center;
@@ -77,12 +78,6 @@
   --usc-close-hover: #000;
   --usc-close-transition: color 180ms ease;
 }
-@media (max-width: 1020px) {
-  .events-detail-modal .events-detail-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
-  .events-detail-modal .events-detail-dialog { width: calc(100vw - 24px); }
-  .events-detail-hero:has(.events-detail-image:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
-  .events-detail-modal .events-detail-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .events-detail-modal .events-detail-facts > div { padding: 10px; gap: 6px; }
+@media (max-width: 360px) {
+  .events-detail-modal .events-detail-facts { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 }
