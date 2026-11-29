@@ -53,6 +53,7 @@ const detailClose = document.getElementById("eventsDetailClose");
 const detailTitle = document.getElementById("eventsDetailTitle");
 const detailEyebrow = document.getElementById("eventsDetailEyebrow");
 const detailStatus = document.getElementById("eventsDetailStatus");
+const detailImage = document.getElementById("eventsDetailImage");
 const detailDescription = document.getElementById("eventsDetailDescription");
 const detailSchedule = document.getElementById("eventsDetailSchedule");
 const detailVenue = document.getElementById("eventsDetailVenue");
@@ -460,7 +461,11 @@ function renderDetail(eventItem, registration = null, eligibilityState = null) {
 
   detailTitle.textContent = clean(eventItem.title, itemFallbackTitle(eventItem));
   if (detailEyebrow) detailEyebrow.textContent = itemSource(eventItem) === "program" ? "EXTERNAL PROGRAM PARTICIPATION" : "UNIVERSITY EVENT PARTICIPATION";
-  detailDescription.textContent = clean(eventItem.description, itemSource(eventItem) === "program" ? "No additional program description was provided." : "No additional event description was provided.");
+  const description = String(eventItem.description ?? "");
+  const kind = itemSource(eventItem) === "program" ? "program" : "event";
+  detailDescription.textContent = description.trim()
+    ? description
+    : `No additional ${kind} description was provided.`;
   detailSchedule.textContent = formatSchedule(eventItem);
   detailVenue.textContent = clean(eventItem.venue, "To be announced");
   detailDeadline.textContent = mode === "none" ? "Not required" : formatDeadline(eventItem);
@@ -497,6 +502,27 @@ function registrationStateElement(eventItem, state, registration) {
 
 }
 
+let detailImageRequest = 0;
+
+async function renderDetailImage(eventItem) {
+  const request = ++detailImageRequest;
+  detailImage.hidden = true;
+  detailImage.removeAttribute("src");
+  const reference = eventItem.imageUrl || eventItem.posterUrl;
+  if (!reference) return;
+
+  try {
+    const url = await resolveMediaUrl(reference);
+    if (!url || request !== detailImageRequest || detailModal.hidden) return;
+    detailImage.src = url;
+  } catch {
+    // A missing or inaccessible image leaves the full width available to the details.
+  }
+}
+
+detailImage?.addEventListener("load", () => { detailImage.hidden = false; });
+detailImage?.addEventListener("error", () => { detailImage.hidden = true; });
+
 async function openEventDetails(id) {
   const eventItem = eventById(id);
   if (!eventItem || !detailModal) return;
@@ -507,6 +533,7 @@ async function openEventDetails(id) {
   registrationState.innerHTML = `<div class="events-registration-loading"><i class="fa-solid fa-spinner fa-spin"></i> Checking your participation status...</div>`;
   detailActions.innerHTML = "";
   renderDetail(eventItem, null);
+  void renderDetailImage(eventItem);
 
   if (registrationMode(eventItem) === "internal") {
     registrationState.innerHTML = `<div class="events-registration-loading"><i class="fa-solid fa-spinner fa-spin"></i> Checking your participation status...</div>`;

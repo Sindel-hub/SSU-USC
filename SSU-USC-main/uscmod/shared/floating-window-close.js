@@ -7,11 +7,11 @@ html body button.usc-floating-close:popover-open {
  position:fixed !important; inset:auto !important; left:var(--usc-close-left) !important; top:var(--usc-close-top) !important;
  display:flex !important; align-items:center !important; justify-content:center !important;
  width:44px !important; height:44px !important; min-width:44px !important; min-height:44px !important;
- margin:0 !important; padding:0 !important; border:0 !important; border-radius:50% !important;
- background:#fff !important; color:#6b7280 !important; font-size:0 !important; line-height:1 !important;
- box-shadow:0 2px 10px #0002 !important; cursor:pointer !important; transform:none !important;
+ margin:0 !important; padding:0 !important; border:0 !important; border-radius:var(--usc-close-radius,50%) !important;
+ background:var(--usc-close-background,#fff) !important; color:var(--usc-close-color,#6b7280) !important; font-size:0 !important; line-height:1 !important;
+ box-shadow:var(--usc-close-shadow,0 2px 10px #0002) !important; transition:var(--usc-close-transition,none) !important; cursor:pointer !important; transform:none !important;
 }
-html body button.usc-floating-close:popover-open:hover {color:#dc2626 !important;}
+html body button.usc-floating-close:popover-open:hover {color:var(--usc-close-hover,#dc2626) !important;}
 html body button.usc-floating-close:popover-open:focus-visible {outline:3px solid #2563eb !important;outline-offset:2px !important;}
 html body button.usc-floating-close:popover-open::before {content:"×";font:28px/1 Arial,sans-serif !important;color:inherit !important;}
 html body button.usc-floating-close:popover-open > * {display:none !important;}
@@ -85,7 +85,7 @@ function refresh() {
    verticalOffsets.set(panel, offset);
   }
   const r = panel.getBoundingClientRect();
-  const left = Math.max(8, Math.min(innerWidth - 52, r.right - 38));
+  const left = Math.max(8, Math.min(innerWidth - 52, r.right - (button.classList.contains("events-detail-close") ? 44 : 38)));
   const top = Math.max(8, r.top - 50);
   button.style.setProperty('--usc-close-left',`${left}px`);
   button.style.setProperty('--usc-close-top',`${top}px`);
