@@ -212,6 +212,7 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  f.records.set("complaints/qr-layout", {studentUid:"first",subject:"Synthetic Tracklist concern",complaintRef:"QR-LAYOUT-001",status:"Submitted",createdAt:new Date(f.now).toISOString(),studentDepartment:"College of Arts and Sciences"});
   const student = await pageFor("first", "/dashboard/my-qr.html");
   await student
     .locator("#myStudentQR svg")
@@ -223,19 +224,32 @@ const server = http.createServer(async (req, res) => {
       );
       throw error;
     });
+  assert.match(student.url(), /tracklist\.html$/);
+  assert.equal(await student.locator('.track-hero-top #myStudentQR svg').count(),1);
+  assert.equal(await student.locator('.track-overview-illustration').count(),0);
+  assert.equal(await student.getByRole('link',{name:'My QR Code',exact:true}).count(),0);
+  await student.waitForFunction(()=>document.querySelector('#overviewTotalComplaints').textContent==='01');
+  await student.locator('.track-card-link[data-open-modal="trackComplaintsModal"]').click();
+  assert.ok((await student.locator('#complaintTableBody').innerText()).includes('Synthetic Tracklist concern'));
+  await student.locator('#trackComplaintsModal .modal-btn[data-close-modal]').click();
+  await student.addScriptTag({url:base+'/vendor/qr/jsQR.js'});
+  const decodedHeroQR=await student.evaluate(async()=>{
+    const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(document.querySelector('#myStudentQR').innerHTML);
+    await img.decode();const canvas=document.createElement('canvas');canvas.width=192;canvas.height=192;const context=canvas.getContext('2d');context.drawImage(img,0,0,192,192);const pixels=context.getImageData(0,0,192,192);return globalThis.jsQR(pixels.data,192,192)?.data;
+  });
+  assert.equal(decodedHeroQR,(await f.h.participationQR(f.req('first'))).payload);
   fs.mkdirSync("/workspace/review-artifacts/participation-ui", {
     recursive: true,
   });
-  await student.screenshot({
-    path: "/workspace/review-artifacts/participation-ui/my-qr-desktop.png",
-    fullPage: true,
-  });
-  await student.setViewportSize({ width: 390, height: 844 });
-  await student.screenshot({
-    path: "/workspace/review-artifacts/participation-ui/my-qr-mobile.png",
-    fullPage: true,
-  });
-  await student.setViewportSize({ width: 1440, height: 1000 });
+  for(const [width,name] of [[1440,'desktop'],[768,'tablet'],[390,'mobile']]) {
+    await student.setViewportSize({width,height:1000});
+    await student.evaluate(()=>{window.scrollTo(0,0);document.querySelector('.student-page-main').scrollTop=0;});
+    const qrBounds=await student.locator('#myStudentQR').boundingBox();
+    assert.ok(qrBounds.width>=190 && qrBounds.height>=190);
+    assert.ok(await student.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    await student.screenshot({path:'/workspace/review-artifacts/participation-ui/tracklist-qr-'+name+'.png',fullPage:true});
+  }
+  await student.setViewportSize({width:1440,height:1000});
   const firstQR = await student.locator("#myStudentQR").innerHTML();
   await student.reload();
   await student.locator("#myStudentQR svg").waitFor();
@@ -255,6 +269,7 @@ const server = http.createServer(async (req, res) => {
     .click();
   const download = await downloadPromise;
   assert.equal(download.suggestedFilename(), "my-student-qr.svg");
+  f.records.delete("complaints/qr-layout");
   const events = await pageFor("first", "/dashboard/events.html");
   await events.locator('[data-participate-event="assembly"]').click();
   await events.locator('[data-register-event="assembly"]').click();
