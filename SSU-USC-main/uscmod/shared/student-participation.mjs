@@ -8,8 +8,8 @@ function registrationTime(row) {
 // Student presentation preserves the attendance service's completion requirements.
 export function studentStatus(row) {
   if (row.status === "Completed") return "Attended";
-  if (row.status === "Checked In" || row.status === "Incomplete")
-    return "Incomplete Attendance";
+  if (row.status === "Checked In") return "Checked In";
+  if (row.status === "Incomplete") return "Incomplete Attendance";
   return row.status === "Absent" ? "Absent" : "Registered";
 }
 export function participationRows(
@@ -23,7 +23,7 @@ export function participationRows(
     until = "",
   } = {},
 ) {
-  const order = ["Registered", "Incomplete Attendance", "Attended", "Absent"];
+  const order = ["Registered", "Checked In", "Incomplete Attendance", "Attended", "Absent"];
   return rows
     .filter(
       (r) =>

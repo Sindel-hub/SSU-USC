@@ -484,6 +484,8 @@ function createEventParticipationHandlers({
               "",
           },
           registrationStatus: "Registered",
+          timeInAtMs: c.registration.timeInAtMs ?? null,
+          timeOutAtMs: c.registration.timeOutAtMs ?? null,
           attendanceStatus: m.participationStatus(
             c.registration,
             c.event,

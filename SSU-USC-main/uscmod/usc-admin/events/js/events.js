@@ -46,11 +46,6 @@ const eventCategoryInput = document.getElementById("eventCategory");
 const eventDescriptionInput = document.getElementById("eventDescription");
 const eventAudienceInput = document.getElementById("eventAudience");
 const eventReminderEnabledInput = document.getElementById("eventReminderEnabled");
-const eventRegistrationModeInput = document.getElementById("eventRegistrationMode");
-const eventRegistrationDeadlineInput = document.getElementById("eventRegistrationDeadline");
-const eventRegistrationDeadlineField = document.getElementById("eventRegistrationDeadlineField");
-const eventExternalRegistrationField = document.getElementById("eventExternalRegistrationField");
-const eventExternalRegistrationUrlInput = document.getElementById("eventExternalRegistrationUrl");
 const eventParticipationNotesInput = document.getElementById("eventParticipationNotes");
 const eventBackgroundImageInput = document.getElementById("eventBackgroundImage");
 const eventImagePickerBtn = document.getElementById("eventImagePickerBtn");
@@ -200,24 +195,6 @@ async function uploadEventImage(file) {
   return { imageUrl: ticket.publicUrl, imagePath: ticket.path };
 }
 
-function syncRegistrationFields() {
-  const mode = safeText(eventRegistrationModeInput?.value, "internal").toLowerCase();
-  const needsDeadline = mode === "internal" || mode === "external";
-  const needsExternalLink = mode === "external";
-
-  if (eventRegistrationDeadlineField) eventRegistrationDeadlineField.hidden = true;
-  if (eventRegistrationDeadlineInput) {
-    eventRegistrationDeadlineInput.required = false;
-    if (!needsDeadline) eventRegistrationDeadlineInput.value = "";
-  }
-
-  if (eventExternalRegistrationField) eventExternalRegistrationField.hidden = !needsExternalLink;
-  if (eventExternalRegistrationUrlInput) {
-    eventExternalRegistrationUrlInput.required = needsExternalLink;
-    if (!needsExternalLink) eventExternalRegistrationUrlInput.value = "";
-  }
-}
-
 function resetEventForm() {
   editingEventId = null;
   const heading = document.querySelector('#eventFormCard summary h2');
@@ -231,9 +208,7 @@ function resetEventForm() {
 
   if (eventAudienceInput) eventAudienceInput.value = "All Students";
   if (eventReminderEnabledInput) eventReminderEnabledInput.value = "true";
-  if (eventRegistrationModeInput) eventRegistrationModeInput.value = "internal";
   if (eventCategoryInput) eventCategoryInput.value = "Assembly";
-  syncRegistrationFields();
   setLoadingState(false);
 }
 
@@ -535,7 +510,6 @@ async function openParticipantsModal(eventId) {
   }
 }
 
-eventRegistrationModeInput?.addEventListener("change", syncRegistrationFields);
 
 eventImagePickerBtn?.addEventListener("click", () => {
   eventBackgroundImageInput?.click();
@@ -585,9 +559,6 @@ eventForm?.addEventListener("submit", async (event) => {
   const description = safeText(eventDescriptionInput?.value);
   const audience = safeText(eventAudienceInput?.value, "All Students");
   const reminderEnabled = safeText(eventReminderEnabledInput?.value, "true") === "true";
-  const registrationMode = "internal";
-  const deadlineRaw = safeText(eventRegistrationDeadlineInput?.value);
-  const externalRegistrationUrl = safeText(eventExternalRegistrationUrlInput?.value);
   const participationNotes = safeText(eventParticipationNotesInput?.value);
 
   if (!title || !eventDate || !venue || !description) {
@@ -600,48 +571,25 @@ eventForm?.addEventListener("submit", async (event) => {
     return;
   }
 
-  const needsRegistration = registrationMode === "internal" || registrationMode === "external";
-  let registrationDeadline = null;
-
-  if (needsRegistration) {
-    if (!deadlineRaw) {
-      alert("Please set a registration deadline.");
-      return;
-    }
-    const deadlineDate = new Date(deadlineRaw + ":00+08:00");
-    if (Number.isNaN(deadlineDate.getTime())) {
-      alert("The registration deadline is invalid.");
-      return;
-    }
-    const original = lastEvents.find(row => row.id === editingEventId);
-    const oldDeadline = timestampDate(original?.registrationDeadline);
-    const unchangedDeadline = original?.registrationMode === registrationMode && oldDeadline && Math.floor(oldDeadline.getTime() / 60000) === Math.floor(deadlineDate.getTime() / 60000);
-    if (deadlineDate.getTime() <= Date.now() && !unchangedDeadline) {
-      alert("Registration deadline must be in the future.");
-      return;
-    }
-
-    const eventEndBoundary = new Date(`${eventDate}T23:59:59+08:00`);
-    if (!Number.isNaN(eventEndBoundary.getTime()) && deadlineDate.getTime() > eventEndBoundary.getTime()) {
-      alert("Registration deadline cannot be after the event date.");
-      return;
-    }
-    registrationDeadline = Timestamp.fromDate(unchangedDeadline ? oldDeadline : deadlineDate);
-  }
-
-  if (registrationMode === "external" && !isValidExternalUrl(externalRegistrationUrl)) {
-    alert("Please enter a valid http:// or https:// external registration URL.");
-    return;
-  }
-
   setLoadingState(true);
 
   try {
     const existing = lastEvents.find(row => row.id === editingEventId);
     if (editingEventId && !existing) throw new Error("This record is no longer available. Refresh the page and try again.");
+    const participationConfig = participationForm.read();
+    const registrationMode = participationConfig.registrationMode;
+    const oldDeadline = timestampDate(existing?.registrationDeadline)?.getTime();
+    const deadline = participationConfig.registrationClosesAtMs ?? oldDeadline;
+    let registrationDeadline = null;
+    if (registrationMode !== "none") {
+      if (!Number.isFinite(deadline) || (deadline <= Date.now() && deadline !== oldDeadline))
+        throw new Error("Choose a future registration closing time.");
+      if (deadline > Date.parse(eventDate + "T23:59:59+08:00"))
+        throw new Error("Registration cannot close after the activity date.");
+      registrationDeadline = Timestamp.fromDate(new Date(deadline));
+    }
     const { imageUrl, imagePath } = !selectedEventImageFile && existing ? { imageUrl: safeText(existing.imageUrl || existing.posterUrl), imagePath: safeText(existing.imagePath) } : await uploadEventImage(selectedEventImageFile);
 
-    const participationConfig = participationForm.read();
     const publicationInput = {
       ...participationConfig,
       title,
@@ -655,7 +603,7 @@ eventForm?.addEventListener("submit", async (event) => {
       reminderEnabled,
       registrationMode,
       registrationDeadline,
-      externalRegistrationUrl: registrationMode === "external" ? externalRegistrationUrl : "",
+      externalRegistrationUrl: participationConfig.externalRegistrationUrl,
       participationNotes,
       imageUrl,
       imagePath,
@@ -697,13 +645,10 @@ recentEventsList?.addEventListener("click", async (event) => {
     const saved = lastEvents.find(row => row.id === editButton.dataset.editEvent);
     if (!saved || saved.officerArchived || savingRecord || !hasOfficerPermission('events.manage')) return;
     resetEventForm(); editingEventId = saved.id;
-    const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput, audience: eventAudienceInput, registrationMode: eventRegistrationModeInput, externalRegistrationUrl: eventExternalRegistrationUrlInput, participationNotes: eventParticipationNotesInput };
+    const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput, audience: eventAudienceInput, participationNotes: eventParticipationNotesInput };
     for (const [key, input] of Object.entries(fields)) if (input) input.value = saved[key] || '';
     participationForm.fill(saved);
     eventReminderEnabledInput.value = String(saved.reminderEnabled === true);
-    const deadline = timestampDate(saved.registrationDeadline);
-    if (deadline && !saved.registrationClosesAtMs) eventRegistrationDeadlineInput.value = new Date(deadline.getTime()+8*3600000).toISOString().slice(0,16);
-    syncRegistrationFields();
     const composer = document.getElementById('eventFormCard');
     if (composer) composer.open = true;
     scrollToEventFormBtn?.setAttribute('aria-expanded', 'true');

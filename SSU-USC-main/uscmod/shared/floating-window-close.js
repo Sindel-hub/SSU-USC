@@ -98,7 +98,7 @@ function schedule() {
  pending = true;
  requestAnimationFrame(() => { pending = false; refresh(); });
 }
-new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','open','hidden','aria-hidden']});
+new MutationObserver(schedule).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['class','open','hidden','aria-hidden']});
 addEventListener('resize',schedule);
 addEventListener('scroll',schedule,true);
 document.addEventListener('transitionend',schedule,true);

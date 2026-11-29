@@ -49,7 +49,7 @@ test("independent totals preserve completion rules and exclude eligibility-only 
   });
   assert.equal(
     studentStatus({ status: "Checked In" }),
-    "Incomplete Attendance",
+    "Checked In",
   );
   assert.equal(studentStatus({ status: "Registered" }), "Registered");
 });

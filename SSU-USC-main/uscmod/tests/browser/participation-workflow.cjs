@@ -1,0 +1,348 @@
+// Real browser modules with isolated, paginated registration fixtures.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const ExcelJS = require("../../vendor/exceljs/exceljs-4.4.0.min.js");
+
+const root = path.resolve(__dirname, "../..");
+const server = http.createServer((req, res) => {
+  const name = new URL(req.url, "http://localhost").pathname;
+  if (name === "/")
+    return res.end(
+      "<!doctype html><main id='report'></main><div id='form'></div>",
+    );
+  const file = path.join(root, name);
+  if (
+    !file.startsWith(root + "/") ||
+    !fs.existsSync(file) ||
+    !fs.statSync(file).isFile()
+  ) {
+    res.writeHead(404).end();
+    return;
+  }
+  const type = path.extname(name);
+  res.setHeader(
+    "Content-Type",
+    [".js", ".mjs"].includes(type)
+      ? "text/javascript"
+      : type === ".css"
+        ? "text/css"
+        : "text/html",
+  );
+  res.end(fs.readFileSync(file));
+});
+
+(async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = "http://127.0.0.1:" + server.address().port;
+  const browser = await chromium.launch({
+    executablePath: "/usr/bin/chromium",
+    args: ["--no-sandbox"],
+  });
+  try {
+    for (const source of ["events", "programs"]) {
+      const page = await browser.newPage({
+        viewport: { width: 1440, height: 960 },
+        acceptDownloads: true,
+      });
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.route("**/*", (route) =>
+        route.request().url().startsWith(base)
+          ? route.continue()
+          : route.abort(),
+      );
+      await page.route("**/shared/hosted-management-client.js", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `export async function hostedManagementCall(action, args) {
+          if (action === "reportingExportAudit") return { generatedBy: "Test Officer", atMs: Date.now() };
+          if (action !== "reportingPage" || args.source !== "${source}" || args.eventId !== "selected")
+            throw Error("Wrong activity");
+          globalThis.analyticsReads++;
+          const out = args.since != null ? globalThis.deltaRows : globalThis.fixtureRows;
+          const offset = Number(args.after || 0);
+          return { rows: out.slice(offset, offset + 40), next: offset+40 < out.length ? String(offset+40) : null,
+            event: { id: "selected", source: args.source, title: "Selected Activity", venue: "USC Hall",
+              eventDate: "2026-11-29", timeOutClosesAtMs: Date.now()+3600000 }, nowMs: Date.now(), mayViewRecords: true };
+        }`,
+        }),
+      );
+      await page.goto(base);
+      await page.evaluate(async (source) => {
+        const { mountEngagementAnalytics } =
+          await import("/shared/engagement-analytics.js");
+        const { bindParticipationForm } =
+          await import("/shared/participation-form.js");
+        await Promise.all(
+          ["/shared/engagement-analytics.css", "/shared/participation.css"].map(
+            (href) =>
+              new Promise((resolve) => {
+                const link = Object.assign(document.createElement("link"), {
+                  href,
+                  rel: "stylesheet",
+                  onload: resolve,
+                });
+                document.head.append(link);
+              }),
+          ),
+        );
+        globalThis.analyticsReads = 0;
+        const sampleTime = Date.now() - 300000;
+        globalThis.deltaRows = [];
+        globalThis.fixtureRows = Array.from({ length: 55 }, (_, i) => ({
+          uid: "student" + i,
+          registeredAtMs: sampleTime - 1000,
+          timeInAtMs: i ? sampleTime : null,
+          timeOutAtMs: i ? sampleTime + 1000 : null,
+          academicSnapshot: {
+            fullName: i === 1 ? "A Sample Student" : "Sample Student " + i,
+            studentId: String(i).padStart(5, "0"),
+            college: "College of Arts and Sciences",
+            program: "BSIT",
+            yearLevel: "Fourth Year",
+            section: "4A",
+          },
+        }));
+        mountEngagementAnalytics(document.querySelector("#report"), {
+          kind: source,
+          canGenerate: () => true,
+        }).update(
+          [
+            {
+              id: "selected",
+              title: "Selected Activity",
+              eventDate: "2026-11-29",
+              venue: "USC Hall",
+              category: "Test",
+              status: "Published",
+              startTime: "08:00",
+              endTime: "18:00",
+            },
+          ],
+          new Map(),
+        );
+        const real = new DOMParser().parseFromString(
+          await fetch(`/usc-admin/${source}/${source}.html`).then((response) =>
+            response.text(),
+          ),
+          "text/html",
+        );
+        const form = real.querySelector("form#eventForm");
+        document.querySelector("#form").append(form);
+        globalThis.formBinding = bindParticipationForm(form, source);
+      }, source);
+      const form = page.locator("#eventForm");
+      assert.equal(
+        await form
+          .locator("#eventRegistrationMode,[data-reporting-term]")
+          .count(),
+        0,
+      );
+      await form.locator("#eventDate").fill("2026-12-05");
+      const registration = form.locator(
+        '[data-participation-schedule="registrationOpensAtMs"]',
+      );
+      assert.equal(await registration.inputValue(), "");
+      await registration.fill("2026-11-29T09:00");
+      await form
+        .locator('[data-participation-schedule="registrationClosesAtMs"]')
+        .fill("2026-12-04T09:00");
+      const timeIn = form.locator(
+        '[data-participation-schedule="timeInOpensAtMs"]',
+      );
+      const manuallySet = form.locator(
+        '[data-attendance-date="timeOutClosesAtMs"]',
+      );
+      assert.deepEqual(
+        await form
+          .locator("[data-attendance-date]")
+          .evaluateAll((fields) => fields.map((field) => field.value)),
+        Array(4).fill("2026-12-05"),
+      );
+      await timeIn.fill("07:00");
+      await manuallySet.fill("2026-12-07");
+      await form.locator("#eventDate").fill("2026-12-06");
+      assert.equal(await registration.inputValue(), "2026-11-29T09:00");
+      assert.equal(await timeIn.inputValue(), "07:00");
+      assert.equal(await manuallySet.inputValue(), "2026-12-07");
+      for (const [key, time] of [
+        ["timeInClosesAtMs", "08:45"],
+        ["timeOutOpensAtMs", "16:00"],
+        ["timeOutClosesAtMs", "18:00"],
+      ])
+        await form.locator(`[data-participation-schedule="${key}"]`).fill(time);
+      const saved = await page.evaluate(() => formBinding.read());
+      assert.equal(saved.registrationMode, "internal");
+      assert.equal(saved.timeInOpensAtMs, Date.parse("2026-12-06T07:00+08:00"));
+      assert.equal(
+        saved.timeOutClosesAtMs,
+        Date.parse("2026-12-07T18:00+08:00"),
+      );
+      await page.evaluate(
+        (config) =>
+          formBinding.fill({
+            id: "saved",
+            participationStarted: true,
+            ...config,
+          }),
+        saved,
+      );
+      assert.deepEqual(await page.evaluate(() => formBinding.read()), saved);
+
+      await page
+        .getByRole("button", { name: "View Detailed Analytics" })
+        .click();
+      const report = page.locator(".engagement-report-dialog");
+      await report.locator("[data-record]").selectOption("selected");
+      const card = report.locator('[data-report-id="selected"]');
+      await card.locator("summary").click();
+      assert.equal(
+        await card.locator(".module-analytics-panel,table").count(),
+        0,
+      );
+      assert.equal(await page.evaluate(() => analyticsReads), 0);
+      await card.getByRole("button", { name: "View Analytics" }).click();
+      const analytics = page.getByRole("dialog", {
+        name: "Activity data analytics",
+      });
+      await analytics.locator(".ma-doughnut").waitFor();
+      assert.equal(await analytics.locator("[data-program]").count(), 0);
+      assert.equal(
+        await analytics
+          .locator(".ma-summary article")
+          .first()
+          .locator("strong")
+          .innerText(),
+        "55",
+      );
+      assert.equal(
+        await analytics
+          .locator(".ma-summary article")
+          .nth(1)
+          .locator("strong")
+          .innerText(),
+        "54",
+      );
+      await analytics
+        .locator("[data-department]")
+        .selectOption("College of Arts and Sciences");
+      await analytics.locator('[data-program="BSIT"]').click();
+      assert.equal(await page.getByRole("dialog").count(), 1);
+      await analytics.locator('[data-year="4"]').click();
+      await analytics.locator('[data-section="4A"]').click();
+      await analytics
+        .locator("[data-record-status]")
+        .selectOption("Registered");
+      assert.equal(
+        await analytics.locator(".ma-records:not(.ma-live) tbody tr").count(),
+        1,
+      );
+      await analytics.locator("[data-record-status]").selectOption("");
+      await page.evaluate(async (source) => {
+        const { announceAttendanceChange } =
+          await import("/shared/attendance-updates.js");
+        fixtureRows[0].timeInAtMs = Date.now() - 1000;
+        deltaRows = [fixtureRows[0]];
+        announceAttendanceChange(source, "selected");
+      }, source);
+      await analytics
+        .locator(".ma-live tbody")
+        .getByText("Checked In", { exact: true })
+        .waitFor();
+      assert.equal(
+        await analytics
+          .locator(".ma-summary article")
+          .nth(1)
+          .locator("strong")
+          .innerText(),
+        "54",
+      );
+      await page.evaluate(async (source) => {
+        const { announceAttendanceChange } =
+          await import("/shared/attendance-updates.js");
+        fixtureRows[0].timeOutAtMs = Date.now();
+        announceAttendanceChange(source, "selected");
+      }, source);
+      await analytics
+        .locator(".ma-summary article")
+        .nth(1)
+        .getByText("55", { exact: true })
+        .waitFor();
+      assert.equal(
+        await analytics
+          .locator(".ma-summary article")
+          .first()
+          .locator("strong")
+          .innerText(),
+        "55",
+      );
+      assert.equal(
+        await analytics
+          .locator(".ma-live tbody")
+          .getByText("00000", { exact: true })
+          .count(),
+        1,
+      );
+      await analytics.locator("[data-record-sort]").selectOption("fullName");
+      assert.equal(
+        await analytics.locator(".ma-records:not(.ma-live) tbody tr").first().locator("td").first().textContent(),
+        "00001",
+      );
+      for (const [kind, sheetName] of [
+        ["summary", "By Year Level"],
+        ["attendees", "Individual Attendance Records"],
+      ]) {
+        const download = page.waitForEvent("download");
+        await analytics.locator(`[data-export="${kind}"]`).click();
+        const book = new ExcelJS.Workbook();
+        await book.xlsx.load(fs.readFileSync(await (await download).path()));
+        const sheet = book.getWorksheet(sheetName);
+        assert(sheet);
+        if (kind === "summary")
+          assert(!book.getWorksheet("Individual Attendance Records"));
+        else {
+          assert.equal(sheet.rowCount, 61);
+          assert.equal(sheet.getCell("B7").value, "00001");
+        }
+      }
+      if (process.env.SSU_REVIEW_ARTIFACTS) {
+        await analytics.evaluate((node) => {
+          node.scrollTop = 0;
+        });
+        await analytics.screenshot({
+          path: path.join(
+            process.env.SSU_REVIEW_ARTIFACTS,
+            `participation-workflow-${source}.png`,
+          ),
+        });
+      }
+      await page.setViewportSize({ width: 390, height: 844 });
+      const bounds = await analytics.boundingBox();
+      assert(bounds.x >= 0 && bounds.x + bounds.width <= 391);
+      await analytics
+        .getByRole("button", { name: "Back to Detailed Report" })
+        .click();
+      assert.equal(
+        await report.locator("[data-record]").inputValue(),
+        "selected",
+      );
+      assert.equal(await card.getAttribute("open"), "");
+      assert.deepEqual(errors, []);
+      await page.close();
+      console.log(
+        source +
+          ": forms, report navigation, live check-in/out, filters, Excel and mobile passed",
+      );
+    }
+  } finally {
+    await browser.close();
+    server.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  server.close();
+  process.exitCode = 1;
+});

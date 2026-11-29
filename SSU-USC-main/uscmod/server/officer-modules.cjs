@@ -9,7 +9,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
     const title = text(input.title, "title", 160);
     const out = { title };
     const fields = { academicYear:80,semester:80,venue: 240, category: 80, description: 20000, audience: 120, participationNotes: 2000, hostOrganization: 240, imageUrl: 2000, imagePath: 500, externalRegistrationUrl: 2000 };
-    for (const [key, max] of Object.entries(fields)) out[key] = text(input[key], key, max, !["description", "venue"].includes(key));
+    for (const [key, max] of Object.entries(fields)) out[key] = text(input[key] ?? (["academicYear", "semester"].includes(key) ? previous?.[key] ?? undefined : undefined), key, max, !["description", "venue"].includes(key));
     for (const key of ["imageUrl", "externalRegistrationUrl"]) if (out[key]) {
       if (key === "imageUrl" && /^firestore-media:\/\/[a-zA-Z0-9_-]+$/.test(out[key])) continue;
       let url; try { url = new URL(out[key]); } catch { fail("Invalid media or registration URL."); }
@@ -42,7 +42,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
       let config;
       try { config = validateParticipationSchedule(input); } catch (error) { fail(error.message); }
       const scheduleChanged = previous?.participationStarted && (
-        ["eventDate", "startTime", "endTime", "academicYear", "semester"].some(key => out[key] !== previous[key]) ||
+        ["eventDate", "startTime", "endTime", "academicYear", "semester"].some(key => out[key] !== (previous[key] ?? "")) ||
         Object.entries(config).some(([key, value]) => JSON.stringify(previous[key]) !== JSON.stringify(value))
       );
       if (scheduleChanged) fail("Registration has started. Participation schedules and target groups are locked to preserve attendance history.");

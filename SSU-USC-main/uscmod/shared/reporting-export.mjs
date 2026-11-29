@@ -4,6 +4,7 @@ import {
   complaintMetrics,
   complaintBreakdown,
 } from "./reporting-model.mjs";
+import { compareParticipationRecords } from "./module-analytics-model.mjs";
 const safe = (value) => String(value ?? "").slice(0, 32000);
 const excelDate = (ms) => (ms > 0 ? new Date(ms + 8 * 3600000) : null);
 const eventDateCell = (value) => {
@@ -31,7 +32,15 @@ export function buildReportingWorkbook(
     activityAttendance = null,
   },
 ) {
-  if (rows.length > MAX_EXCEL_ROWS)
+  const attendanceRecords = activityAttendance && details
+    ? rows.filter((row) =>
+        row.status === "Completed" &&
+        (!activityAttendance.search ||
+          `${row.fullName} ${row.studentId}`.toLowerCase().includes(activityAttendance.search)),
+      )
+    : rows;
+  const exportRowCount = activityAttendance && !details ? 0 : attendanceRecords.length;
+  if (exportRowCount > MAX_EXCEL_ROWS)
     throw Error(
       "Excel reports are limited to 10,000 records. Narrow your filters.",
     );
@@ -121,10 +130,11 @@ export function buildReportingWorkbook(
         rows.filter((row) => row.status === "Completed").map((row) => row.uid),
       ).size;
       summary.addRow([
-        "Pending attendance",
-        rows.filter((row) => ["Registered", "Checked In"].includes(row.status))
-          .length,
+        "Report status",
+        closed ? "Final" : "Preliminary — attendance is not finalized",
       ]);
+      summary.addRow(["Checked in", stats.checkedIn]);
+      summary.addRow(["Awaiting attendance", stats.counts.Registered]);
     }
     for (const [label, key] of [
       ["Eligible student-event opportunities", "eligible"],
@@ -232,6 +242,50 @@ export function buildReportingWorkbook(
         ]);
       r.getCell(11).numFmt = "0.00%";
     }
+    if (activityAttendance) {
+      const include = [
+        ["By Department", ["college"], ["Department"]],
+        ["By Program", ["college", "program"], ["Department", "Program"]],
+        ["By Year Level", ["yearLevel"], ["Year level"]],
+      ];
+      for (const [name, keys, headings] of include) {
+        const ws = sheet(name, [
+          ...headings,
+          "Registered",
+          "Attended",
+          "Incomplete",
+          "Absent",
+          "Checked in",
+          "Awaiting attendance",
+          "Attendance rate",
+        ]);
+        const grouped = new Map();
+        for (const record of rows) {
+          const key = JSON.stringify(
+            keys.map((field) => record[field] || "Not recorded"),
+          );
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push(record);
+        }
+        for (const [key, group] of [...grouped].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          const stats = attendanceStatistics(group, { complete, closed });
+          const rate = ratio(stats.completed, stats.registered);
+          const row = ws.addRow([
+            ...JSON.parse(key).map(safe),
+            stats.registered,
+            stats.completed,
+            stats.incomplete,
+            closed ? stats.absent : "N/A",
+            stats.checkedIn,
+            stats.counts.Registered,
+            rate == null ? "N/A" : rate / 100,
+          ]);
+          row.getCell(headings.length + 7).numFmt = "0.00%";
+        }
+      }
+    }
     if (details) {
       function attendanceSheet(name, records) {
         const ws = sheet(
@@ -258,8 +312,9 @@ export function buildReportingWorkbook(
           [8, 22, 32, 35, 38, 18, 18, 36, 24, 36, 26, 26, 26, 22, 22, 32, 32],
         );
         const sorted = [...records].sort(
-          (a, b) =>
-            ["college", "program", "yearLevel", "section", "fullName"]
+          (a, b) => activityAttendance
+            ? compareParticipationRecords(a, b, activityAttendance.sort)
+            : ["college", "program", "yearLevel", "section", "fullName"]
               .map((k) => safe(a[k]).localeCompare(safe(b[k])))
               .find((n) => n) || 0,
         );
@@ -291,16 +346,7 @@ export function buildReportingWorkbook(
         });
         return ws;
       }
-      const records = activityAttendance
-        ? rows.filter(
-            (row) =>
-              row.status === "Completed" &&
-              (!activityAttendance.search ||
-                `${row.fullName} ${row.studentId}`
-                  .toLowerCase()
-                  .includes(activityAttendance.search)),
-          )
-        : rows;
+      const records = attendanceRecords;
       const ws = attendanceSheet("Individual Attendance Records", records);
       if (activityAttendance && !activityAttendance.section) {
         const keys = activityAttendance.year

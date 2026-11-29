@@ -225,6 +225,25 @@ test("aggregate Excel excludes individual records; complaint exports omit identi
   );
 });
 const { participationFixture } = require("./helpers/participation-fixture.cjs");
+test("large activity reports include every registration in totals and export only completed attendees", () => {
+  const rows = Array.from({ length: 10001 }, (_, index) => ({
+    uid: String(index),
+    registered: true,
+    status: index ? "Registered" : "Completed",
+    studentId: index ? "Pending" : "00000",
+    fullName: index ? "Pending Student" : "Completed Student",
+    college: "CAS",
+    program: "BSIT",
+    yearLevel: "Fourth Year",
+  }));
+  const report = { type: "attendance", rows, atMs: Date.now(), activityAttendance: {}, complete: false };
+  const overall = buildReportingWorkbook(ExcelJS, { ...report, details: false });
+  assert.equal(overall.getWorksheet("Summary").getCell("B11").value, 10001);
+  assert.equal(overall.getWorksheet("Individual Attendance Records"), undefined);
+  const completed = buildReportingWorkbook(ExcelJS, report).getWorksheet("Individual Attendance Records");
+  assert.equal(completed.rowCount, 7);
+  assert.equal(completed.getCell("B7").value, "00000");
+});
 const { createReportingHandlers } = require("../server/reporting.cjs");
 const {
   createEligibilityHandlers,

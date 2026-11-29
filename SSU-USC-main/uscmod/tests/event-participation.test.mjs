@@ -10,14 +10,12 @@ const adminJs = fs.readFileSync(new URL("../usc-admin/events/js/events.js", impo
 const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 
 test("officers publish internal participation with registration and attendance schedules", () => {
-  assert.match(adminHtml, /id="eventRegistrationMode"/);
-  assert.match(adminHtml, /value="internal">Register inside USC Portal/);
-  assert.doesNotMatch(adminHtml, /value="external"/);
-  assert.doesNotMatch(adminHtml, /value="none"/);
-  assert.match(adminHtml, /id="eventRegistrationDeadline"/);
-  assert.match(adminHtml, /id="eventExternalRegistrationUrl"/);
-  assert.match(adminHtml, /id="eventParticipationNotes"/);
-  assert.match(adminJs, /registrationDeadline = Timestamp\.fromDate\(/);
+  const programHtml = fs.readFileSync(new URL("../usc-admin/programs/programs.html", import.meta.url), "utf8");
+  for (const html of [adminHtml, programHtml]) {
+    assert.doesNotMatch(html, /id="event(?:RegistrationMode|RegistrationDeadline|ExternalRegistrationUrl)"/);
+    assert.match(html, /id="eventParticipationNotes"/);
+  }
+  assert.match(adminJs, /registrationDeadline = Timestamp\.fromDate\(new Date\(deadline\)\)/);
   assert.match(adminJs, /participationForm.read\(\)/);
 });
 
