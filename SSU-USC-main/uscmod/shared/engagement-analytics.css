@@ -162,3 +162,13 @@ body.officer-app-shell:is(.event-management-page,.program-management-page) .hero
 .engagement-report-footer {padding:10px 20px;}
 .engagement-report-body > [data-report-summary] {margin:10px 0 6px;font-size:12px;}
 @media(max-width:700px) {.engagement-report-head,.engagement-report-controls,.engagement-report-footer{padding:10px 12px;}}
+
+/* Keep filter controls visually separate from the scrollable report. */
+.engagement-report-head {
+  background: linear-gradient(110deg, #edf5ff, #fff 76%);
+  padding-block: 16px;
+}
+.engagement-report-controls { border-bottom: 1px solid #e2eaf3; }
+.engagement-report-body { background: #f6f9fd; scrollbar-gutter: stable; }
+.engagement-record { background: #fff; border-radius: 14px; }
+.engagement-record[open] > summary { background: #f0f6ff; }

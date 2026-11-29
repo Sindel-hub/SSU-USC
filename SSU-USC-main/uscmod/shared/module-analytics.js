@@ -132,7 +132,7 @@ export function mountModuleAnalytics(
       start = end;
       return segment;
     });
-    return `<div class="ma-doughnut" aria-label="Attendance rate ${percentage(summary.attendanceRate)}" style="background:${summary.registered ? "conic-gradient(" + stops.join(",") + ")" : "#e8eef5"}"><b>${percentage(summary.attendanceRate)}</b></div><div class="ma-status-key">${["Attended", "Incomplete", "Absent", "Pending"].map((label, i) => `<span><i style="background:${colors[i]}"></i>${label}</span>`).join("")}</div>`;
+    return `<div class="ma-rate-card"><div class="ma-doughnut" aria-label="Attendance rate ${percentage(summary.attendanceRate)}" style="background:${summary.registered ? "conic-gradient(" + stops.join(",") + ")" : "#e8eef5"}"><b>${percentage(summary.attendanceRate)}<small>Attendance rate</small></b></div><div class="ma-status-key">${["Attended", "Incomplete", "Absent", "Pending"].map((label, i) => `<span><i style="background:${colors[i]}"></i>${label}</span>`).join("")}</div></div>`;
   }
   function render() {
     const collegeRows = scopeRows(rows, { college: state.college }),
@@ -152,7 +152,7 @@ export function mountModuleAnalytics(
         event,
         now,
       );
-    dialog.innerHTML = `<div class="ma-overall"><div class="ma-summary">${[
+    dialog.innerHTML = `<div class="ma-report-heading"><h3>Participation overview</h3><p>${esc(event.title)}</p></div><div class="ma-summary">${[
       ["Registered", summary.registered],
       ["Attended", summary.attended],
       ["Absent", summary.absent ?? "N/A"],
@@ -165,7 +165,7 @@ export function mountModuleAnalytics(
       )
       .join(
         "",
-      )}</div>${doughnut(summary)}</div><nav class="ma-breadcrumb" aria-label="Analytics hierarchy"><button data-crumb="all">All Departments</button>${[
+      )}</div><nav class="ma-breadcrumb" aria-label="Analytics hierarchy"><button data-crumb="all">All Departments</button>${[
       "college",
       "program",
       "year",
@@ -178,9 +178,9 @@ export function mountModuleAnalytics(
       )
       .join(
         "",
-      )}</nav><div class="ma-grid"><section><h3>Department Analytics</h3><label>Department<select data-department><option value="">All Departments</option>${depts.map((g) => `<option value="${esc(g.value)}" ${state.college === g.value ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>${bars(depts, state.college)}</section>${state.college ? `<section><h3>Program Analytics</h3>${programBars(programs)}</section>` : ""}<section class="${state.college ? "" : "ma-wide"}"><h3>Year Level Analytics</h3>${yearBars(years)}</section>${
+      )}</nav><div class="ma-grid"><section><h3>Department Analytics</h3><label>Department<select data-department><option value="">All Departments</option>${depts.map((g) => `<option value="${esc(g.value)}" ${state.college === g.value ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>${bars(depts, state.college)}</section>${state.college ? `<section><h3>Program Analytics</h3>${programBars(programs)}</section>` : ""}<section><h3>Year Level Analytics</h3>${yearBars(years)}</section><section class="${state.college ? "ma-status-wide" : ""}"><h3>Attendance Breakdown</h3>${doughnut(summary)}</section>${
       state.year
-        ? `<section><h3>Section Analytics</h3><div class="ma-table-scroll"><table><thead><tr><th>Section</th><th>Registered</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>${breakdown(
+        ? `<section class="${state.college ? "" : "ma-wide"}"><h3>Section Analytics</h3><div class="ma-table-scroll"><table><thead><tr><th>Section</th><th>Registered</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>${breakdown(
             selectedRows,
             "section",
             event,

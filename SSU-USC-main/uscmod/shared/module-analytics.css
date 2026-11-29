@@ -434,3 +434,110 @@ dialog.ma-suspended {
 dialog.ma-suspended::backdrop {
   opacity: 0;
 }
+
+/* Attendance report layout shared by Events and Programs. */
+.module-analytics-panel {
+  --ma-ink: #152e49;
+  --ma-muted: #4e6680;
+  --ma-line: #dbe6f1;
+  color: var(--ma-ink);
+}
+.module-analytics-panel .ma-report-heading { margin: 0 0 14px; }
+.module-analytics-panel .ma-report-heading h3 { margin: 0; font-size: 22px; letter-spacing: -.02em; }
+.module-analytics-panel .ma-report-heading p { margin: 4px 0 0; color: var(--ma-muted); }
+.module-analytics-panel .ma-summary {
+  margin: 0;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+}
+.module-analytics-panel .ma-summary article {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px;
+  min-height: 88px;
+  background: #f6f9fd;
+  border: 1px solid var(--ma-line);
+  border-radius: 12px;
+}
+.module-analytics-panel .ma-summary article strong { margin: 4px 0 0; font-size: clamp(22px, 3vw, 32px); }
+.ma-rate-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  border: 1px solid var(--ma-line);
+  border-radius: 12px;
+  background: #fff;
+}
+.ma-doughnut b { display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 16px; gap: 2px; }
+.ma-doughnut b small { font-size: 9px; color: var(--ma-muted); font-weight: 600; }
+.ma-status-key { gap: 5px; color: var(--ma-muted); }
+.module-analytics-panel .ma-breadcrumb { margin-block: 14px; }
+.module-analytics-panel .ma-grid { gap: 14px; }
+.module-analytics-panel .ma-grid > section {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--ma-line);
+  border-radius: 14px;
+  background: #fff;
+}
+.module-analytics-panel .ma-grid h3 { font-size: 16px; margin: 0 0 12px; }
+.module-analytics-panel .ma-count-chart { padding-block: 12px 8px; }
+.module-analytics-panel .ma-count-chart button {
+  background: #fff;
+  border-color: transparent;
+  border-radius: 8px;
+  color: var(--ma-ink);
+  font-weight: 650;
+}
+.module-analytics-panel .ma-pair {
+  background: repeating-linear-gradient(to top, #e8eff7 0 1px, transparent 1px 25%);
+}
+.module-analytics-panel .ma-pair span { border-radius: 4px 4px 0 0; }
+.module-analytics-panel .ma-metric-row {
+  background: #f8fbfe;
+  border: 1px solid var(--ma-line);
+  border-radius: 9px;
+  padding: 9px 11px;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.module-analytics-panel .ma-metric-row small { color: var(--ma-muted); font-size: 12px; margin-top: 2px; }
+.module-analytics-panel button:is([data-college], [data-year], [data-program]):hover:not(:disabled) { background: #eef5ff; }
+@media (max-width: 960px) {
+  .ma-rate-card { justify-content: center; }
+}
+@media (max-width: 700px) {
+  .module-analytics-panel .ma-grid > section { padding: 12px; }
+  .module-analytics-panel .ma-summary article { min-height: 70px; }
+}
+dialog.ma-modal { box-sizing: border-box; }
+
+
+.module-analytics-panel .ma-summary article,
+.module-analytics-panel .ma-grid > section {
+  background: #fff;
+  box-shadow: 0 3px 12px #16385b0c;
+}
+.module-analytics-panel .ma-summary article { border-top: 3px solid #c6dbf5; }
+.module-analytics-panel .ma-summary article:nth-child(2) { border-top-color: #75c5a6; }
+.module-analytics-panel .ma-summary article:nth-child(3) { border-top-color: #eaa4ab; }
+.module-analytics-panel .ma-summary article:nth-child(4) { border-top-color: #aebded; }
+.module-analytics-panel .ma-summary article:nth-child(5) { border-top-color: #ecd092; }
+.module-analytics-panel .ma-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.module-analytics-panel .ma-status-wide { grid-column: auto; }
+.module-analytics-panel .ma-rate-card {
+  justify-content: center;
+  flex-wrap: wrap;
+  border: 0;
+  padding: 12px 0 4px;
+}
+.module-analytics-panel .ma-doughnut { width: clamp(112px, 13vw, 154px); }
+@media (min-width: 1120px) {
+  .module-analytics-panel .ma-grid { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr); }
+  .module-analytics-panel .ma-status-wide { grid-column: span 2; }
+}
+@media (max-width: 700px) {
+  .module-analytics-panel .ma-grid { grid-template-columns: minmax(0, 1fr); }
+}
