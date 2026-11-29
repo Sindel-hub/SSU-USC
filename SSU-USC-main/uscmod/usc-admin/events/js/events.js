@@ -1,10 +1,10 @@
-import { openActivityAnalytics } from "../../../shared/module-analytics.js";
+import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-scope-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js";
 import { trackedOfficerAction, activityAttributionText, activityHistoryHref } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement } from "../../../shared/engagement-report-model.mjs";
-import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=3";
+import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=activity-scope-1";
 import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
 import { db, auth } from "../../../firebase/firebase-config.js";
 import { secureUpload, hydrateMediaImages } from "../../../shared/security-client.js?v=program-media-1";

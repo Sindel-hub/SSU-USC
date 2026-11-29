@@ -545,7 +545,7 @@ dialog.ma-modal {
 .module-analytics-panel .ma-overall { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
 .module-analytics-panel .ma-breadcrumb:empty { display: none; }
 .module-analytics-panel .ma-overall + .ma-breadcrumb:empty + .ma-grid { margin-top: 16px; }
-.module-analytics-panel .ma-pair { height: clamp(155px, 23vh, 255px); }
+.module-analytics-panel .ma-pair { height: clamp(140px, 19vh, 205px); }
 .module-analytics-panel .ma-pair span { width: clamp(16px, 3vw, 40px); }
 .module-analytics-panel .ma-count-chart button { flex-basis: 72px; }
 .module-analytics-panel .ma-metric-row .ma-progress { height: 12px; }
@@ -563,30 +563,51 @@ dialog.ma-modal {
 .ma-reference-grid .ma-count-chart { margin-top: 8px; }
 .ma-reference-grid .ma-count-chart button { flex: 1 0 50px; }
 .ma-reference-grid .ma-count-chart button:disabled { opacity: .55; }
+.ma-program-breakdown {
+  display: grid;
+  grid-template-columns: minmax(100px, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 16px;
+}
 .ma-program-pie {
-  width: min(100%, 208px);
+  width: min(100%, 224px);
   aspect-ratio: 1;
   border-radius: 50%;
   margin: 8px auto 12px;
 }
 .ma-program-legend {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
   gap: 4px;
-  max-height: 110px;
+  max-height: 234px;
   overflow: auto;
 }
-.ma-program-legend button, .ma-section-bar {
+.ma-program-legend > *, .ma-section-bar {
   display: grid;
   align-items: center;
   gap: 8px;
   text-align: left;
 }
-.ma-program-legend button { grid-template-columns: 9px minmax(0, 1fr) auto; }
-.ma-program-legend button:disabled { color: inherit; opacity: 1; cursor: default; }
+.ma-program-legend > * {
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  padding: 7px;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.ma-program-legend strong { white-space: nowrap; }
 .ma-program-legend i { width: 9px; height: 9px; border-radius: 2px; }
+.module-analytics-panel .ma-program-legend button[aria-pressed="true"] {
+  border-color: #316eaf;
+  background: #eaf3ff;
+  font-weight: 700;
+}
 .ma-section-bar { width: 100%; grid-template-columns: minmax(38px, auto) minmax(0, 1fr) auto; margin: 6px 0; }
 .ma-section-bar .ma-progress { margin: 0; }
+.module-analytics-panel .ma-year-chart .ma-pair { height: clamp(82px, 12vh, 132px); }
+.module-analytics-panel .ma-count-chart [aria-pressed="false"] { opacity: .66; }
+.module-analytics-panel .ma-count-chart:not(:has([aria-pressed="true"])) [aria-pressed="false"] { opacity: 1; }
+.module-analytics-panel .ma-breadcrumb { color: #255987; margin: 0 0 12px; }
+.module-analytics-panel .ma-breadcrumb [aria-current] { font-weight: 700; }
 
 dialog.ma-modal > header {
   display: flex;
@@ -596,6 +617,7 @@ dialog.ma-modal > header {
   margin-bottom: 12px;
 }
 dialog.ma-modal > header h2 { margin: 0; font-size: clamp(19px, 3vw, 26px); }
+dialog.ma-modal > header > div { display: flex; align-items: center; gap: 8px; }
 dialog.ma-modal > header button, .ma-report-back {
   border: 1px solid #cfdfef;
   background: #eef5ff;
@@ -605,8 +627,7 @@ dialog.ma-modal > header button, .ma-report-back {
   font: inherit;
   cursor: pointer;
 }
-.ma-report-back { margin-bottom: 14px; }
-.module-analytics-panel .ma-summary { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); margin-bottom: 16px; }
+.module-analytics-panel .ma-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
 .ma-record-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
@@ -620,7 +641,8 @@ dialog.ma-modal > header button, .ma-report-back {
 .module-analytics-panel .ma-records table { min-width: 760px; }
 .module-analytics-panel .ma-records:not(.ma-live) table { min-width: 1080px; }
 @media (max-width: 700px) {
-  .module-analytics-panel .ma-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .module-analytics-panel .ma-summary article { padding: 8px; }
+  dialog.ma-modal > header .ma-report-back { padding: 8px; font-size: 12px; }
 }
 
 body:has(dialog.ma-modal[open]) { overflow: hidden !important; }

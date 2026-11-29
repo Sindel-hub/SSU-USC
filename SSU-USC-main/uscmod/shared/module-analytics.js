@@ -38,7 +38,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     const link = document.createElement("link");
     link.dataset.moduleAnalytics = "";
     link.rel = "stylesheet";
-    link.href = new URL("./module-analytics.css", import.meta.url);
+    link.href = new URL("./module-analytics.css?v=activity-scope-1", import.meta.url);
     document.head.append(link);
   }
   let state = {},
@@ -230,138 +230,111 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       }
     }
   }
-  function departmentBars(groups, selected) {
+  function comparisonBars(groups, type, selected) {
+    const departmentComparison = type === "college";
     const max = Math.max(1, ...groups.map((group) => group.registered));
     const buttons = groups
       .map((g) => {
         const department = departmentStyle(g.value);
-        const rate = percentage(g.attendanceRate);
-        const label = `${department.name}. ${g.registered} registered, ${g.attended} attended, ${rate} attendance.`;
-        const columns = [g.registered, g.attended]
+        const label = departmentComparison ? department.name : g.label;
+        const shortLabel = departmentComparison ? department.abbreviation : g.label;
+        const description = `${label}. ${g.registered} registered, ${g.attended} attended, ${percentage(g.attendanceRate)} attendance.`;
+        const color = departmentComparison ? department.color : "#337dd4";
+        const counts = departmentComparison ? [g.registered, g.attended] : [g.registered];
+        const columns = counts
           .map(
             (count, i) =>
-              `<span style="height:${(count / max) * 82}%;background:${department.color}${i === 0 ? "66" : ""}"><b>${count}</b></span>`,
+              `<span style="height:${(count / max) * 82}%;background:${color}${departmentComparison && i === 0 ? "66" : ""}"><b>${count}</b></span>`,
           )
           .join("");
-        return `<button data-college="${esc(g.value)}" aria-pressed="${selected === g.value}" aria-label="${esc(label)}" title="${esc(label)}"><span class="ma-pair" aria-hidden="true">${columns}</span>${esc(department.abbreviation)}<small>${rate}</small></button>`;
+        return `<button type="button" data-${type}="${esc(g.value)}" aria-pressed="${selected === g.value}" aria-label="${esc(description)}" title="${esc(description)}" ${g.available === false ? "disabled" : ""}><span class="ma-pair" aria-hidden="true">${columns}</span>${esc(shortLabel)}${departmentComparison ? `<small>${percentage(g.attendanceRate)}</small>` : ""}</button>`;
       })
       .join("");
-    return `<div class="ma-count-chart" aria-label="Registrations and attendance by department">${buttons}</div><small>Light: Registered · Dark: Attended</small>`;
+    return `<div class="ma-count-chart${departmentComparison ? "" : " ma-year-chart"}">${buttons}</div>${departmentComparison ? "<small>Light = registered · Dark = attended</small>" : ""}`;
   }
 
   function progress(rate, color = "#2871c4") {
     return `<span class="ma-progress"><i style="width:${rate ?? 0}%;background:${color}"></i></span>`;
   }
 
-  function programBars(groups) {
-    const color = departmentStyle(state.college).color;
-    const max = Math.max(1, ...groups.map((group) => group.registered));
-    return (
-      groups
-        .map(
-          (
-            group,
-          ) => `<button class="ma-metric-row" data-program="${esc(group.value)}" aria-pressed="${state.program === group.value}">
-      <b>${esc(group.label)}</b><small>${group.registered} registered · ${group.attended} attended · ${percentage(group.attendanceRate)}</small>
-      ${progress((group.registered / max) * 100, color + "66")}${progress((group.attended / max) * 100, color)}
-    </button>`,
-        )
-        .join("") || "<p>No registrations.</p>"
-    );
-  }
-
-  function yearBars(groups, selectable) {
-    return groups
-      .map((group) => {
-        const content = `<b>${esc(group.label)}</b><small>${group.attended} of ${group.registered} registered · ${percentage(group.attendanceRate)}</small>${progress(group.attendanceRate)}`;
-        return selectable
-          ? `<button class="ma-metric-row" data-year="${esc(group.value)}" aria-pressed="${state.year === group.value}" ${group.available ? "" : "disabled"}>${content}</button>`
-          : `<div class="ma-metric-row">${content}</div>`;
-      })
-      .join("");
-  }
-
-  function attendanceDoughnut(summary) {
-    const statuses = [
-      ["Attended", summary.attended],
-      ["Incomplete", summary.incomplete],
-      ["Absent", summary.absent ?? 0],
-      ["Checked In", summary.checkedIn],
-      ["Awaiting attendance", summary.awaiting],
-    ];
+  function programPie(groups) {
+    const total = groups.reduce((sum, group) => sum + group.registered, 0);
+    if (!total) return "<p>No program registrations.</p>";
+    const programKeys = [...new Set(rows.map((row) => row.program || "__missing__"))].sort();
     let start = 0;
-    const stops = statuses.map(([, count], index) => {
-      const end = start + (count * 100) / (summary.registered || 1);
-      const segment = `${colors[index]} ${start}% ${end}%`;
+    const entries = groups.map((group) => {
+      const index = programKeys.indexOf(group.value);
+      const color = colors[index] || `hsl(${index * 137.508 % 360} 56% 46%)`;
+      const share = group.registered / total * 100;
+      const end = start + share;
+      const fill = state.program && state.program !== group.value
+        ? `color-mix(in srgb, ${color} 48%, white)`
+        : color;
+      const segment = `${fill} ${start}% ${end}%`;
       start = end;
-      return segment;
+      const description = `${group.label}. ${group.registered} registered, ${percentage(share)} of registrations.`;
+      const label = `<i style="background:${color}" aria-hidden="true"></i><span>${esc(group.label)}</span><strong>${percentage(share)}</strong>`;
+      return {
+        segment,
+        legend: state.college
+          ? `<button type="button" data-program="${esc(group.value)}" aria-pressed="${state.program === group.value}" aria-label="${esc(description)}">${label}</button>`
+          : `<div aria-label="${esc(description)}">${label}</div>`,
+      };
     });
-    return `<div class="ma-rate-card">
-      <div class="ma-doughnut" role="img" aria-label="Attendance rate ${percentage(summary.attendanceRate)}" style="background:${summary.registered ? "conic-gradient(" + stops.join(",") + ")" : "#e8eef5"}"><b>${percentage(summary.attendanceRate)}<small>Attendance rate</small></b></div>
-      <div class="ma-status-key">${statuses.map(([label, count], i) => `<span><i style="background:${colors[i]}"></i>${label} · ${count}</span>`).join("")}</div>
-    </div>`;
+    return `<div class="ma-program-breakdown"><div class="ma-program-pie" role="img" aria-label="Share of registrations by academic program" style="background:conic-gradient(${entries.map((entry) => entry.segment).join(",")})"></div>
+      <div class="ma-program-legend">${entries.map((entry) => entry.legend).join("")}</div></div>`;
   }
 
-  function sectionTable(selected) {
+  function sectionBars(selected) {
     const groups = breakdown(selected, "section", event, now);
-    return `<div class="ma-table-scroll"><table><thead><tr><th>Section</th><th>Registered</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>
-      ${groups.map((group) => `<tr><td><button data-section="${esc(group.value)}" aria-pressed="${state.section === group.value}">${esc(group.label)}</button></td><td>${group.registered}</td><td>${group.attended}</td><td>${percentage(group.attendanceRate)}${progress(group.attendanceRate)}</td></tr>`).join("") || '<tr><td colspan="4">No sections recorded.</td></tr>'}
-    </tbody></table></div>`;
+    return groups.map((group) => `<button type="button" class="ma-section-bar" data-section="${esc(group.value)}" aria-pressed="${state.section === group.value}" title="${group.attended} of ${group.registered} registered attended"><span>${esc(group.label)}</span>${progress(group.attendanceRate)}<strong>${percentage(group.attendanceRate)}</strong></button>`).join("") || "<p>No sections recorded.</p>";
   }
 
   function render() {
     const collegeRows = scopeRows(rows, { college: state.college });
     const programRows = scopeRows(collegeRows, { program: state.program });
     const selected = scopeRows(programRows, { year: state.year });
-    const summary = attendanceSummary(rows, event, now);
+    const scopedRows = scopeRows(selected, { section: state.section });
+    const summary = attendanceSummary(scopedRows, event, now);
     const departments = breakdown(rows, "college", event, now).map((group) => ({
       ...group,
       label: departmentStyle(group.value).name,
     }));
-    const generalYears = yearBreakdown(rows, event, now);
     const scopedYears = yearBreakdown(programRows, event, now);
+    const selectedYear = scopedYears.find((year) => year.value === state.year)?.label || state.year;
     const scope = [
-      state.college || "",
-      state.program || "",
-      state.year
-        ? scopedYears.find((year) => year.value === state.year)?.label ||
-          state.year
-        : "",
-      state.section || "",
-    ].filter(Boolean);
-    const scopeTitle = scope
-      .map((value) => (value === "__missing__" ? "Not recorded" : value))
-      .join(" › ");
+      ["college", state.college && departmentStyle(state.college).name],
+      ["program", state.program],
+      ["year", selectedYear],
+      ["section", state.section],
+    ].filter(([, value]) => value)
+      .map(([key, value]) => [key, value === "__missing__" ? "Not recorded" : value]);
+    const scopeTitle = scope.map(([, label]) => label).join(" › ");
+    const breadcrumbs = [["all", "University-wide"], ...scope];
+    const showSections = state.college && state.program && state.year;
     const metrics = [
       ["Registered", summary.registered],
       ["Attended", summary.attended],
-      ["Absent", summary.absent ?? "N/A"],
-      ["Incomplete", summary.incomplete],
-      ["Attendance rate", percentage(summary.attendanceRate)],
-      ...(!summary.finalized
-        ? [
-            ["Checked In", summary.checkedIn],
-            ["Awaiting attendance", summary.awaiting],
-          ]
-        : []),
+      summary.finalized ? ["Absent", summary.absent] : ["Pending attendance", summary.pending],
     ];
     dialog.innerHTML = `<div class="ma-report-heading"><h3>${esc(event.title)}</h3><p>${[event.eventDate || event.archivedEventDate, [event.startTime, event.endTime].filter(Boolean).join(" – "), event.venue].filter(Boolean).map(esc).join(" · ")}</p></div>
-      <div class="ma-summary">${metrics.map(([label, count]) => `<article><span>${label}</span><strong>${count}</strong></article>`).join("")}</div>
+      <nav class="ma-breadcrumb" aria-label="Analytics scope">${breadcrumbs.map(([key, label], index) => index === breadcrumbs.length - 1
+        ? `<span aria-current="true">${esc(label)}</span>`
+        : `<button type="button" data-crumb="${key}">${esc(label)}</button><span aria-hidden="true">›</span>`).join("")}</nav>
+      <div class="ma-summary">${metrics.map(([label, count], index) => `<article><span>${label}</span><strong>${count}</strong>${index === 1 ? `<small>${percentage(summary.attendanceRate)} attendance</small>` : ""}</article>`).join("")}</div>
       <div class="ma-grid ma-reference-grid">
-        <section><h3>Departments</h3><select data-department aria-label="Department"><option value="">All Departments</option>${departments.map((group) => `<option value="${esc(group.value)}" ${state.college === group.value ? "selected" : ""}>${esc(group.label)}</option>`).join("")}</select>${departmentBars(departments, state.college)}</section>
-        <section><h3>Attendance breakdown</h3>${attendanceDoughnut(summary)}</section>
-        <section${state.college ? "" : ' class="ma-wide"'}><h3>University-wide year levels</h3>${yearBars(generalYears, !state.college && !state.program)}</section>
-        ${state.college ? `<section><h3>Programs · ${esc(departmentStyle(state.college).abbreviation)}</h3><small>Light: Registered · Dark: Attended</small>${programBars(breakdown(collegeRows, "program", event, now))}</section>` : ""}
-        ${state.college || state.program ? `<section${state.year ? "" : ' class="ma-wide"'}><h3>Year levels · ${esc(state.program || departmentStyle(state.college).name)}</h3>${yearBars(scopedYears, true)}</section>` : ""}
-        ${state.year ? `<section${state.college ? "" : ' class="ma-wide"'}><h3>Sections · ${esc(scopedYears.find((year) => year.value === state.year)?.label || state.year)}</h3>${sectionTable(selected)}</section>` : ""}
+        <section><h3>Departments</h3><select data-department aria-label="Department"><option value="">All Departments</option>${departments.map((group) => `<option value="${esc(group.value)}" ${state.college === group.value ? "selected" : ""}>${esc(group.label)}</option>`).join("")}</select>${comparisonBars(departments, "college", state.college)}</section>
+        <section><h3>Programs</h3><small>Share of registrations</small>${programPie(breakdown(collegeRows, "program", event, now))}</section>
+        <section${showSections ? "" : ' class="ma-wide"'}><h3>Year Levels</h3>${comparisonBars(scopedYears, "year", state.year)}</section>
+        ${showSections ? `<section><h3>Sections</h3>${sectionBars(selected)}</section>` : ""}
       </div>
-      ${details ? liveRecords() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
+      ${details ? liveRecords(scopedRows) : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
       ${details ? studentTable(scopeTitle) : ""}
       <footer><button data-reset>Reset Filters</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
   }
 
-  function liveRecords() {
-    const recent = rows
+  function liveRecords(scopedRows) {
+    const recent = scopedRows
       .filter((row) => row.timeInAtMs != null || row.timeOutAtMs != null)
       .sort(
         (a, b) =>
@@ -620,11 +593,12 @@ export function openActivityAnalytics(
   const modal = document.createElement("dialog");
   modal.className = "ma-modal";
   modal.setAttribute("aria-label", "Activity data analytics");
-  modal.innerHTML = `<header><h2>Participation Analytics</h2><button type="button" aria-label="Close data analytics">×</button></header>${parent ? '<button class="ma-report-back" type="button">Back to Detailed Report</button>' : ""}<div></div>`;
+  const activity = source === "programs" ? "Program" : "Event";
+  modal.innerHTML = `<header><h2>${activity} Analytics</h2><div>${parent ? '<button class="ma-report-back" type="button">Back to Detailed Report</button>' : ""}<button type="button" aria-label="Close data analytics">×</button></div></header><div></div>`;
   document.body.append(modal);
   const panel = modal.lastElementChild;
   const controller = mountModuleAnalytics(source, canGenerate, panel);
-  modal.querySelectorAll("header button, .ma-report-back").forEach((button) => {
+  modal.querySelectorAll("header button").forEach((button) => {
     button.onclick = () => modal.close();
   });
   modal.addEventListener(
