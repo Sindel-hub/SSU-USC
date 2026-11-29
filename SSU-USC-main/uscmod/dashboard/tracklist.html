@@ -78,29 +78,28 @@
                 <span class="track-eyebrow">MY TRACKING OVERVIEW</span>
                 <h2>Your Campus, Your Voice</h2>
                 <p>Track your concerns and follow their progress.</p>
+                <div class="track-overview-cards">
+                  <article class="mini-overview-card total">
+                    <span class="overview-icon"><i class="fa-regular fa-rectangle-list"></i></span>
+                    <div class="overview-copy"><small>Total Complaints</small><strong id="overviewTotalComplaints">00</strong><span>All Submitted Records</span></div>
+                  </article>
+                  <article class="mini-overview-card active">
+                    <span class="overview-icon"><i class="fa-regular fa-clock"></i></span>
+                    <div class="overview-copy"><small>Active Cases</small><strong id="overviewActiveComplaints">00</strong><span>Submitted / In Review</span></div>
+                  </article>
+                  <article class="mini-overview-card participation">
+                    <span class="overview-icon"><i class="fa-solid fa-circle-check"></i></span>
+                    <div class="overview-copy"><small>Event Participation</small><strong id="overviewEventParticipation" role="status">…</strong><span>Attended out of Registered</span></div>
+                  </article>
+
+                </div>
               </div>
               <section class="track-hero-qr" id="studentQRCard" aria-labelledby="trackStudentQRTitle">
-                <header><span class="track-qr-eyebrow">EVENT CHECK-IN</span><h3 id="trackStudentQRTitle">My QR Code</h3></header>
+                <header><h3 id="trackStudentQRTitle">My QR Code</h3></header>
                 <button type="button" id="expandStudentQR" class="track-qr-trigger" aria-label="Expand QR Code" disabled><span id="myStudentQR" class="participation-qr"></span></button>
                 <span class="track-qr-hint">Tap to expand</span>
                 <p id="studentQRMessage" role="status">Loading your QR code…</p>
               </section>
-            </div>
-
-            <div class="track-overview-cards">
-              <article class="mini-overview-card total">
-                <span class="overview-icon"><i class="fa-regular fa-rectangle-list"></i></span>
-                <div class="overview-copy"><small>Total Complaints</small><strong id="overviewTotalComplaints">00</strong><span>All Submitted Records</span></div>
-              </article>
-              <article class="mini-overview-card active">
-                <span class="overview-icon"><i class="fa-regular fa-clock"></i></span>
-                <div class="overview-copy"><small>Active Cases</small><strong id="overviewActiveComplaints">00</strong><span>Submitted / In Review</span></div>
-              </article>
-              <article class="mini-overview-card resolved">
-                <span class="overview-icon"><i class="fa-solid fa-circle-check"></i></span>
-                <div class="overview-copy"><small>Resolved Cases</small><strong id="overviewResolvedComplaints">00</strong><span>Resolved / Closed</span></div>
-              </article>
-
             </div>
           </section>
 

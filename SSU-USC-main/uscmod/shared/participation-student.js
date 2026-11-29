@@ -4,7 +4,28 @@ import { showParticipationHistory } from "./participation-history.js";
 const authorized = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 const host = document.getElementById("myStudentQR");
 const message = document.getElementById("studentQRMessage");
+async function loadParticipationOverview(uid) {
+  const counter = document.getElementById("overviewEventParticipation");
+  if (!counter) return;
+  try {
+    const records = new Map();
+    let after = null;
+    do {
+      const page = await call("participationHistory", { after });
+      if (auth.currentUser?.uid !== uid) throw Error("Your account changed. Refresh to continue.");
+      for (const row of page.rows) records.set(`${row.source}_${row.eventId}`, row);
+      after = page.next;
+    } while (after);
+    const rows = [...records.values()];
+    const attended = rows.filter(row => row.timeInAtMs != null || ["Checked In", "Completed", "Incomplete"].includes(row.status)).length;
+    counter.textContent = `${String(attended).padStart(2, "0")} / ${String(rows.length).padStart(2, "0")}`;
+  } catch (error) {
+    counter.textContent = "Unavailable";
+    counter.title = error.message;
+  }
+}
 if (authorized === true && auth.currentUser) {
+  void loadParticipationOverview(auth.currentUser.uid);
   try {
     const uid = auth.currentUser.uid;
     const result = await call("participationQR");
