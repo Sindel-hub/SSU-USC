@@ -768,3 +768,20 @@ fieldset.participation-card label {
     width: 100%;
   }
 }
+
+/* Student history keeps all record fields legible inside one scrollable table. */
+.student-participation-history { width: min(1240px, calc(100vw - 32px)); }
+.student-participation-history .participation-table { min-width: 1060px; font-size: 14px; }
+.student-participation-history .participation-table th { font-size: 13px; letter-spacing: normal; text-transform: none; }
+.student-participation-history .participation-table td { padding: 14px 16px; vertical-align: middle; }
+.student-participation-history .participation-controls { flex-wrap: wrap; }
+.student-participation-history .participation-scroll { overflow-x: auto; }
+.registration-success-dialog { width: min(680px, calc(100vw - 32px)); }
+@media (max-width: 700px) {
+  .student-participation-history .participation-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 14px; }
+  .student-participation-history .participation-controls > label { width: auto; min-width: 0; }
+  .student-participation-history .participation-controls label:has([data-search]),
+  .student-participation-history .participation-controls label:has([data-status]) { grid-column: 1 / -1; }
+  .student-participation-history .participation-controls input,
+  .student-participation-history .participation-controls select { width: 100%; min-width: 0; box-sizing: border-box; }
+}

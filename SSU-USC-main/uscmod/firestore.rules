@@ -380,6 +380,18 @@ service cloud.firestore {
     // Complaints are private to the submitting student and authorized officers/admins.
     // Submission is paired atomically with a per-student rate-limit record. This avoids
     // duplicate-click floods and distributes concurrent writes across user-specific docs.
+    // New complaints have profile-validated identity. Historical records remain unchanged.
+    function validComplaintIdentity(data) {
+      let profile = get(/databases/$(database)/documents/users/$(uid())).data;
+      let name = profile.get("fullName", "");
+      let college = profile.get("college", "");
+      let department = profile.get("department", "");
+      return data.identityMode == "account"
+        && data.studentUid == uid()
+        && data.studentName == (name is string && name.size() > 0 ? name : "Student")
+        && data.studentDepartment == (college is string && college.size() > 0 ? college
+          : (department is string && department.size() > 0 ? department : "Not specified"));
+    }
     match /complaints/{complaintId} {
       // Exact GETs may probe a not-yet-created random ID so transaction retries can
       // safely determine whether an earlier attempt already committed. Existing
@@ -391,6 +403,7 @@ service cloud.firestore {
       );
       allow list: if signedIn() && (resource.data.studentUid == uid() || isOfficerOrAdmin());
       allow create: if schoolStudent()
+        && validComplaintIdentity(request.resource.data)
         && request.resource.data.studentUid == uid()
         && request.resource.data.studentId == get(/databases/$(database)/documents/users/$(uid())).data.studentId
         && request.resource.data.studentEmail == get(/databases/$(database)/documents/users/$(uid())).data.email
@@ -407,7 +420,7 @@ service cloud.firestore {
         && complaintCooldownSatisfied()
         && complaintRateCommittedNow()
         && request.resource.data.keys().hasOnly([
-          "complaintRef", "submissionId", "studentUid", "studentId", "studentName", "studentEmail", "studentDepartment",
+          "identityMode", "complaintRef", "submissionId", "studentUid", "studentId", "studentName", "studentEmail", "studentDepartment",
           "subject", "category", "incidentDate", "details", "status", "createdAt", "updatedAt",
           "attachmentName", "attachmentPath", "attachmentStorageBucket", "attachmentStoragePath",
           "attachmentType", "attachmentSize", "thread"

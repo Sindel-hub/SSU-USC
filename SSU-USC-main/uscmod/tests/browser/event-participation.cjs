@@ -231,6 +231,10 @@ const server = http.createServer(async (req, res) => {
   await student.waitForFunction(()=>document.querySelector('#overviewTotalComplaints').textContent==='01');
   await student.locator('.track-card-link[data-open-modal="trackComplaintsModal"]').click();
   assert.ok((await student.locator('#complaintTableBody').innerText()).includes('Synthetic Tracklist concern'));
+  await student.locator('[data-view-complaint="qr-layout"]').click();
+  assert.ok(await student.locator('#trackComplaintsModal').evaluate(el=>el.classList.contains('hidden')));
+  await student.locator('#complaintDetailClose').click();
+  assert.ok(await student.locator('#trackComplaintsModal').isVisible());
   await student.locator('#trackComplaintsModal .modal-btn[data-close-modal]').click();
   await student.addScriptTag({url:base+'/vendor/qr/jsQR.js'});
   const decodedHeroQR=await student.evaluate(async()=>{
@@ -297,6 +301,21 @@ const server = http.createServer(async (req, res) => {
     f.records.get("events/assembly/registrations/first").timeInAtMs,
     undefined,
   );
+  await events.getByRole('heading',{name:'Registration Successful!',exact:true}).waitFor();
+  assert.ok(await events.getByRole('link',{name:'View My QR Code',exact:true}).isVisible());
+  await events.locator('[data-dismiss]').click();
+  await events.locator('#eventsDetailClose').click();
+  await events.locator('[data-activity-type="program"]').click();
+  await events.locator('[data-participate-event="service"]').click();
+  await events.locator('[data-register-event="service"]').click();
+  await events.getByRole('heading',{name:'Registration Successful!',exact:true}).waitFor();
+  assert.equal(f.records.get('programs/service/registrations/first').timeInAtMs,undefined);
+  await events.locator('dialog[open]').screenshot({path:'/workspace/review-artifacts/participation-ui/registration-success.png'});
+  await events.getByRole('link',{name:'View My QR Code',exact:true}).click();
+  await events.locator('#expandedStudentQR[open]').waitFor();
+  assert.equal(await events.locator('#myStudentQR').innerHTML(), await student.locator('#myStudentQR').innerHTML());
+  await events.close();
+  f.records.delete('programs/service/registrations/first');
   const officer = await pageFor("operator", "/usc-admin/events/events.html");
   await officer.locator('[data-manage-attendance="assembly"]').waitFor();
   await officer.locator('[data-manage-attendance="assembly"]').click();
@@ -434,21 +453,41 @@ const server = http.createServer(async (req, res) => {
   await dialog.locator('[data-student="first"]').click();
   await officer
     .locator(".participation-dialog")
-    .filter({ hasText: "Student Participation History" })
+    .filter({ hasText: "Events and Programs Participation" })
     .getByRole("cell")
     .filter({ hasText: "Synthetic General Assembly" })
     .waitFor();
   await officer
     .locator(".participation-dialog")
-    .filter({ hasText: "Student Participation History" })
+    .filter({ hasText: "Events and Programs Participation" })
     .screenshot({
       path: "/workspace/review-artifacts/participation-ui/history.png",
     });
   await officer
     .locator(".participation-dialog")
-    .filter({ hasText: "Student Participation History" })
-    .getByLabel("Close participation record")
+    .filter({ hasText: "Events and Programs Participation" })
+    .getByLabel("Close participation history")
     .click();
+  f.records.set('programs/service/registrations/first', {studentUid:'first', registeredAtMs:f.now, status:'Registered'});
+  await student.reload();
+  await student.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 1' && document.querySelector('#overviewProgramParticipation').textContent==='0 / 1');
+  await student.locator('#studentParticipationHistory').click();
+  const studentHistory=student.locator('.student-participation-history');
+  await studentHistory.locator('tbody tr').filter({hasText:'Synthetic General Assembly'}).waitFor();
+  await studentHistory.locator('[data-type]').selectOption('programs');
+  assert.equal(await studentHistory.locator('tbody tr').count(),1);
+  await studentHistory.locator('[data-type]').selectOption('events');
+  assert.ok((await studentHistory.locator('tbody').innerText()).includes('Attended'));
+  await studentHistory.locator('[data-sort]').selectOption('oldest');
+  await studentHistory.locator('[data-details]').click();
+  await student.getByLabel('Close activity details').click();
+  await student.setViewportSize({width:1440,height:1000});
+  await studentHistory.locator('.participation-scroll').evaluate(el=>el.scrollLeft=0);
+  await studentHistory.screenshot({path:'/workspace/review-artifacts/participation-ui/student-history-desktop.png'});
+  await student.setViewportSize({width:390,height:900});
+  await studentHistory.screenshot({path:'/workspace/review-artifacts/participation-ui/student-history-filters.png'});
+  await student.getByLabel('Close participation history').click();
+  f.records.delete('programs/service/registrations/first');
   await dialog.locator("[data-scanner-tab]").click();
   await officer.locator("[data-start]").evaluate((button) => {
     Object.defineProperty(navigator.mediaDevices, "getUserMedia", {

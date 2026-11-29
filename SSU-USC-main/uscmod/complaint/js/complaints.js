@@ -74,7 +74,7 @@ function hydrateStudentIdentity() {
   const initials = document.getElementById("dashboardUserInitials");
   if (initials) initials.textContent = getInitials(fullName);
   const deptInput = document.getElementById("department");
-  if (deptInput) deptInput.value = p.department || p.program || p.course || p.college || "Not specified";
+  if (deptInput) deptInput.value = p.college || p.department || "Not specified";
 }
 
 function ensureProtectedSession() {
@@ -342,14 +342,14 @@ complaintForm?.addEventListener("submit", async (event) => {
     alert("Your signed-in student account could not be verified. Please sign in again.");
     return;
   }
-  const p = { ...storedProfile, uid: authenticatedUid };
+  let p = { ...storedProfile, uid: authenticatedUid };
   const category = selectedComplaintCategory(complaintForm);
   const incidentDate = document.getElementById("incidentDate")?.value || "";
   const subject = document.getElementById("subject")?.value.trim() || "";
   const details = document.getElementById("details")?.value.trim() || "";
   const attachmentFile = attachmentInput?.files?.[0] || null;
   const attachmentName = attachmentFile?.name || "";
-  const department = document.getElementById("department")?.value.trim() || "";
+  const department = p.college || p.department || "Not specified";
 
   if (!category || !incidentDate || !subject || !details) {
     alert("Please complete all required fields.");
@@ -359,6 +359,9 @@ complaintForm?.addEventListener("submit", async (event) => {
   let localLock = null;
   setSubmittingState(true);
   try {
+    const account = await getDoc(doc(db, "users", authenticatedUid));
+    if (!account.exists()) throw new Error("Your student profile is unavailable. Please sign in again.");
+    p = { ...account.data(), uid: authenticatedUid };
     validateAttachment(attachmentFile);
     localLock = acquireLocalSubmissionLock(p.uid);
 
@@ -372,11 +375,12 @@ complaintForm?.addEventListener("submit", async (event) => {
     const payload = {
       complaintRef: createComplaintReference(),
       submissionId,
+      identityMode: "account",
       studentUid: p.uid,
       studentName: p.fullName || "Student",
       studentEmail: p.email || "",
       studentId: p.studentId || "",
-      studentDepartment: department,
+      studentDepartment: p.college || p.department || "Not specified",
       category,
       incidentDate,
       subject,

@@ -1,3 +1,5 @@
+import {hostedManagementCall} from '../../shared/hosted-management-client.js';
+import {loadStudentParticipation, participationTotals} from '../../shared/student-participation.mjs';
 
 import { auth, db } from "../../firebase/firebase-config.js";
 import { collection, doc, getDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
@@ -377,21 +379,27 @@ function openComplaintDetails(complaintId) {
   }
   setText('detailComplaintClassificationNote', classificationDescription(complaint.classification));
   setText('detailComplaintDate', formatDateTime(complaint.createdAt));
-  setText('detailSubmittedName', clean(complaint.studentName, 'Student'));
-  setText('detailSubmittedId', clean(complaint.studentId, 'Student ID not available'));
-  setText('detailSubmittedEmail', clean(complaint.studentEmail, 'Email not available'));
-  setText('detailSubmittedInitials', getInitials(complaint.studentName));
+  const privateLegacy = complaint.identityMode !== 'account';
+  setText('detailSubmittedName', privateLegacy ? 'Anonymous Student' : clean(complaint.studentName, 'Student'));
+  setText('detailSubmittedId', privateLegacy ? 'Private' : clean(complaint.studentId, 'Student ID not available'));
+  setText('detailSubmittedEmail', privateLegacy ? 'Private' : clean(complaint.studentEmail, 'Email not available'));
+  setText('detailSubmittedInitials', privateLegacy ? '?' : getInitials(complaint.studentName));
   setText('detailComplaintDescription', clean(complaint.details, 'No complaint description available.'));
 
   renderComplaintAttachment(complaint);
   renderOfficerReplies(complaint);
   renderComplaintStatusTimeline(complaint);
 
+  const parent = document.getElementById('trackComplaintsModal');
+  if (parent && !parent.classList.contains('hidden')) { parent.dataset.scroll = String(parent.querySelector('.student-modal-panel')?.scrollTop || 0); parent.classList.add('hidden'); parent.dataset.suspended = 'true'; }
   document.getElementById('complaintDetailModal')?.classList.remove('hidden');
   document.body.classList.add('modal-open');
+  document.getElementById('complaintDetailClose')?.focus({preventScroll:true});
 }
 
 function closeComplaintDetails() {
+  const parent = document.getElementById('trackComplaintsModal');
+  if (parent?.dataset.suspended) {parent.classList.remove('hidden'); delete parent.dataset.suspended; const panel = parent.querySelector('.student-modal-panel'); if(panel) panel.scrollTop = Number(parent.dataset.scroll || 0); parent.querySelector(`[data-view-complaint="${state.selectedComplaintId}"]`)?.focus({preventScroll:true});}
   document.getElementById('complaintDetailModal')?.classList.add('hidden');
   if (!document.querySelector('.student-modal:not(.hidden)')) document.body.classList.remove('modal-open');
 }
@@ -423,13 +431,13 @@ function renderAll() {
 
 function bindOpenButtons() {
   document.querySelectorAll('[data-open-modal]').forEach(button => {
-    button.onclick = () => document.getElementById(button.getAttribute('data-open-modal'))?.classList.remove('hidden');
+    button.onclick = () => {document.getElementById(button.getAttribute('data-open-modal'))?.classList.remove('hidden'); document.body.classList.add('modal-open');};
   });
 }
 
 function bindModalClose() {
   document.querySelectorAll('[data-close-modal]').forEach(button => {
-    button.addEventListener('click', () => document.getElementById(button.getAttribute('data-close-modal'))?.classList.add('hidden'));
+    button.addEventListener('click', () => {document.getElementById(button.getAttribute('data-close-modal'))?.classList.add('hidden'); if (!document.querySelector('.student-modal:not(.hidden)')) document.body.classList.remove('modal-open');});
   });
 }
 
@@ -491,3 +499,49 @@ bindComplaintDetails();
 listenComplaints();
 
 renderAll();
+
+let summaryBusy = false;
+async function refreshActivitySummary() {
+  const uid = auth.currentUser?.uid;
+  if (!uid || summaryBusy || document.hidden) return;
+  summaryBusy = true;
+  try {
+    const rows = await loadStudentParticipation(hostedManagementCall, uid);
+    if (auth.currentUser?.uid !== uid) return;
+    for (const [source,id] of [['events','overviewEventParticipation'],['programs','overviewProgramParticipation']]) {
+      const total = participationTotals(rows, source);
+      setText(id, `${total.attended} / ${total.registered}`);
+    }
+  } catch { for (const id of ['overviewEventParticipation','overviewProgramParticipation']) setText(id, '— / —'); }
+  finally { summaryBusy = false; }
+}
+refreshActivitySummary();
+setInterval(refreshActivitySummary, 60000);
+document.addEventListener('visibilitychange', refreshActivitySummary);
+
+if (new URLSearchParams(location.search).get('showQR') === '1') {
+  const qrButton = document.getElementById('expandStudentQR');
+  const openReadyQR = () => { if (qrButton && !qrButton.disabled) {qrButton.click(); observer.disconnect();} };
+  const observer = new MutationObserver(openReadyQR);
+  if (qrButton) {observer.observe(qrButton, {attributes:true, attributeFilter:['disabled']}); openReadyQR();}
+}
+
+// A custom complaint modal must isolate the page, including keyboard access.
+const complaintRoots = [...document.querySelectorAll('#trackComplaintsModal, #complaintDetailModal')];
+const backgroundRoots = [...document.querySelectorAll('body > .dashboard-header, body > .dashboard-layout, body > footer')];
+function syncComplaintModalAccess() {
+  const active = complaintRoots.find(root => !root.classList.contains('hidden'));
+  for (const root of backgroundRoots) root.inert = Boolean(active);
+}
+const complaintModalObserver = new MutationObserver(syncComplaintModalAccess);
+for (const root of complaintRoots) {
+  root.setAttribute('role','dialog'); root.setAttribute('aria-modal','true');
+  complaintModalObserver.observe(root, {attributes:true, attributeFilter:['class']});
+  root.addEventListener('keydown', event => {
+    if(event.key !== 'Tab') return;
+    const controls = [...root.querySelectorAll('button,a[href],input,select,textarea,[tabindex="0"]')].filter(el=>!el.disabled && el.getClientRects().length);
+    const first = controls[0], last = controls.at(-1);
+    if(event.shiftKey && document.activeElement === first) {event.preventDefault();last?.focus();}
+    else if(!event.shiftKey && document.activeElement === last) {event.preventDefault();first?.focus();}
+  });
+}
