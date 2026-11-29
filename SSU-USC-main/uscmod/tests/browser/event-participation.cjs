@@ -525,6 +525,8 @@ const server = http.createServer(async (req, res) => {
     await form
       .locator(`[data-participation-schedule="${field}"]`)
       .fill(new Date(f.now + offset + 8 * 3600000).toISOString().slice(0, 16));
+  await form.locator('[data-reporting-term="academicYear"]').fill("2026-2027");
+  await form.locator('[data-reporting-term="semester"]').fill("First");
   await form
     .locator("fieldset.participation-card")
     .screenshot({ path: path.join(output, "event-form.png") });
@@ -590,6 +592,15 @@ const server = http.createServer(async (req, res) => {
     createdAt: f.now - 60000,
     updatedAt: f.now,
     details: "PRIVATE student text",
+    academicYear: "2026-2027",
+    semester: "First",
+  });
+  f.records.set("officer_records/report-case-audit", {
+    officerUid: "operator",
+    module: "Complaints",
+    action: "Status updated",
+    recordId: "report-case",
+    createdAtMs: f.now,
   });
   await officer.goto(base + "/usc-admin/reporting/reporting.html");
   await officer.evaluate(() =>
@@ -619,6 +630,10 @@ const server = http.createServer(async (req, res) => {
   await reportingBook.xlsx.load(fs.readFileSync(reportPath));
   assert.ok(reportingBook.getWorksheet("Attendance Summary"));
   assert.ok(reportingBook.getWorksheet("Individual Attendance Records"));
+  const eventDetails = reportingBook.getWorksheet("Event Details");
+  assert.equal(eventDetails.getCell("C7").value, "Synthetic hall");
+  assert.ok(eventDetails.getCell("B7").value instanceof Date);
+
   await officer.locator('[data-tab="complaints"]').click();
   await officer.waitForFunction(() =>
     document.querySelector("#reportMessage").textContent.startsWith("Updated"),
@@ -643,6 +658,78 @@ const server = http.createServer(async (req, res) => {
     (await officer.locator("#reportTable").innerText()).includes(
       "Report export authorized",
     ),
+  );
+  assert.equal(await officer.locator("#reportEvents").inputValue(), "__all__");
+  await officer
+    .locator('[name="activityType"]')
+    .selectOption("module:Reporting");
+  await officer.waitForFunction(
+    () =>
+      document.querySelector("#reportingRoot").getAttribute("aria-busy") ===
+        "false" &&
+      document
+        .querySelector("#reportTable")
+        .textContent.includes("Report export authorized"),
+  );
+  assert.ok(
+    !(await officer.locator("#reportTable").innerText()).includes(
+      "Status updated",
+    ),
+  );
+  const activityDownload = officer.waitForEvent("download");
+  await officer.locator("#reportExport").click();
+  const activityFile = await activityDownload;
+  await activityFile.saveAs(
+    path.join(output, "reporting-filtered-activity.xlsx"),
+  );
+  const activityBook = new ExcelJS.Workbook();
+  await activityBook.xlsx.load(
+    fs.readFileSync(path.join(output, "reporting-filtered-activity.xlsx")),
+  );
+  const activitySheet = activityBook.getWorksheet("Activity Records");
+  assert.equal(activitySheet.getCell("D7").value, "Reporting");
+  assert.equal(
+    activityBook.getWorksheet("Events and Participation").rowCount,
+    6,
+  );
+  await officer
+    .locator('[name="activityType"]')
+    .selectOption("module:Complaints");
+  await officer.locator('[name="academicYear"]').fill("2026-2027");
+  await officer.locator('[name="semester"]').fill("First");
+  await officer
+    .locator('[name="college"]')
+    .selectOption("College of Arts and Sciences");
+  await officer.waitForFunction(
+    () =>
+      document.querySelector("#reportingRoot").getAttribute("aria-busy") ===
+        "false" &&
+      document
+        .querySelector("#reportTable")
+        .textContent.includes("Status updated"),
+  );
+  assert.ok(
+    !(await officer.locator("#reportTable").innerText()).includes(
+      "Report export authorized",
+    ),
+  );
+  await officer.locator("#reportEvents").selectOption("events/" + createdId);
+  await officer.waitForFunction(
+    () =>
+      document.querySelector("#reportingRoot").getAttribute("aria-busy") ===
+        "false" &&
+      document
+        .querySelector("#reportTable")
+        .textContent.includes("No records found"),
+  );
+  await officer.locator('#reportFilters [type="reset"]').click();
+  await officer.waitForFunction(
+    () =>
+      document.querySelector("#reportingRoot").getAttribute("aria-busy") ===
+        "false" &&
+      document
+        .querySelector("#reportTable")
+        .textContent.includes("Report export authorized"),
   );
   for (const [width, name] of [
     [1440, "desktop"],

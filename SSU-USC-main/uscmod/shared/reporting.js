@@ -70,7 +70,10 @@ function key(e) {
 function selectedEvents() {
   const ids = [...eventsControl.selectedOptions].map((o) => o.value);
   return catalog.filter(
-    (e) => ids.includes(key(e)) && model.eventMatches(e, state),
+    (e) =>
+      ((tab === "activities" && ids.includes("__all__")) ||
+        ids.includes(key(e))) &&
+      model.eventMatches(e, state),
   );
 }
 function setOptions(control, values, all = "All") {
@@ -82,7 +85,7 @@ function setOptions(control, values, all = "All") {
       .sort()
       .map(
         (v) =>
-          `<option value="${esc(v)}">${esc(v === "__missing__" ? "Not recorded" : v)}</option>`,
+          `<option value="${esc(v)}">${esc(v === "__missing__" ? "Not recorded" : v === "kind:attendance" ? "Attendance recording" : v.startsWith("module:") ? v.slice(7) + " activities" : v)}</option>`,
       )
       .join("");
   control.value = previous;
@@ -103,6 +106,23 @@ function save() {
   );
 }
 function configure() {
+  const all = eventsControl.querySelector('[value="__all__"]');
+  if (tab === "activities" && !all)
+    eventsControl.add(
+      new Option(
+        "All activities (no event restriction)",
+        "__all__",
+        false,
+        !eventsControl.selectedOptions.length,
+      ),
+      0,
+    );
+  else if (tab !== "activities" && all) {
+    all.remove();
+    if (!eventsControl.selectedOptions.length && eventsControl.options.length)
+      eventsControl.options[0].selected = true;
+  }
+
   document.querySelectorAll("[data-for]").forEach((el) => {
     el.hidden = !el.dataset.for.split(" ").includes(tab);
     for (const c of el.querySelectorAll("input,select")) c.disabled = el.hidden;
@@ -239,6 +259,7 @@ function attendance() {
     complete,
     closed,
     details: chosen.every((e) => caps.attendanceDetails[e.source]),
+    reportEvents: chosen,
   };
   exportRows = rows;
   document.querySelector("#reportScope").textContent = !chosen.length
@@ -480,8 +501,8 @@ function complaintReport() {
     );
 }
 function activityReport() {
-  const chosen = selectedEvents(),
-    attendanceRows = chosen.flatMap((e) => {
+  const availableEvents = selectedEvents(),
+    attendanceRows = availableEvents.flatMap((e) => {
       const d = datasets.get(key(e));
       return d
         ? model.attendanceRows(
@@ -493,39 +514,28 @@ function activityReport() {
           )
         : [];
     }),
-    filtered = model.attendanceView(attendanceRows, state, {
-      complete: chosen.every((e) => datasets.get(key(e))?.complete),
-    }),
-    selectedIds = new Set(chosen.map((e) => e.id)),
-    rows = activities.filter(
-      (r) =>
-        (!state.officer || r.officerUid === state.officer) &&
-        (!state.activityType || r.action === state.activityType) &&
-        (!state.from || model.day(r.createdAtMs) >= state.from) &&
-        (!state.until || model.day(r.createdAtMs) <= state.until) &&
-        (!["Events", "Programs"].includes(r.module) ||
-          selectedIds.has(r.recordId)) &&
-        (!state.academicYear ||
-          ["Events", "Programs"].includes(r.module) ||
-          r.administration === state.academicYear) &&
-        (!state.semester || ["Events", "Programs"].includes(r.module)) &&
-        (!state.college ||
-          (["Events", "Programs"].includes(r.module) &&
-            chosen.some(
-              (e) =>
-                e.id === r.recordId &&
-                filtered.rows.some(
-                  (p) => p.eventId === e.id && p.source === e.source,
-                ),
-            ))),
+    scoped = model.councilActivityView(
+      {
+        events: availableEvents,
+        attendance: attendanceRows,
+        complaints,
+        activities,
+      },
+      state,
+      {
+        restrictEvents: ![...eventsControl.selectedOptions].some(
+          (o) => o.value === "__all__",
+        ),
+      },
     ),
-    cs = complaints.filter((r) =>
-      model.complaintMatches(r, {
-        college: state.college,
-        from: state.from,
-        until: state.until,
-      }),
-    );
+    chosen = scoped.events,
+    filtered = model.attendanceView(
+      scoped.attendance,
+      {},
+      { complete: chosen.every((e) => datasets.get(key(e))?.complete) },
+    ),
+    rows = scoped.activities,
+    cs = scoped.complaints;
   exportRows = rows;
   reportOptions = { details: true };
   context = "Student Council Activities";
@@ -537,13 +547,26 @@ function activityReport() {
   form.elements.officer.value = state.officer || "";
   setOptions(
     form.elements.activityType,
-    activities.map((r) => r.action),
+    [
+      ...new Set([
+        ...catalog.map(
+          (e) => "module:" + (e.source === "programs" ? "Programs" : "Events"),
+        ),
+        ...activities.map((r) => "module:" + r.module),
+        ...(caps.complaints ? ["module:Complaints"] : []),
+        "kind:attendance",
+        ...activities.map((r) => r.action),
+      ]),
+    ],
     "All activity types",
   );
   form.elements.activityType.value = state.activityType || "";
   setOptions(
     form.elements.college,
-    attendanceRows.map((r) => r.college || "__missing__"),
+    [
+      ...attendanceRows.map((r) => r.college || "__missing__"),
+      ...complaints.map((r) => r.college || "__missing__"),
+    ],
     "All Departments",
   );
   form.elements.college.value = state.college || "";
@@ -598,7 +621,7 @@ function activityReport() {
   });
   reportOptions.completionTrend = completionTrend;
   document.querySelector("#reportScope").textContent =
-    `${caps.allOfficers ? "Authorized council-wide" : "Your own"} audit activities only. Conducted events require recorded attendance after the window closes or an explicit Completed status. Missing historical audit entries are unavailable. Department and semester filters include only event-linked audit records with matching saved classifications; unclassified audit records are excluded.`;
+    `${caps.allOfficers ? "Authorized council-wide" : "Your own"} audit activities only. Conducted events require recorded attendance after the window closes or an explicit Completed status. Missing historical audit entries are unavailable. All cards, charts, records and exports use the selected activity scope. Officer filters include events and cases with recorded activity or assignment by that officer. A specific event selection excludes unrelated complaint and other activity records. Historical records without matching term or department metadata are excluded when those filters are selected.`;
   document.querySelector("#reportStats").innerHTML =
     card("Conducted events / programs", num(conducted.length)) +
     card("Upcoming", num(upcoming.length)) +
@@ -800,6 +823,16 @@ async function load(incremental = false) {
             `<option value="${esc(key(e))}" ${selected.has(key(e)) ? "selected" : ""}>${esc(e.title)} · ${esc(e.eventDate || e.archivedEventDate || "Date unavailable")} (${esc(e.source)})</option>`,
         )
         .join("");
+      if (tab === "activities")
+        eventsControl.add(
+          new Option(
+            "All activities (no event restriction)",
+            "__all__",
+            false,
+            selected.has("__all__"),
+          ),
+          0,
+        );
       lastCatalogRefresh = now();
     }
     const selected = selectedEvents();
@@ -878,12 +911,7 @@ root.addEventListener("click", async (event) => {
   if (b.dataset.tab) {
     if (busy) return;
     tab = b.dataset.tab;
-    state = {};
-    page = 0;
-    form.reset();
-    save();
-    render();
-    await load();
+    await resetReportFilters();
   } else if (b.hasAttribute("data-group")) {
     const level = model.REPORT_LEVELS.find((k) => !state[k]);
     if (level) {
@@ -1055,22 +1083,28 @@ form.addEventListener("change", async (e) => {
     page = 0;
     save();
     await load();
+  } else if (tab === "activities") {
+    read();
+    await load(true);
   }
 });
-form.addEventListener("reset", () => {
-  if (initial || busy) return;
-  queueMicrotask(() => {
-    state = {};
-    page = 0;
-    form.querySelectorAll("input").forEach((c) => (c.value = ""));
-    form
-      .querySelectorAll("select:not(#reportEvents)")
-      .forEach((c) => (c.value = ""));
-    if (eventsControl.options.length) eventsControl.options[0].selected = true;
-    save();
-    load();
-    render();
-  });
+async function resetReportFilters() {
+  clearTimeout(searchTimer);
+  state = {};
+  page = 0;
+  for (const control of form.querySelectorAll("input")) control.value = "";
+  for (const select of form.querySelectorAll("select:not(#reportEvents)"))
+    select.value = "";
+  for (const option of eventsControl.options) option.selected = false;
+  configure();
+  if (eventsControl.options.length) eventsControl.options[0].selected = true;
+  save();
+  render();
+  await load();
+}
+form.addEventListener("reset", (event) => {
+  event.preventDefault();
+  if (!initial && !busy) resetReportFilters();
 });
 document.querySelector("#reportExport").onclick = async () => {
   const button = document.querySelector("#reportExport");

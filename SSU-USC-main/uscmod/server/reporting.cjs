@@ -389,6 +389,7 @@ function createReportingHandlers({
               id: r.complaintDetails
                 ? doc.id
                 : hash(request.auth.uid + ":" + doc.id),
+              reportKey: hash(request.auth.uid + ":" + doc.id),
               reference: r.complaintDetails
                 ? String(p.complaintRef || doc.id).slice(0, 160)
                 : "",
@@ -507,6 +508,9 @@ function createReportingHandlers({
           "mode",
           "type",
           "filters",
+          "academicYear",
+          "semester",
+          "college",
         );
         const page = await query.limit(201).get();
         const rows = page.docs
@@ -536,6 +540,39 @@ function createReportingHandlers({
               officerName: p.officerName || "",
               createdAtMs: p.createdAtMs || p.recordedAtMs || 0,
               administration: p.administration || "",
+              academicYear: String(
+                p.academicYear ||
+                  (collection === "reporting_audit"
+                    ? p.filters?.academicYear
+                    : "") ||
+                  "",
+              ),
+              semester: String(
+                p.semester ||
+                  (collection === "reporting_audit"
+                    ? p.filters?.semester
+                    : "") ||
+                  "",
+              ),
+              college: String(
+                p.college ||
+                  (collection === "reporting_audit"
+                    ? p.filters?.college
+                    : "") ||
+                  "",
+              ),
+              source:
+                p.source ||
+                (p.module === "Events"
+                  ? "events"
+                  : p.module === "Programs"
+                    ? "programs"
+                    : ""),
+              reportKey:
+                p.module === "Complaints" && p.recordId
+                  ? hash(request.auth.uid + ":" + p.recordId)
+                  : "",
+
               recordTitle:
                 p.module === "Complaints"
                   ? ""
@@ -564,7 +601,7 @@ function createReportingHandlers({
                 row.module === "Reporting" ||
                 r.modules.includes(row.module)) &&
               (!f.officer || row.officerUid === f.officer) &&
-              (!f.activityType || row.action === f.activityType) &&
+              m.activityTypeMatches(row, f.activityType) &&
               (!f.from || m.day(row.createdAtMs) >= f.from) &&
               (!f.until || m.day(row.createdAtMs) <= f.until) &&
               (!f.academicYear || row.administration === f.academicYear),
