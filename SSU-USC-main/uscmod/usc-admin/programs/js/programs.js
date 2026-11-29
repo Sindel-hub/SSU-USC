@@ -670,7 +670,7 @@ eventForm?.addEventListener("submit", async (event) => {
     }
 
     let preparationMessage="";
-    if (publishedId) try { const savedPublication=await getDoc(doc(db,"programs",publishedId));if(savedPublication.data()?.eligibilityPolicyVersion===1)await prepareEventEligibility("programs",publishedId); } catch(error) { preparationMessage="The record was saved. Student eligibility preparation is pending; open Reporting & Analytics to resume. "+error.message; }
+    if (publishedId) try { const savedPublication=await getDoc(doc(db,"programs",publishedId));if(savedPublication.data()?.eligibilityPolicyVersion===1)await prepareEventEligibility("programs",publishedId); } catch(error) { preparationMessage="The record was saved. Student eligibility preparation is pending; open this record in Detailed Analytics to resume. "+error.message; }
     alert(preparationMessage || (editingEventId ? "Current record updated. Earlier versions remain preserved in My O-Tracklists." : imageUrl
       ? "Program published successfully. Students can now view it in Events / Programs."
       : "Program published successfully. Students can now view it in Events / Programs."));

@@ -2,7 +2,8 @@ import {mountModuleAnalytics} from './module-analytics.js';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
 export function mountEngagementAnalytics(root, { kind, canGenerate }) {
-  const detailedAnalytics=mountModuleAnalytics(kind,canGenerate);
+  let activeId = null, activePanel = null, activeAnalytics = null;
+  function clearActive() { activeAnalytics?.dispose(); activeId=null; activePanel=null; activeAnalytics=null; }
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
   let records=[], registrations=new Map(), ready=false, error='', signature='';
@@ -14,21 +15,22 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     <section class="engagement-summary" aria-labelledby="engagementSummaryTitle"><h2 id="engagementSummaryTitle">Overview</h2><div class="engagement-metrics"><article class="engagement-metric"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><span>Published</span><strong id="publishedEventCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-bell" aria-hidden="true"></i><div><span>Reminders</span><strong id="reminderEnabledCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-user-group" aria-hidden="true"></i><div><span>Portal registrations</span><strong id="confirmedAttendanceCount">—</strong><small data-registration-note></small></div></article></div></section>
   </section><section class="engagement-chart-panel" aria-labelledby="engagementChartTitle">
     <h2 id="engagementChartTitle">Active ${plural}</h2><button class="engagement-pie-button" type="button" aria-label="Open detailed status report"><span class="engagement-pie empty"></span></button>
-    <div class="engagement-legend"></div><div class="engagement-chart-total"><strong data-total>—</strong><span>${noun}s</span><button class="engagement-open" type="button">View detailed report</button></div>
+    <div class="engagement-legend"></div><div class="engagement-chart-total"><strong data-total>—</strong><span>${noun}s</span><button class="engagement-open" type="button">View Detailed Analytics</button></div>
   </section><p class="engagement-feed-state" role="status">Loading ${noun}s…</p>`;
   const dialog=document.createElement('dialog');
   dialog.className='engagement-report-dialog';
   dialog.setAttribute('aria-labelledby','engagementReportTitle');
   dialog.innerHTML=`<header class="engagement-report-head"><div><h2 id="engagementReportTitle">${plural} detailed report</h2><p data-report-time></p></div><button type="button" class="engagement-close" aria-label="Close detailed report">×</button></header>
     <div class="engagement-report-controls"><label>${plural}<select data-record><option value="">All ${noun}s</option></select></label><label>Status<select data-filter><option value="all">All statuses</option>${STATUS_DEFINITIONS.map(s=>`<option>${s.name}</option>`).join('')}</select></label></div>
-    <div class="engagement-report-body"><p data-report-summary role="status"></p><p class="engagement-data-note">Status follows the saved schedule. Portal registrations are not attendance; external participation and deleted history are not tracked.</p><div data-report-items></div></div>
-    <footer class="engagement-report-footer"><label>Report format<select data-format><option value="html">Printable HTML</option><option value="json">JSON data</option></select></label><button type="button" class="engagement-generate" data-rbac-permission="reports.generate">Generate Status Report</button><p class="engagement-export-message" role="status"></p></footer>`;
+    <div class="engagement-report-body"><p data-report-summary role="status"></p><div data-report-items></div></div>
+    <footer class="engagement-report-footer"><details class="engagement-status-export"><summary>Additional status report formats</summary><div class="engagement-status-export-controls"><label>Report format<select data-format><option value="html">Printable HTML</option><option value="json">JSON data</option></select></label><button type="button" class="engagement-generate" data-rbac-permission="reports.generate">Generate Status Report</button><p class="engagement-export-message" role="status"></p></div></details></footer>`;
   document.body.append(dialog);
   const recordSelect=dialog.querySelector('[data-record]'), statusSelect=dialog.querySelector('[data-filter]');
   const exportMessage=dialog.querySelector('.engagement-export-message');
   const currentReport=(overrides={})=>buildEngagementReport(records,registrations,{kind,recordId:recordSelect.value,status:statusSelect.value,...overrides});
   let returnFocus=null;
   function open(status='all') {
+    clearActive();
     statusSelect.value=status;recordSelect.value='';
     returnFocus=document.activeElement;
     renderReport();
@@ -52,11 +54,16 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     const previousScroll=host.parentElement.scrollTop;
     const focusedRecord=host.contains(document.activeElement)?document.activeElement.closest('[data-report-id]')?.dataset.reportId:null;
     const focusedPart=document.activeElement?.matches('[data-individual]')?'button':document.activeElement?.matches('.engagement-table-scroll')?'region':'summary';
-    const openIds=new Set([...host.querySelectorAll('details[open]')].map(d=>d.dataset.reportId));
+    const openIds=new Set(activeId ? [activeId] : []);
     host.innerHTML=error?'<p class="engagement-no-records">Reload this page to reconnect.</p>':!ready?'<p class="engagement-no-records">Loading records…</p>':report.items.map(item=>`<details class="engagement-record" data-report-id="${e(item.id)}"${openIds.has(item.id)?' open':''}><summary><span><strong>${e(item.title)}</strong><small>${e(item.eventDate || 'Date not set')} · ${e(registrationSummary(item))}</small></span><span class="engagement-record-status">${e(item.status)}</span></summary>
-      <div class="engagement-record-body"><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
+      <div class="engagement-record-body"><div data-inline-analytics></div><details class="engagement-supplementary"><summary>${kind==='programs'?'Program':'Event'} Details and registration records</summary><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
       <h3>${e(registrationSummary(item))}</h3>${item.registrationAvailability==='ready'?`<div class="engagement-table-scroll" role="region" aria-label="Portal registrations" tabindex="0"><table><thead><tr><th>Name</th><th>Student ID</th><th>Program / college</th><th>Registered</th></tr></thead><tbody>${item.participants.map(p=>`<tr><td>${e(p.fullName || 'Not recorded')}</td><td>${e(p.studentId || 'Not recorded')}</td><td>${e(p.program)} / ${e(p.college)}</td><td>${e(p.status)}<small>${e(date(p.registeredAt))}</small></td></tr>`).join('') || '<tr><td colspan="4">No portal registrations recorded.</td></tr>'}</tbody></table></div>`:''}
-      <button type="button" data-detailed-analytics="${e(item.id)}">View Detailed Analytics</button><button class="engagement-individual-report" data-rbac-permission="reports.generate" data-individual="${e(item.id)}" type="button"${canGenerate()?'':' disabled'}>Generate Status Report — this ${noun}</button></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
+      <button class="engagement-individual-report" data-rbac-permission="reports.generate" data-individual="${e(item.id)}" type="button"${canGenerate()?'':' disabled'}>Generate Status Report — this ${noun}</button></details></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
+    if (activeId) {
+      const card = [...host.querySelectorAll('.engagement-record')].find(el => el.dataset.reportId === activeId);
+      if (card && activePanel) card.querySelector('[data-inline-analytics]').replaceWith(activePanel);
+      else clearActive();
+    }
     host.parentElement.scrollTop=previousScroll;
     if(focusedRecord){const record=[...host.querySelectorAll('[data-report-id]')].find(el=>el.dataset.reportId===focusedRecord);record?.querySelector(focusedPart==='button'?'[data-individual]':focusedPart==='region'?'.engagement-table-scroll':'summary')?.focus({preventScroll:true});}
     const allowed=canGenerate();
@@ -105,8 +112,20 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     for(const s of STATUS_DEFINITIONS){end+=report.total?report.breakdown[s.name]/report.total*100:0;if(pct<end){open(s.name);return;}}open();
   });
   dialog.querySelector('.engagement-close').addEventListener('click',close);
-  dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
-  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}const analytics=event.target.closest('[data-detailed-analytics]');if(analytics){detailedAnalytics.open(analytics.dataset.detailedAnalytics);return;}const item=event.target.closest('[data-individual]');if(item)generate(item.dataset.individual);});
+  dialog.addEventListener('close',()=>{clearActive();if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
+  dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();}const item=event.target.closest('[data-individual]');if(item)generate(item.dataset.individual);});
+  dialog.querySelector('[data-report-items]').addEventListener('toggle', event => {
+    const card = event.target;
+    if (!card.isConnected || !card.matches('details.engagement-record')) return;
+    if (!card.open) { if(activeId === card.dataset.reportId)clearActive(); return; }
+    if (activeId === card.dataset.reportId && activeAnalytics) return;
+    for (const other of dialog.querySelectorAll('details.engagement-record[open]')) if(other !== card)other.open=false;
+    clearActive();
+    activeId=card.dataset.reportId;
+    activePanel=card.querySelector('[data-inline-analytics]');
+    activeAnalytics=mountModuleAnalytics(kind,canGenerate,activePanel);
+    activeAnalytics.open(activeId);
+  }, true);
   dialog.querySelector('.engagement-generate').addEventListener('click',()=>generate());
   recordSelect.addEventListener('change',()=>{statusSelect.value='all';exportMessage.textContent='';renderReport();});statusSelect.addEventListener('change',()=>{exportMessage.textContent='';renderReport();});
   window.addEventListener('usc-officer-profile-updated',()=>{if(dialog.open)renderReport();});

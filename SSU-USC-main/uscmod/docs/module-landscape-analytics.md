@@ -1,15 +1,29 @@
-# Module-specific landscape analytics — Phase 1
+# Module-specific inline analytics corrections
 
-The Events and Programs status/pie overview remains in each original module. Each record in its existing floating detailed-report list now has View Detailed Analytics. That opens one landscape attendance dialog bound to the source module and that record ID; registrations are never combined across events/programs.
+Events and Programs retain their original status pie and View Detailed Analytics entry point. One centered landscape dialog contains the record/status dropdowns and compact, initially collapsed record cards. Expanding a card loads its independent attendance analytics directly in that card. Opening a different record collapses the previous one, cancels stale rendering, and resets the hierarchy. Closing/reopening the interface starts with collapsed cards. No second analytics dialog or extra per-card launch button remains.
 
-The three cards use registered students as denominator. A valid time-in counts as attended even without time-out; source participation statuses remain unchanged. Absences remain pending until the attendance window closes and monitored records can actually be finalized. Missing legacy eligibility/monitoring is not reconstructed.
+The analytics dashboard comes first. Schedule, venue, description, category, audience, participation instructions and registration tables remain available in a collapsed Event/Program Details section below it. Existing HTML/JSON status-report formats are preserved in compact supplementary controls. The selected event/program/section still exports through the unchanged shared Excel builder. Records and filters remain scoped to their original event/program and source.
 
-Department bars and dropdown synchronize. Programs use directly interactive SVG pie slices and a scrollable keyboard-accessible legend, including programs with zero attendees. Years use clickable vertical bars, with N/A for unavailable levels and a separate No registrations label for known cohorts without registrations. Section bars stack attended versus absent/pending counts. Program-first and year-first navigation converge on the same section cohort. Overall mode never exposes sections or individual records. Parent changes clear incompatible selections. Breadcrumbs, reset, student search, 50-row record pagination, and the existing scoped export entry point remain in the dialog.
+Department bars retain department colors: CAS navy #142D5C, CONHS pink #EC4899, COENG red #DC2626, COED blue #3B82F6, CIT green #16A34A. Full stored names, abbreviations and normalized identifiers share one mapping; unknown departments use gray. Only department bars use this mapping. Selecting a department keeps its original color and fades other bars. Abbreviations replace ambiguous truncated labels; tooltips retain the full department name and attendance statistics.
 
-Complaint Reports is accessible directly in Complaints Management. A floating complaint-only embedded view reuses the existing reporting controller; event/program navigation and data feeds are excluded from that view. Complaint analytics and case-management behavior are otherwise unchanged. The existing central reporting page remains available for compatibility; it is no longer required to reach module-specific reports.
+Attendance calculations, program pie/year/section colors, both program-first and year-first routes, breadcrumbs/reset, student search/pagination and scoped exports remain. All Departments hides sections and individual records. Time-in counts as attendance without time-out; historical unavailable attendance stays pending. Incomplete publication eligibility can resume using the existing capture utility within the module.
 
-No attendance, QR, Tracklist, permissions, security rules, indexes, database structure, or source records are changed. The existing export builder is reused without an advanced-formatting overhaul. Backend reporting permissions remain authoritative. Officers without individual-record permission see aggregate analytics only.
+The standalone Reporting & Analytics sidebar/search entry, route access mapping and page have been removed. Complaint Reports now loads the existing complaint report functionality from `usc-admin/complaints/complaint-reports.html` within Complaints Management; its fixed complaint scope cannot be changed by URL parameters. A source-controlled legacy redirect sends old `/usc-admin/reporting/*` bookmarks to Complaints Management. Shared reporting calculations, controller, capture/export utilities, server endpoints, collections, permissions and historical records are retained. The previous multi-report markup exists only as a local test fixture, excluded from the public build.
 
-Validation: 156 targeted automated tests passed, plus JavaScript syntax and isolated staging build. Browser tests use actual pages and HTTP handlers over synthetic Auth/database fixtures: overview-to-individual modal entry, direct chart clicks, overall-view restrictions, year-first navigation, section records/search/back/reset, independent program source, complaint-only embedding, responsive layouts, and existing registration/QR/time-in/out flows. Signed-in live staging acceptance remains unverified; hardware camera testing and unrelated pre-existing account/Gmail suite failures are outside this phase.
+## Validation
 
-Files: shared/module-analytics.js, shared/module-analytics-model.mjs, shared/module-analytics.css, shared/engagement-analytics.js, shared/reporting.js, usc-admin/complaints/js/complaints.js, tests/module-analytics.test.mjs, tests/browser/event-participation.cjs, package.json, and this document.
+- 171 relevant automated tests: 168 passed; three existing dashboard/complaint stylesheet assertion failures reproduced on unchanged main `6fd0e58`. Those unrelated tests and modules were not changed.
+- JavaScript syntax, isolated staging build and real-page browser checks are recorded with the final verification results.
+- Browser coverage uses actual pages and authenticated HTTP handlers with synthetic Auth/database fixtures: one centered modal, collapsed initial state, accordion switching/reset, no nested dialog or extra button, exact department fills/labels, direct chart interactions, both navigation orders, section records/search, scoped XLSX download, responsive layouts, program isolation and the actual Complaint Reports button/embedded report.
+- Live signed-in staging acceptance and hardware camera validation remain unverified. No production data or service configuration is changed.
+
+## Modified and removed files
+
+- Updated: `shared/engagement-analytics.js`, `shared/engagement-analytics.css`, `shared/module-analytics.js`, `shared/module-analytics.css`, `shared/module-analytics-model.mjs`.
+- Updated: `shared/officer-permissions.js`, `shared/reporting.js`, `shared/reporting-capture.js`, `usc-admin/shared/js/nav-active.js`, `usc-admin/events/js/events.js`, `usc-admin/programs/js/programs.js`, `usc-admin/complaints/js/complaints.js`.
+- Added module-owned page: `usc-admin/complaints/complaint-reports.html`.
+- Removed standalone page: `usc-admin/reporting/reporting.html`.
+- Updated: `vercel.json` (legacy route redirect only), `tests/module-analytics.test.mjs`, `tests/browser/event-participation.cjs`, this document and `docs/reporting-and-analytics.md`.
+- Added test-only shared report harness: `tests/fixtures/reporting-harness.html`.
+
+No new dependencies, backend schema, security rules, indexes or permission grants are required.

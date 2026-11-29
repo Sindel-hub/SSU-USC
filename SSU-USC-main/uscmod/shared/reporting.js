@@ -11,11 +11,7 @@ import {
   reportFilename,
   MAX_EXCEL_ROWS,
 } from "./reporting-export.mjs";
-const moduleScope=new URLSearchParams(location.search).get('module');
-if(moduleScope==='complaints'&&new URLSearchParams(location.search).get('embedded')==='1'){
- document.documentElement.classList.add('reporting-embedded');
- const style=document.createElement('style');style.textContent='.reporting-embedded .top-banner,.reporting-embedded .top-nav,.reporting-embedded .sidebar,.reporting-embedded .officer-shared-footer,.reporting-embedded .report-tabs{display:none!important}.reporting-embedded .app-shell{display:block!important;height:auto!important;margin:0!important;padding:0!important;overflow:visible!important}.reporting-embedded .main{height:auto!important;overflow:visible!important;padding:12px!important}.reporting-embedded .page{padding:0!important}';document.head.append(style);
-}
+const moduleScope=document.querySelector('#reportingRoot')?.dataset.reportModule || new URLSearchParams(location.search).get('module');
 const allowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (allowed !== true) await new Promise(() => {});
 const root = document.querySelector("#reportingRoot"),

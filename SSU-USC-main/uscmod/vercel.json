@@ -19,6 +19,11 @@
       "source": "/voting/:path*",
       "destination": "/dashboard/dashboard.html",
       "permanent": false
+    },
+    {
+      "source": "/usc-admin/reporting/:path*",
+      "destination": "/usc-admin/complaints/complaints.html",
+      "permanent": false
     }
   ],
   "buildCommand": "npm run build:hosted",

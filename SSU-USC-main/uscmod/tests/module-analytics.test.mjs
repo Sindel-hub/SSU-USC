@@ -138,3 +138,57 @@ test("missing year records remain an independent selectable cohort", () => {
     ["missing"],
   );
 });
+
+test("department colors normalize saved names and identifiers with a neutral fallback", async () => {
+  const { departmentStyle } =
+    await import("../shared/module-analytics-model.mjs");
+  for (const [name, abbreviation, color] of [
+    ["College of Arts and Sciences", "CAS", "#142D5C"],
+    ["College of Nursing and Health Sciences", "CONHS", "#EC4899"],
+    ["College of Engineering", "COENG", "#DC2626"],
+    ["College of Education", "COED", "#3B82F6"],
+    ["College of Industrial Technology", "CIT", "#16A34A"],
+  ]) {
+    for (const value of [
+      name,
+      abbreviation.toLowerCase(),
+      name.toLowerCase().replaceAll(" ", "_"),
+    ]) {
+      assert.equal(departmentStyle(value).color, color);
+      assert.equal(departmentStyle(value).abbreviation, abbreviation);
+      assert.equal(departmentStyle(value).name, name);
+    }
+  }
+  assert.equal(departmentStyle("Unknown Campus").color, "#7A8797");
+});
+
+test("standalone report navigation is retired while module reports keep shared dependencies", async () => {
+  const { readFile, access } = await import("node:fs/promises");
+  const read = (name) =>
+    readFile(new URL("../" + name, import.meta.url), "utf8");
+  for (const name of [
+    "usc-admin/shared/js/nav-active.js",
+    "shared/officer-permissions.js",
+  ]) {
+    assert.doesNotMatch(
+      await read(name),
+      /reporting\/reporting\.html|\/usc-admin\/reporting\//,
+    );
+  }
+  await assert.rejects(
+    access(new URL("../usc-admin/reporting/reporting.html", import.meta.url)),
+  );
+  const complaint = await read("usc-admin/complaints/complaint-reports.html");
+  assert.match(complaint, /data-report-module="complaints"/);
+  assert.match(complaint, /shared\/reporting\.js/);
+  assert.doesNotMatch(
+    complaint,
+    /data-tab="attendance"|data-tab="activities"|officer-module-nav/,
+  );
+  const redirects = JSON.parse(await read("vercel.json")).redirects;
+  assert.equal(
+    redirects.find((r) => r.source === "/usc-admin/reporting/:path*")
+      .destination,
+    "/usc-admin/complaints/complaints.html",
+  );
+});

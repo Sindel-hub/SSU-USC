@@ -16,6 +16,6 @@ export async function prepareEventEligibility(
     after = result.next;
   }
   throw Error(
-    "Eligibility preparation is still pending. Reopen Reporting & Analytics to continue.",
+    "Eligibility preparation is still pending. Reopen this record in Detailed Analytics to continue.",
   );
 }
