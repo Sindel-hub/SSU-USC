@@ -55,7 +55,7 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
   <label>Sort by<select data-sort><option value="newest">Newest to oldest</option><option value="oldest">Oldest to newest</option><option value="status">Participation status</option></select></label>
   <label>Search activities<input type="search" data-search></label><label>Status<select data-status><option value="">All statuses</option><option>Registered</option><option>Attended</option><option>Incomplete Attendance</option><option>Absent</option></select></label>
   <label>From<input type="date" data-from></label><label>Until<input type="date" data-until></label></div>
-  <div class="participation-scroll"><table class="participation-table"><thead><tr><th>Event or Program Title</th><th>Activity Type</th><th>Activity Date</th><th>Registration Date</th><th>Participation Status</th><th>Attendance Time-In</th><th>Attendance Time-Out</th><th>Details</th></tr></thead><tbody></tbody></table></div>`;
+  <div class="participation-scroll"><table class="participation-table"><thead><tr><th>Event or Program Title</th><th>Activity Type</th><th>Activity Date</th><th>Registration Date</th><th>Participation Status</th><th class="participation-time">Time In</th><th class="participation-time">Time Out</th><th class="participation-action">Details</th></tr></thead><tbody></tbody></table></div>`;
   styleParticipationDialog(dialog);
   if (tracklist) {
     dialog.classList.add("track-participation-history");
@@ -86,7 +86,7 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
       ? selected
           .map(
             (r) =>
-              `<tr><td>${text(r.eventSnapshot?.title || r.eventId)}</td><td>${r.source === "events" ? "Event" : "Program"}</td><td>${text(r.eventSnapshot?.eventDate || "—")}</td><td>${text(manilaTime(r.registeredAtMs || r.registeredAt))}</td><td><span class="participation-badge">${studentStatus(r)}</span></td><td>${text(manilaTime(r.timeInAtMs))}</td><td>${text(manilaTime(r.timeOutAtMs))}</td><td><button type="button" data-details="${text(r.id)}">View Details</button></td></tr>`,
+              `<tr><td>${text(r.eventSnapshot?.title || r.eventId)}</td><td>${r.source === "events" ? "Event" : "Program"}</td><td>${text(r.eventSnapshot?.eventDate || "—")}</td><td>${text(manilaTime(r.registeredAtMs || r.registeredAt))}</td><td><span class="participation-badge">${studentStatus(r)}</span></td><td class="participation-time">${text(manilaTime(r.timeInAtMs))}</td><td class="participation-time">${text(manilaTime(r.timeOutAtMs))}</td><td class="participation-action"><button type="button" data-details="${text(r.id)}">View Details</button></td></tr>`,
           )
           .join("")
       : '<tr><td colspan="8">No participation records found.</td></tr>';

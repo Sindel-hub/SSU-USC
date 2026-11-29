@@ -860,3 +860,21 @@ dialog.registration-success-dialog {
   .student-participation-history .participation-controls input,
   .student-participation-history .participation-controls select { width: 100%; min-width: 0; box-sizing: border-box; }
 }
+
+
+.student-participation-history button[data-details] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+@media (min-width: 701px) {
+  .student-participation-history .participation-table .participation-time {
+    width: 6.5rem;
+    padding-inline: 8px;
+    overflow-wrap: normal;
+  }
+  .student-participation-history .participation-table .participation-action {
+    width: 1%;
+    white-space: nowrap;
+    padding-inline: 10px;
+  }
+}
