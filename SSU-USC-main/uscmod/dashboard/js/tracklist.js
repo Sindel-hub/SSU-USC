@@ -69,10 +69,8 @@ function setText(id, value) { const el = document.getElementById(id); if (el) el
 function renderOverview() {
   const total = state.complaints.length;
   const active = state.complaints.filter(item => ['Submitted', 'Under Review', 'In Review', 'In Progress'].includes(clean(item.status))).length;
-  const resolved = state.complaints.filter(item => ['Resolved', 'Closed'].includes(clean(item.status))).length;
   setText('overviewTotalComplaints', String(total).padStart(2,'0'));
   setText('overviewActiveComplaints', String(active).padStart(2,'0'));
-  setText('overviewResolvedComplaints', String(resolved).padStart(2,'0'));
   setText('overviewElectionRecords', String(state.participation.length).padStart(2,'0'));
 }
 
