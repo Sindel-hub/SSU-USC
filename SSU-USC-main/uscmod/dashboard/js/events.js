@@ -96,7 +96,7 @@ function itemTypeLabel(eventItem) {
 
 function itemOrganizer(eventItem) {
   return itemSource(eventItem) === "program"
-    ? clean(eventItem?.hostOrganization, "External partner organization")
+    ? clean(eventItem?.hostOrganization, "Host not specified")
     : "Samar State University / USC";
 }
 
