@@ -209,7 +209,7 @@ const server = http.createServer((req, res) => {
       const other = report.locator('[data-report-id="other"]');
       await card.locator("summary").click();
       if (process.env.SSU_REVIEW_ARTIFACTS)
-        await report.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `activity-scope-${source}-details.png`) });
+        await report.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `centered-analytics-${source}-details.png`) });
       await other.locator("summary").click();
       assert.equal(await card.getAttribute("open"), null);
       assert.equal(await page.evaluate(() => analyticsReads), 0);
@@ -234,8 +234,18 @@ const server = http.createServer((req, res) => {
         name: "Activity data analytics",
       });
       await analytics.locator(".ma-program-pie").waitFor();
+      const centered = async () => {
+        const bounds = await analytics.boundingBox();
+        const { width, height } = page.viewportSize();
+        assert.ok(Math.abs(bounds.x + bounds.width / 2 - width / 2) < 2);
+        assert.ok(Math.abs(bounds.y + bounds.height / 2 - height / 2) < 2);
+      };
+      await centered();
       assert.equal(await analytics.locator(".ma-report-heading h3").innerText(), "Selected Activity");
       assert.equal(await analytics.locator(".ma-breadcrumb [aria-current]").innerText(), "University-wide");
+      assert.equal(await analytics.getByRole("heading", { name: "Year Level Analytics", exact: true }).count(), 1);
+      assert.equal(await analytics.getByRole("heading", { name: "Live Attendance Records" }).count(), 0);
+      assert.equal(await analytics.locator('[data-year="4"] .ma-pair b').innerText(), "98.08%");
       assert.equal(await analytics.locator("[data-section]").count(), 0);
       assert.equal(await analytics.locator(".ma-program-legend").getByText("BSEd", { exact: true }).count(), 1);
       assert.equal(await analytics.locator("[data-program]").count(), 0);
@@ -271,21 +281,45 @@ const server = http.createServer((req, res) => {
       await analytics.locator('[data-section="4A"]').click();
       assert.equal(await registered.innerText(), "51");
       assert.equal(await analytics.locator(".ma-breadcrumb [aria-current]").innerText(), "4A");
+      const records = analytics.locator(".ma-records");
+      const collegeFilter = records.locator('[data-academic-filter="college"]');
+      assert.equal(await collegeFilter.inputValue(), "");
+      const charts = analytics.locator(".ma-charts");
+      const scopedCharts = await charts.innerHTML();
+      await collegeFilter.selectOption("College of Education");
+      await records.locator('[data-academic-filter="program"]').selectOption("BSEd");
+      await records.locator('[data-academic-filter="year"]').selectOption("2");
+      await records.locator('[data-academic-filter="section"]').selectOption("2A");
+      assert.equal(await records.locator("tbody tr").count(), 1);
+      assert.match(await records.locator("tbody").innerText(), /00051/);
+      assert.equal(await charts.innerHTML(), scopedCharts);
       if (process.env.SSU_REVIEW_ARTIFACTS) {
         await analytics.evaluate((node) => { node.scrollTop = 0; });
-        await analytics.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `activity-scope-${source}-department.png`) });
+        await analytics.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `centered-analytics-${source}-department.png`) });
       }
       await analytics.getByRole("button", { name: "University-wide" }).click();
       assert.equal(await registered.innerText(), "55");
       assert.equal(await analytics.locator("[data-section]").count(), 0);
+      assert.equal(await collegeFilter.inputValue(), "College of Education");
+      await records.getByRole("button", { name: "Clear Filters" }).click();
+      assert.equal(await collegeFilter.inputValue(), "");
+      const universityCharts = await charts.innerHTML();
+      await records.getByRole("button", { name: "Next" }).click();
+      assert.match(await records.getByRole("status").innerText(), /Page 2 of 3/);
+      await records.getByRole("button", { name: "Previous" }).click();
+      assert.equal(await charts.innerHTML(), universityCharts);
       await analytics
         .locator("[data-record-status]")
         .selectOption("Registered");
       assert.equal(
-        await analytics.locator(".ma-records:not(.ma-live) tbody tr").count(),
+        await records.locator("tbody tr").count(),
         1,
       );
-      await analytics.locator("[data-record-status]").selectOption("");
+      await records.locator("[data-record-sort]").selectOption("fullName");
+      await records.locator("[data-student-search]").fill("00000");
+      assert.equal(await charts.innerHTML(), universityCharts);
+      assert.match(await records.locator("tbody").innerText(), /00000/);
+      await records.getByRole("button", { name: "Clear Filters" }).click();
       await page.evaluate(async (source) => {
         const { announceAttendanceChange } =
           await import("/shared/attendance-updates.js");
@@ -293,10 +327,7 @@ const server = http.createServer((req, res) => {
         deltaRows = [fixtureRows[0]];
         announceAttendanceChange(source, "selected");
       }, source);
-      await analytics
-        .locator(".ma-live tbody")
-        .getByText("Checked In", { exact: true })
-        .waitFor();
+      await records.locator("tbody").getByText("Checked In", { exact: true }).waitFor();
       assert.equal(
         await analytics
           .locator(".ma-summary article")
@@ -325,15 +356,12 @@ const server = http.createServer((req, res) => {
         "55",
       );
       assert.equal(
-        await analytics
-          .locator(".ma-live tbody")
-          .getByText("00000", { exact: true })
-          .count(),
+        await records.locator("tbody").getByText("00000", { exact: true }).count(),
         1,
       );
       await analytics.locator("[data-record-sort]").selectOption("fullName");
       assert.equal(
-        await analytics.locator(".ma-records:not(.ma-live) tbody tr").first().locator("td").first().textContent(),
+        await records.locator("tbody tr").first().locator('th[scope="row"] small').textContent(),
         "00001",
       );
       for (const [kind, sheetName] of [
@@ -357,16 +385,19 @@ const server = http.createServer((req, res) => {
         await analytics.evaluate((node) => {
           node.scrollTop = 0;
         });
-        await analytics.screenshot({
+        await page.screenshot({
           path: path.join(
             process.env.SSU_REVIEW_ARTIFACTS,
-            `activity-scope-${source}-university.png`,
+            `centered-analytics-${source}.png`,
           ),
         });
+        await analytics.evaluate((modal) => {
+          modal.scrollTop = modal.querySelector(".ma-records").getBoundingClientRect().top - modal.getBoundingClientRect().top - 14;
+        });
+        await analytics.screenshot({ path: path.join(process.env.SSU_REVIEW_ARTIFACTS, `centered-analytics-${source}-records.png`) });
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      const bounds = await analytics.boundingBox();
-      assert(bounds.x >= 0 && bounds.x + bounds.width <= 391);
+      await centered();
       await analytics
         .getByRole("button", { name: "Back to Detailed Report" })
         .click();
@@ -379,7 +410,7 @@ const server = http.createServer((req, res) => {
       await page.close();
       console.log(
         source +
-          ": forms, report navigation, live check-in/out, filters, Excel and mobile passed",
+          ": forms, report navigation, centered analytics, independent records filters, check-in/out and Excel passed",
       );
     }
   } finally {
