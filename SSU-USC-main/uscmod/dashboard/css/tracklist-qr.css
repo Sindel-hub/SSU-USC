@@ -27,3 +27,21 @@
 .student-qr-modal-code p {font-size:11px;line-height:1.5;color:#69809a;margin:7px 0 0;}
 @media(max-width:980px) {.track-hero-top {grid-template-columns:minmax(0,1fr) 230px;gap:16px;}.track-hero-qr{width:230px;}}
 @media(max-width:680px) {.track-hero-top{grid-template-columns:1fr;}.track-hero-qr{justify-self:center;width:240px;margin:8px 0 12px;}.student-qr-modal-grid{grid-template-columns:1fr;gap:18px;}.student-qr-modal-code{border-left:0;border-top:1px solid #dbe6f1;padding:16px 0 0;}.student-qr-modal h2{font-size:19px;}.student-qr-modal-code button{min-height:44px;}}
+
+/* Keep the analytics with their heading, beside the existing QR card. */
+.track-hero-top {min-height:0;padding:22px;align-items:center;}
+.track-hero-copy {min-width:0;}
+.track-hero-copy .track-overview-cards {grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0;margin-top:20px;}
+.track-hero-copy .mini-overview-card {min-width:0;min-height:128px;display:flex;flex-direction:column;gap:8px;padding:14px 8px;text-align:center;}
+.track-hero-copy .mini-overview-card strong {font-size:clamp(22px,2.3vw,32px);white-space:nowrap;}
+.track-hero-copy .mini-overview-card .overview-copy span {font-size:12px;}
+.track-hero-copy .mini-overview-card.participation {background:linear-gradient(135deg,#f8fffc,#e3f8ee);}
+.track-hero-qr {margin-bottom:0;}
+@media(max-width:680px) {
+ .track-hero-top {padding:16px;gap:16px;}
+ .track-hero-copy .track-overview-cards {gap:6px;margin-top:16px;}
+ .track-hero-copy .mini-overview-card {padding:12px 4px;border-radius:12px;}
+ .track-hero-copy .mini-overview-card small {font-size:12px;}
+ .track-hero-copy .mini-overview-card .overview-copy span {font-size:11px;}
+ .track-hero-copy .mini-overview-card > .overview-icon {width:32px;height:32px;font-size:16px;}
+}

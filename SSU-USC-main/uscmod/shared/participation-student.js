@@ -1,10 +1,39 @@
+import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { auth } from "../firebase/firebase-config.js";
-import { showParticipationHistory } from "./participation-history.js";
+import { participationStatCards, showParticipationHistory } from "./participation-history.js";
 const authorized = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 const host = document.getElementById("myStudentQR");
 const message = document.getElementById("studentQRMessage");
+let overviewLoading = false;
+async function loadParticipationOverview() {
+  const uid = auth.currentUser?.uid;
+  const stats = document.getElementById("trackParticipationStats");
+  if (!uid || !stats || overviewLoading || document.hidden) return;
+  overviewLoading = true;
+  const cards = [
+    ["events", document.getElementById("overviewEventParticipation")],
+    ["programs", document.getElementById("overviewProgramParticipation")],
+  ];
+  try {
+    const rows = await loadStudentParticipation(call, uid);
+    if (auth.currentUser?.uid !== uid) return;
+    for (const [source, counter] of cards) {
+      const { attended, registered } = participationTotals(rows, source);
+      if (counter) counter.textContent = `${attended} / ${registered}`;
+    }
+    stats.innerHTML = participationStatCards(rows);
+  } catch {
+    for (const [, counter] of cards) if (counter) counter.textContent = "— / —";
+    stats.textContent = "Participation summary unavailable.";
+  } finally {
+    overviewLoading = false;
+  }
+}
 if (authorized === true && auth.currentUser) {
+  void loadParticipationOverview();
+  setInterval(loadParticipationOverview, 60000);
+  document.addEventListener("visibilitychange", loadParticipationOverview);
   try {
     const uid = auth.currentUser.uid;
     const result = await call("participationQR");
@@ -68,4 +97,4 @@ if (authorized === true && auth.currentUser) {
 }
 document
   .getElementById("studentParticipationHistory")
-  ?.addEventListener("click", () => showParticipationHistory());
+  ?.addEventListener("click", () => showParticipationHistory(undefined, undefined, { tracklist: true }));

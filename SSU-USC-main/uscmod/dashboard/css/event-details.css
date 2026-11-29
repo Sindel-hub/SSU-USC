@@ -1,0 +1,84 @@
+/* Shared student details layout for university events and external programs. */
+.events-detail-modal .events-detail-dialog {
+  box-sizing: border-box;
+  width: min(540px, calc(100vw - 24px));
+  max-height: calc(100dvh - 112px);
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  background: #f8fbff;
+}
+.events-detail-modal .events-detail-body { padding: clamp(14px, 4vw, 24px); }
+.events-detail-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+.events-detail-image {
+  display: block;
+  width: 100%;
+  max-height: min(26dvh, 220px);
+  object-fit: contain;
+  object-position: center;
+  border-radius: 16px;
+  background: #eaf3fc;
+}
+.events-detail-image[hidden] { display: none; }
+.events-detail-modal .events-detail-head {
+  display: block;
+  padding: 0 0 16px;
+  background: transparent;
+}
+.events-detail-modal .events-detail-head h2 {
+  margin-top: 8px;
+  font-size: clamp(22px, 5vw, 30px);
+  overflow-wrap: anywhere;
+}
+.events-detail-modal .events-detail-summary { display: grid; justify-items: start; gap: 10px; margin: 12px 0 0; }
+.events-detail-modal .events-detail-summary p {
+  color: #000;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.events-detail-modal .events-detail-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.events-detail-modal .events-detail-facts > div {
+  min-height: 0;
+  padding: 11px;
+  background: #fff;
+  border-color: #c9e0f7;
+}
+.events-detail-modal .events-detail-facts > div:last-child { grid-column: 1 / -1; }
+.events-detail-modal .events-detail-facts i {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 32px;
+  margin: 0;
+  border-radius: 9px;
+  background: #dcefff;
+  color: #0078c8;
+}
+.events-detail-modal .events-detail-facts small {
+  color: #455e7d;
+  font-size: 12px;
+  letter-spacing: .03em;
+  overflow-wrap: anywhere;
+}
+.events-detail-modal .events-detail-note { background: #e6f2ff; }
+.events-detail-modal .events-detail-note p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.events-detail-modal .events-detail-close {
+  --usc-close-background: transparent;
+  --usc-close-radius: 0;
+  --usc-close-shadow: none;
+  --usc-close-color: #9ca3af;
+  --usc-close-hover: #000;
+  --usc-close-transition: color 180ms ease;
+}
+@media (max-width: 360px) {
+  .events-detail-modal .events-detail-facts { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}

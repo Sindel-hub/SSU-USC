@@ -14,7 +14,40 @@ import {
   participationRows,
   studentStatus,
 } from "./student-participation.mjs";
-export async function showParticipationHistory(studentUid, source) {
+export function participationSummary(rows, includeIncomplete = false) {
+  const registered = rows.filter(row => row.status !== "Not Registered");
+  const attended = registered.filter(row => row.timeInAtMs != null ||
+    ["Checked In", "Completed", "Incomplete"].includes(row.status)).length;
+  const missed = registered.filter(row => row.status === "Absent").length;
+  const rate = registered.length ? Math.round(attended / registered.length * 100) + "%" : "—";
+  return [
+    ["Registered", registered.length],
+    ["Attended", attended],
+    ["Missed", missed],
+    ...(includeIncomplete ? [["Incomplete", registered.filter(row => row.status === "Incomplete").length]] : []),
+    ["Participation Rate", rate],
+  ];
+}
+
+export function participationStatCards(rows, includeIncomplete) {
+  return participationSummary(rows, includeIncomplete).map(([label, count]) =>
+    `<div class="track-participation-stat"><strong>${count}</strong><span>${label}</span></div>`
+  ).join("");
+}
+
+function academicDetails(snapshot = {}) {
+  return `<dl class="track-participation-academic">${Object.entries({
+    "Student ID": snapshot.studentId,
+    "Student name": snapshot.fullName,
+    College: snapshot.college,
+    Program: snapshot.program,
+    "Year level": snapshot.yearLevel,
+    Section: snapshot.section,
+  }).filter(([, value]) => value).map(([label, value]) =>
+    `<div><dt>${label}</dt><dd>${text(value)}</dd></div>`).join("")}</dl>`;
+}
+
+export async function showParticipationHistory(studentUid, source, { tracklist = false } = {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "participation-dialog student-participation-history";
   dialog.innerHTML = `<button type="button" class="participation-close" aria-label="Close participation history">×</button><h2>Events and Programs Participation</h2><p role="status">Loading participation…</p><div class="participation-controls">
@@ -24,6 +57,15 @@ export async function showParticipationHistory(studentUid, source) {
   <label>From<input type="date" data-from></label><label>Until<input type="date" data-until></label></div>
   <div class="participation-scroll"><table class="participation-table"><thead><tr><th>Event or Program Title</th><th>Activity Type</th><th>Activity Date</th><th>Registration Date</th><th>Participation Status</th><th>Attendance Time-In</th><th>Attendance Time-Out</th><th>Details</th></tr></thead><tbody></tbody></table></div>`;
   styleParticipationDialog(dialog);
+  if (tracklist) {
+    dialog.classList.add("track-participation-history");
+    dialog.querySelector("h2").id = "trackParticipationHistoryTitle";
+    dialog.setAttribute("aria-labelledby", "trackParticipationHistoryTitle");
+  }
+  const scroll = dialog.querySelector(".participation-scroll");
+  scroll.tabIndex = 0;
+  scroll.setAttribute("aria-label", "Participation records");
+  dialog.querySelectorAll("th").forEach(cell => { cell.scope = "col"; });
   document.body.append(dialog);
   dialog.showModal();
   dialog.querySelector(".participation-close").onclick = () => dialog.close();
@@ -48,6 +90,11 @@ export async function showParticipationHistory(studentUid, source) {
           )
           .join("")
       : '<tr><td colspan="8">No participation records found.</td></tr>';
+    const labels = [...dialog.querySelectorAll("th")].map(cell => cell.textContent);
+    dialog.querySelectorAll("tbody tr").forEach(row => {
+      if (row.cells.length === labels.length)
+        [...row.cells].forEach((cell, index) => { cell.dataset.label = labels[index]; });
+    });
     dialog.querySelector('[role="status"]').textContent =
       `${selected.length} participation records. Attendance is verified by an authorized officer. Incomplete Attendance includes a time-in awaiting the required time-out.`;
   }
@@ -60,7 +107,7 @@ export async function showParticipationHistory(studentUid, source) {
     if (!row) return;
     const child = document.createElement("dialog");
     child.className = "participation-dialog";
-    child.innerHTML = `<button type="button" class="participation-close" aria-label="Close activity details">×</button><h2>${text(row.eventSnapshot?.title || row.eventId)}</h2><p>${row.source === "events" ? "Event" : "Program"} · ${text(row.eventSnapshot?.eventDate || "Date unavailable")}</p><p>Venue: ${text(row.eventSnapshot?.venue || "Not recorded")}</p><p>Status: ${studentStatus(row)}</p><p>Time-in: ${text(manilaTime(row.timeInAtMs))}</p><p>Time-out: ${text(manilaTime(row.timeOutAtMs))}</p>`;
+    child.innerHTML = `<button type="button" class="participation-close" aria-label="Close activity details">×</button><h2>${text(row.eventSnapshot?.title || row.eventId)}</h2><p>${row.source === "events" ? "Event" : "Program"} · ${text(row.eventSnapshot?.eventDate || "Date unavailable")}</p><p>Venue: ${text(row.eventSnapshot?.venue || "Not recorded")}</p><p>Status: ${studentStatus(row)}</p><p>Time-in: ${text(manilaTime(row.timeInAtMs))}</p><p>Time-out: ${text(manilaTime(row.timeOutAtMs))}</p>${academicDetails(row.academicSnapshot)}`;
     styleParticipationDialog(child);
     document.body.append(child);
     child.showModal();

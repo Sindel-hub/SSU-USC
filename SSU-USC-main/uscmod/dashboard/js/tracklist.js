@@ -1,5 +1,3 @@
-import {hostedManagementCall} from '../../shared/hosted-management-client.js';
-import {loadStudentParticipation, participationTotals} from '../../shared/student-participation.mjs';
 
 import { auth, db } from "../../firebase/firebase-config.js";
 import { collection, doc, getDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
@@ -71,10 +69,8 @@ function setText(id, value) { const el = document.getElementById(id); if (el) el
 function renderOverview() {
   const total = state.complaints.length;
   const active = state.complaints.filter(item => ['Submitted', 'Under Review', 'In Review', 'In Progress'].includes(clean(item.status))).length;
-  const resolved = state.complaints.filter(item => ['Resolved', 'Closed'].includes(clean(item.status))).length;
   setText('overviewTotalComplaints', String(total).padStart(2,'0'));
   setText('overviewActiveComplaints', String(active).padStart(2,'0'));
-  setText('overviewResolvedComplaints', String(resolved).padStart(2,'0'));
   setText('overviewElectionRecords', String(state.participation.length).padStart(2,'0'));
 }
 
@@ -499,25 +495,6 @@ bindComplaintDetails();
 listenComplaints();
 
 renderAll();
-
-let summaryBusy = false;
-async function refreshActivitySummary() {
-  const uid = auth.currentUser?.uid;
-  if (!uid || summaryBusy || document.hidden) return;
-  summaryBusy = true;
-  try {
-    const rows = await loadStudentParticipation(hostedManagementCall, uid);
-    if (auth.currentUser?.uid !== uid) return;
-    for (const [source,id] of [['events','overviewEventParticipation'],['programs','overviewProgramParticipation']]) {
-      const total = participationTotals(rows, source);
-      setText(id, `${total.attended} / ${total.registered}`);
-    }
-  } catch { for (const id of ['overviewEventParticipation','overviewProgramParticipation']) setText(id, '— / —'); }
-  finally { summaryBusy = false; }
-}
-refreshActivitySummary();
-setInterval(refreshActivitySummary, 60000);
-document.addEventListener('visibilitychange', refreshActivitySummary);
 
 if (new URLSearchParams(location.search).get('showQR') === '1') {
   const qrButton = document.getElementById('expandStudentQR');

@@ -34,3 +34,11 @@ globalThis.USC_FACEBOOK_FUNCTION_URL = "https://svgfxatigtjdrwzibjbu.supabase.co
 // Surveys and annual student records run on the website's own hosted API.
 // Set to "firebase" only in an isolated emulator/Cloud Functions test copy.
 globalThis.USC_MANAGEMENT_TRANSPORT = "hosted";
+
+// Shared across student, public and administrative pages, including dynamic dialogs.
+if (typeof document !== "undefined" && document.currentScript?.src) {
+  const floatingWindows = document.createElement("script");
+  floatingWindows.type = "module";
+  floatingWindows.src = new URL("floating-window-close.js", document.currentScript.src).href;
+  document.head.append(floatingWindows);
+}
