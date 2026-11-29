@@ -58,10 +58,10 @@ body:has(.engagement-report-dialog[open]) { overflow:hidden !important; }
 .engagement-report-body > [data-report-summary] { color:#315575; font-size:14px; line-height:1.6; margin:16px 0 8px; }
 .engagement-data-note { font-size:12px; color:#60758b; line-height:1.7; }
 .engagement-record { border:1px solid #dce6f0; border-radius:10px; margin-top:12px; overflow:hidden; }
-.engagement-record summary { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px; list-style:none; cursor:pointer; background:#fff; }
-.engagement-record summary::-webkit-details-marker { display:none; }
-.engagement-record summary strong { display:block; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
-.engagement-record summary small { display:block; font-size:12px; line-height:1.6; color:#60758b; margin-top:5px; }
+.engagement-record > summary { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px; list-style:none; cursor:pointer; background:#fff; }
+.engagement-record > summary::-webkit-details-marker { display:none; }
+.engagement-record > summary strong { display:block; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+.engagement-record > summary small { display:block; font-size:12px; line-height:1.6; color:#60758b; margin-top:5px; }
 .engagement-record-status { background:#edf3f9; color:#315b83; padding:5px 8px; border-radius:6px; font-size:11px; flex-shrink:0; }
 .engagement-record-body { border-top:1px solid #e2eaf3; padding:16px; }
 .engagement-record-body dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:0 0 16px; }
@@ -100,7 +100,7 @@ body:has(.engagement-report-dialog[open]) { overflow:hidden !important; }
  .engagement-report-head,.engagement-report-controls,.engagement-report-footer { padding:16px; }
  .engagement-report-body { padding:0 16px 16px; }
  .engagement-record-body dl { grid-template-columns:minmax(0,1fr); }
- .engagement-record summary { align-items:flex-start; flex-direction:column; }
+ .engagement-record > summary { align-items:flex-start; flex-direction:column; }
  .engagement-report-footer { align-items:stretch; }
  .engagement-generate { width:100%; }
 }
@@ -112,8 +112,8 @@ body:is(.event-management-page,.program-management-page) .badge[data-engagement-
 body:is(.event-management-page,.program-management-page) .badge[data-engagement-status="Cancelled"] { background:#fcf0f2; color:#a84e60; }
 body:is(.event-management-page,.program-management-page) .badge[data-engagement-status="Unscheduled"] { background:#f0f3f6; color:#60748b; }
 
-.engagement-record summary { position:relative; padding-right:40px; }
-.engagement-record summary::after { content:''; position:absolute; top:20px; right:18px; width:7px; height:7px; border-right:2px solid #6a839d; border-bottom:2px solid #6a839d; transform:rotate(45deg); }
+.engagement-record > summary { position:relative; padding-right:40px; }
+.engagement-record > summary::after { content:''; position:absolute; top:20px; right:18px; width:7px; height:7px; border-right:2px solid #6a839d; border-bottom:2px solid #6a839d; transform:rotate(45deg); }
 .engagement-record[open] > summary::after { transform:rotate(225deg); }
 
 /* Keep analytics compact beside the status summary, as in Complaints. */
@@ -128,3 +128,37 @@ body.officer-app-shell:is(.event-management-page,.program-management-page) .hero
  .engagement-chart-panel h2 { margin-bottom:12px; }
  .engagement-chart-panel .engagement-legend,.engagement-chart-panel .engagement-chart-total { margin-top:12px; }
 }
+
+/* A single centered landscape dialog hosts all record analytics. */
+.engagement-report-dialog[open] {
+  position:fixed; inset:0; margin:auto !important;
+  width:min(1320px,92vw); max-width:92vw; max-height:90dvh;
+  box-sizing:border-box; overflow:hidden;
+}
+.engagement-report-head,.engagement-report-controls,.engagement-report-footer { flex-shrink:0; }
+.engagement-report-body { overscroll-behavior:contain; overflow-x:hidden; }
+.engagement-record-body { min-width:0; }
+.engagement-supplementary { border-top:1px solid #dce6f0; margin-top:14px; padding-top:8px; }
+.engagement-supplementary > summary { cursor:pointer; font-size:13px; font-weight:700; padding:8px 0; color:#526c85; }
+.engagement-supplementary[open] > summary { margin-bottom:12px; }
+.engagement-supplementary .engagement-table-scroll { max-height:240px; overflow:auto; }
+@media(max-width:700px) {
+  .engagement-report-dialog[open] { width:96vw; max-width:96vw; max-height:94dvh; }
+  .engagement-report-head {padding:12px;}
+  .engagement-report-head h2 {font-size:18px;}
+  .engagement-report-controls {grid-template-columns:minmax(0,1fr) minmax(100px,.55fr); padding:10px 12px; gap:8px;}
+  .engagement-report-body {padding:0 10px 12px;}
+  .engagement-record-body {padding:10px;}
+  .engagement-report-footer {padding:10px 12px; gap:8px;}
+  .engagement-report-footer label {flex:1;}
+}
+
+.engagement-status-export {width:100%;font-size:12px;}
+.engagement-status-export > summary {cursor:pointer;color:#526c85;padding:2px 0;}
+.engagement-status-export-controls {display:flex;align-items:end;flex-wrap:wrap;gap:10px;padding-top:10px;}
+.engagement-status-export-controls label {min-width:150px;}
+.engagement-report-head {padding:14px 20px;}
+.engagement-report-controls {padding:10px 20px;}
+.engagement-report-footer {padding:10px 20px;}
+.engagement-report-body > [data-report-summary] {margin:10px 0 6px;font-size:12px;}
+@media(max-width:700px) {.engagement-report-head,.engagement-report-controls,.engagement-report-footer{padding:10px 12px;}}

@@ -1,10 +1,10 @@
 # Reporting and Analytics
 
-Original implementation: `feature/reporting-and-analytics` (merged as PR #159). Current local follow-up: `fix/report-export-activity-filters`, based on main `66da3e8`. The follow-up has not been pushed or deployed.
+Original shared reporting implementation: PR #159; Excel/activity follow-up: PR #160. The standalone reporting page has since been retired. Current module entry points are documented in `module-landscape-analytics.md`. Shared calculation, export, authorization, and data utilities remain available.
 
 ## Implemented behavior
 
-The officer portal gains Reporting & Analytics in its existing sidebar and module search. The page reuses the shared dashboard shell and adds Events and Participation, Complaints and Feedback, and Student Council Activities tabs.
+Events and Programs expose record-specific analytics inside their own single floating accordion. Complaints Management exposes complaint-only reports. The former standalone sidebar/search entry and page have been removed. The shared controller and model/export utilities are retained for existing consumers and regression tests; their broader capabilities below describe those shared internals.
 
 - Participation drills through department, program, year and section to a student attendance modal. Filters, breadcrumbs and pagination share one calculated dataset. Student history reuses the existing authorized Tracklist endpoint.
 - The source of attendance status remains the existing participation model. Actual attendance requires time-in, registrations are not attendance, and absent/incomplete percentages stay pending until the selected windows close. Multi-event totals use student-event opportunities and also show distinct attendees.
@@ -90,7 +90,7 @@ No production data was read for tests or written by this change. No production b
 - `usc-admin/complaints/js/complaints.js`
 - `usc-admin/events/js/events.js`
 - `usc-admin/programs/js/programs.js`
-- `usc-admin/reporting/reporting.html`
+- `usc-admin/complaints/complaint-reports.html` (complaint-only embedded report)
 - `usc-admin/shared/js/nav-active.js`
 
 

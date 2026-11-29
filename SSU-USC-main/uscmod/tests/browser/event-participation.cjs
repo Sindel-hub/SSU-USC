@@ -38,7 +38,7 @@ const types = {
   ".svg": "image/svg+xml",
 };
 const firebaseModule = `export const auth={currentUser:{uid:globalThis.TEST_UID,getIdToken:async()=>globalThis.TEST_UID,getIdTokenResult:async()=>({claims:{role:globalThis.TEST_UID==='operator'?'officer':'student'}})}},db={},appCheck=null,functions={};`;
-const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);return {docs:(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row))};}export function onSnapshot(ref,success,error){let last;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>clearInterval(timer);}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
+const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);return {docs:(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row))};}export function onSnapshot(ref,...args){const [success,error]=typeof args[0]==='object'?args.slice(1):args;let last;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>clearInterval(timer);}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, base || "http://localhost");
   if (url.pathname === "/api/management") return api(req, res);
@@ -159,7 +159,7 @@ const server = http.createServer(async (req, res) => {
     });
     page.on("pageerror", (error) => {
       errors.push(error.message);
-      console.log("PAGE ERROR", error.message);
+      console.log("PAGE ERROR", error.stack);
     });
     await page.addInitScript(
       ({ uid, profile }) => {
@@ -602,7 +602,7 @@ const server = http.createServer(async (req, res) => {
     recordId: "report-case",
     createdAtMs: f.now,
   });
-  await officer.goto(base + "/usc-admin/reporting/reporting.html");
+  await officer.goto(base + "/tests/fixtures/reporting-harness.html");
   await officer.evaluate(() =>
     document.documentElement.classList.remove("usc-officer-access-pending"),
   );
@@ -751,16 +751,45 @@ const server = http.createServer(async (req, res) => {
     "PASS: reporting drill-down, student modal, real Excel download, complaint search/empty state, activity audit, responsive layouts. Synthetic database/Auth only.",
   );
   await officer.setViewportSize({width:1440,height:1000});
+  const departmentColors = [
+    ["College of Arts and Sciences","CAS","#142D5C"],
+    ["College of Nursing and Health Sciences","CONHS","#EC4899"],
+    ["College of Engineering","COENG","#DC2626"],
+    ["College of Education","COED","#3B82F6"],
+    ["College of Industrial Technology","CIT","#16A34A"],
+  ];
+  for (const [college, abbreviation] of departmentColors.slice(1)) f.records.set("events/assembly/registrations/chart-"+abbreviation, {
+    fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
+  });
   await officer.unroute('**/shared/engagement-analytics.js*');
-  await officer.evaluate(async()=>{const {mountEngagementAnalytics}=await import('/shared/engagement-analytics.js?phase1=1');const root=document.createElement('section');root.id='phase1Status';document.body.append(root);mountEngagementAnalytics(root,{kind:'events',canGenerate:()=>true}).update([{id:'assembly',title:'Synthetic General Assembly',eventDate:'2026-11-29',status:'Published'}],new Map());});
-  await officer.locator('#phase1Status .engagement-open').click();
-  await officer.locator('.engagement-report-dialog').last().locator('details.engagement-record summary').click();
-  await officer.locator('[data-detailed-analytics="assembly"]').click();
-  const phaseAnalytics=officer.locator('.module-analytics-dialog').last();
+  await officer.goto(base+'/usc-admin/events/events.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+  await officer.locator('#engagementAnalytics .engagement-open').click();
+  const analyticsModal=officer.locator('.engagement-report-dialog');
+  await analyticsModal.locator('details.engagement-record').first().waitFor();
+  assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),0);
+  assert.equal(await officer.locator('dialog[open]').count(),1);
+  assert.equal(await officer.locator('[data-detailed-analytics]').count(),0);
+  const assemblyCard=analyticsModal.locator('[data-report-id="assembly"]');
+  await assemblyCard.locator(':scope > summary').click();
+  const phaseAnalytics=assemblyCard.locator('.module-analytics-panel');
   await phaseAnalytics.locator('select[data-department]').waitFor();
   assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
+  assert.equal(await assemblyCard.locator('.engagement-supplementary').getAttribute('open'),null);
+  const bounds=await analyticsModal.boundingBox();
+  assert.ok(Math.abs(bounds.x+bounds.width/2-720)<2);
+  assert.ok(Math.abs(bounds.y+bounds.height/2-500)<2);
+  assert.ok(bounds.width>=1440*.89 && bounds.height<=1000*.91);
+  for (const [college, abbreviation, color] of departmentColors) {
+    const group=phaseAnalytics.locator('g[data-college="'+college+'"]');
+    assert.equal(await group.locator('rect').getAttribute('fill'),color);
+    assert.ok((await group.textContent()).includes(abbreviation));
+  }
   await phaseAnalytics.locator('path[data-program]').first().click();assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');
-  await phaseAnalytics.locator('g[data-college] rect').first().click();
+  await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"] rect').click();
+  assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'College of Arts and Sciences');
+  for (const [college,,color] of departmentColors) assert.equal(await phaseAnalytics.locator('g[data-college="'+college+'"] rect').getAttribute('fill'),color);
+  assert.equal(await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"]').getAttribute('class'),'');
+  assert.ok((await phaseAnalytics.locator('g[data-college="College of Engineering"]').getAttribute('class')).includes('ma-faded'));
   await phaseAnalytics.locator('g[data-year="4"] rect').click();
   await phaseAnalytics.locator('.ma-program-choice').first().click();
   await phaseAnalytics.locator('[data-section]').first().click();
@@ -774,18 +803,42 @@ const server = http.createServer(async (req, res) => {
   const scopedContents = JSON.stringify(scopedBook.model);
   assert.ok(scopedContents.includes("990001"));
   assert.ok(!scopedContents.includes("Service Program"));
+  assert.ok(!scopedContents.includes("CHART-COENG"));
   await phaseAnalytics.locator('[data-student-search]').fill('not-a-student');assert.ok((await phaseAnalytics.locator('.ma-records').innerText()).includes('No matching students'));
   await phaseAnalytics.locator('[data-back]').click();assert.equal(await phaseAnalytics.locator('[data-section]').count(),1);
+  await officer.locator('[data-report-id="'+createdId+'"] > summary').click();
+  await officer.locator('[data-report-id="'+createdId+'"] [data-department]').waitFor();
+  assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),1);
+  assert.equal(await assemblyCard.getAttribute('open'),null);
+  await assemblyCard.locator(':scope > summary').click();
+  await phaseAnalytics.locator('[data-department]').waitFor();
+  assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');
+  assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
+  await phaseAnalytics.locator('g[data-college="College of Arts and Sciences"] rect').click();
+  await phaseAnalytics.locator('path[data-program]').first().press('Enter');
+  await phaseAnalytics.locator('g[data-year="4"] rect').click();
+  assert.equal(await phaseAnalytics.locator('[data-section]').count(),1);
   await phaseAnalytics.locator('[data-reset]').click();assert.equal(await phaseAnalytics.locator('[data-department]').inputValue(),'');assert.equal(await phaseAnalytics.locator('[data-section]').count(),0);
-  await phaseAnalytics.screenshot({path:path.join(output,'landscape-phaseAnalytics-desktop.png')});
-  await officer.setViewportSize({width:390,height:844});await phaseAnalytics.screenshot({path:path.join(output,'landscape-phaseAnalytics-mobile.png')});
-  await phaseAnalytics.locator('[data-close]').click();
-  await officer.evaluate(async()=>{const {mountModuleAnalytics}=await import('/shared/module-analytics.js');await mountModuleAnalytics('programs',()=>true).open('service');});
-  const programAnalytics=officer.locator('.module-analytics-dialog').last();await programAnalytics.locator('[data-department]').waitFor();assert.ok((await programAnalytics.locator('h2').innerText()).includes('Service Program'));assert.ok(!(await programAnalytics.innerText()).includes('General Assembly'));await programAnalytics.locator('[data-close]').click();
-  await officer.goto(base+'/usc-admin/reporting/reporting.html?module=complaints&embedded=1');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
-  await officer.waitForFunction(()=>document.querySelector('#reportMessage').textContent.startsWith('Updated'));
-  assert.equal(await officer.locator('[data-tab="attendance"]').isVisible(),false);assert.ok((await officer.locator('#reportTable').innerText()).includes('Synthetic reporting concern'));
-  console.log('PASS: landscape phaseAnalytics actual SVG interactions, all-department guard, year-first navigation, section records/search/reset, mobile, isolated complaint report embed.');
+  await analyticsModal.locator('.engagement-report-body').evaluate(el=>el.scrollTop=0);
+  await analyticsModal.screenshot({path:path.join(output,'inline-analytics-desktop.png')});
+  await officer.setViewportSize({width:390,height:844});
+  const mobileBounds=await analyticsModal.boundingBox();assert.ok(mobileBounds.x>=0 && mobileBounds.x+mobileBounds.width<=391);
+  assert.ok(await analyticsModal.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await analyticsModal.screenshot({path:path.join(output,'inline-analytics-mobile.png')});
+  await analyticsModal.locator('.engagement-close').click();
+  await officer.locator('#engagementAnalytics .engagement-open').click();
+  assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),0);
+  await analyticsModal.locator('.engagement-close').click();
+  await officer.goto(base+'/usc-admin/programs/programs.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));await officer.locator('#engagementAnalytics .engagement-open').click();
+  await officer.locator('[data-report-id="service"] > summary').click();
+  const programAnalytics=officer.locator('[data-report-id="service"] .module-analytics-panel');await programAnalytics.locator('[data-department]').waitFor();assert.ok(!(await programAnalytics.innerText()).includes('General Assembly'));assert.equal(await officer.locator('dialog[open]').count(),1);await officer.locator('.engagement-close').click();
+  await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+  await officer.getByRole('button',{name:'Complaint Reports',exact:true}).click();
+  const reportFrame=officer.frameLocator('.complaint-report-dialog iframe');
+  await reportFrame.locator('#reportMessage').filter({hasText:'Updated'}).waitFor();
+  assert.equal(await reportFrame.locator('[data-tab="attendance"]').count(),0);assert.ok((await reportFrame.locator('#reportTable').innerText()).includes('Synthetic reporting concern'));
+  assert.equal(await reportFrame.locator('#reportEvents option').count(),0);
+  console.log('PASS: one centered inline analytics modal, accordion switching/reset, actual department colors/labels, both navigation orders, scoped export, responsive layouts and module-owned complaint reports.');
   console.log("Browser errors:", errors);
   assert.deepEqual(errors, []);
   await browser.close();
