@@ -476,30 +476,7 @@ const server = http.createServer(async (req, res) => {
   );
   await analytics.getByLabel("Close Excel analytics").click();
   await dialog.getByLabel("Close attendance").click();
-  await officer
-    .getByRole("button", {
-      name: "Student Participation Tracklist",
-      exact: true,
-    })
-    .click();
-  const tracklist = officer
-    .locator(".participation-dialog")
-    .filter({ hasText: "Student Participation Tracklist" });
-  await tracklist.locator("[data-view]").selectOption("participation");
-  await tracklist
-    .getByRole("cell", { name: "Completed", exact: true })
-    .waitFor();
-  await tracklist.locator("[data-search]").fill("990001");
-  await tracklist.locator("[data-event]").fill("General Assembly");
-  await tracklist.locator("[data-status]").selectOption("Completed");
-  assert.equal(await tracklist.locator("tbody tr").count(), 1);
-  await tracklist.locator("[data-search]").fill("no-match");
-  await tracklist
-    .getByText("No matching records in the loaded results.")
-    .waitFor();
-  await tracklist.locator("[data-clear]").click();
-  await tracklist.getByRole("button", { name: "View Record" }).waitFor();
-  await tracklist.getByLabel("Close student tracklist").click();
+  assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
   await officer.setViewportSize({ width: 1440, height: 1000 });
   await officer.locator("#scrollToEventFormBtn").click();
   const form = officer.locator("#eventForm");
@@ -830,6 +807,7 @@ const server = http.createServer(async (req, res) => {
   assert.equal(await analyticsModal.locator('details.engagement-record[open]').count(),0);
   await analyticsModal.locator('.engagement-close').click();
   await officer.goto(base+'/usc-admin/programs/programs.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));await officer.locator('#engagementAnalytics .engagement-open').click();
+  assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
   await officer.locator('[data-report-id="service"] > summary').click();
   const programAnalytics=officer.locator('[data-report-id="service"] .module-analytics-panel');await programAnalytics.locator('[data-department]').waitFor();assert.ok(!(await programAnalytics.innerText()).includes('General Assembly'));assert.equal(await officer.locator('dialog[open]').count(),1);await officer.locator('.engagement-close').click();
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
@@ -843,7 +821,7 @@ const server = http.createServer(async (req, res) => {
   assert.deepEqual(errors, []);
   await browser.close();
   console.log(
-    "PASS: stable QR, expand/download, UI registration, identity preview before confirm, high-resolution QR camera decode, time-in/out, history and tracklist filters, camera denial, event publishing/editing, desktop/tablet/mobile. Hardware cameras and live data not used.",
+    "PASS: stable QR, expand/download, UI registration, identity preview before confirm, high-resolution QR camera decode, time-in/out, history, removed module tracklist entry points, camera denial, event publishing/editing, desktop/tablet/mobile. Hardware cameras and live data not used.",
   );
 })()
   .catch(async (error) => {
