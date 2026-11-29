@@ -12,7 +12,40 @@ const text = (value) =>
         char
       ],
   );
-export async function showParticipationHistory(studentUid, source) {
+export function participationSummary(rows, includeIncomplete = false) {
+  const registered = rows.filter(row => row.status !== "Not Registered");
+  const attended = registered.filter(row => row.timeInAtMs != null ||
+    ["Checked In", "Completed", "Incomplete"].includes(row.status)).length;
+  const missed = registered.filter(row => row.status === "Absent").length;
+  const rate = registered.length ? Math.round(attended / registered.length * 100) + "%" : "—";
+  return [
+    ["Registered", registered.length],
+    ["Attended", attended],
+    ["Missed", missed],
+    ...(includeIncomplete ? [["Incomplete", registered.filter(row => row.status === "Incomplete").length]] : []),
+    ["Participation Rate", rate],
+  ];
+}
+
+export function participationStatCards(rows, includeIncomplete) {
+  return participationSummary(rows, includeIncomplete).map(([label, count]) =>
+    `<div class="track-participation-stat"><strong>${count}</strong><span>${label}</span></div>`
+  ).join("");
+}
+
+function academicDetails(snapshot = {}) {
+  return `<dl class="track-participation-academic">${Object.entries({
+    "Student ID": snapshot.studentId,
+    "Student name": snapshot.fullName,
+    College: snapshot.college,
+    Program: snapshot.program,
+    "Year level": snapshot.yearLevel,
+    Section: snapshot.section,
+  }).filter(([, value]) => value).map(([label, value]) =>
+    `<div><dt>${label}</dt><dd>${text(value)}</dd></div>`).join("")}</dl>`;
+}
+
+export async function showParticipationHistory(studentUid, source, { tracklist = false } = {}) {
   const dialog = document.createElement("dialog");
   dialog.className = "participation-dialog";
   dialog.innerHTML =
@@ -29,6 +62,20 @@ export async function showParticipationHistory(studentUid, source) {
       .join("") +
     '</select></label></div><div class="participation-scroll"><table class="participation-table"><thead><tr><th>Event / Program</th><th>Registration</th><th>Time-in / out</th><th>Duration</th><th>Status</th><th>Academic record</th></tr></thead><tbody></tbody></table></div><button type="button" data-more>Load more history</button>';
   styleParticipationDialog(dialog);
+  if (tracklist) {
+    dialog.classList.add("track-participation-history");
+    dialog.querySelector("h2").id = "trackParticipationHistoryTitle";
+    dialog.setAttribute("aria-labelledby", "trackParticipationHistoryTitle");
+    const subtitle = document.createElement("p");
+    subtitle.textContent = "Review your registration and attendance records for school events and programs.";
+    dialog.querySelector("h2").after(subtitle);
+    const stats = dialog.querySelector(".participation-stats");
+    stats.classList.add("track-participation-stats");
+    dialog.querySelector(".participation-dialog-header").after(stats);
+    dialog.querySelector(".participation-scroll").setAttribute("tabindex", "0");
+    dialog.querySelector(".participation-scroll").setAttribute("aria-label", "Participation records");
+    dialog.querySelectorAll("th").forEach(cell => { cell.scope = "col"; });
+  }
   document.body.append(dialog);
   dialog.showModal();
   let rows = [],
@@ -53,10 +100,19 @@ export async function showParticipationHistory(studentUid, source) {
       ? selected
           .map(
             (row) =>
-              `<tr><td>${text(row.eventSnapshot?.title || row.eventId)}<br>${text(row.eventSnapshot?.eventDate)}</td><td>${text(manilaTime(row.registeredAtMs || row.registeredAt))}</td><td>${text(manilaTime(row.timeInAtMs))}<br>${text(manilaTime(row.timeOutAtMs))}</td><td>${text(durationLabel(row.durationMs))}</td><td>${participationBadge(row.status)}</td><td>${text(Object.values(row.academicSnapshot || {}).join(" · "))}</td></tr>`,
+              `<tr><td>${tracklist ? `<strong class="participation-event-title">${text(row.eventSnapshot?.title || row.eventId)}</strong><time>${text(row.eventSnapshot?.eventDate)}</time>` : `${text(row.eventSnapshot?.title || row.eventId)}<br>${text(row.eventSnapshot?.eventDate)}`}</td><td>${text(manilaTime(row.registeredAtMs || row.registeredAt))}</td><td>${text(manilaTime(row.timeInAtMs))}<br>${text(manilaTime(row.timeOutAtMs))}</td><td>${text(durationLabel(row.durationMs))}</td><td>${participationBadge(row.status)}</td><td>${tracklist ? academicDetails(row.academicSnapshot || {}) : text(Object.values(row.academicSnapshot || {}).join(" · "))}</td></tr>`,
           )
           .join("")
       : '<tr><td colspan="6">No participation records found in the loaded history.</td></tr>';
+    if (tracklist) {
+      const labels = [...dialog.querySelectorAll("th")].map(cell => cell.textContent);
+      dialog.querySelectorAll("tbody tr").forEach(row => {
+        if (row.cells.length !== labels.length) return;
+        [...row.cells].forEach((cell, index) => { cell.dataset.label = labels[index]; });
+      });
+      dialog.querySelector(".participation-stats").innerHTML = participationStatCards(rows, true);
+      return;
+    }
     const totals = {
       "Eligible events": rows.length,
       "Registered events": rows.filter((row) => row.status !== "Not Registered")
