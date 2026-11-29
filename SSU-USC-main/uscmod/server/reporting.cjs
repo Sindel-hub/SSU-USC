@@ -142,7 +142,7 @@ function createReportingHandlers({
     const minimal = Object.fromEntries(
       ["college", "program", "yearLevel", "section"].map((k) => [
         k,
-        row[k] || row.academicSnapshot?.[k] || "",
+        row.academicSnapshot?.[k] || row[k] || "",
       ]),
     );
     const anon = hash(uid + ":" + (row.uid || row.studentUid || ""));
@@ -274,10 +274,40 @@ function createReportingHandlers({
             "reportUpdatedAtMs",
           );
           const page = await query.limit(201).get();
-          rows = page.docs
-            .slice(0, 200)
-            .map((doc) => ({ uid: doc.id, ...doc.data() }))
-            .filter((row) => m.matchesScope(row.academicSnapshot || row, f));
+          const academic = (
+            await import("../shared/event-participation-model.mjs")
+          ).academicSnapshot;
+          rows = page.docs.slice(0, 200).map((doc) => {
+            const row = doc.data();
+            const saved = academic(row.academicSnapshot || {});
+            const legacy = academic(row);
+            for (const key of Object.keys(saved)) saved[key] ||= legacy[key];
+            return { ...row, uid: doc.id, academicSnapshot: saved };
+          });
+          const missing = rows.filter((row) =>
+            Object.values(row.academicSnapshot).some((value) => !value),
+          );
+          const ids = [
+            ...new Set(missing.map((row) => id(row.studentUid || row.uid))),
+          ];
+          const refs = ids.map((uid) => db.doc(`users/${uid}`));
+          const profiles = refs.length
+            ? await (db.getAll
+                ? db.getAll(...refs)
+                : Promise.all(refs.map((ref) => ref.get())))
+            : [];
+          const byId = new Map(
+            ids.map((uid, index) => [
+              uid,
+              academic(profiles[index].data() || {}),
+            ]),
+          );
+          for (const row of missing) {
+            const profile = byId.get(row.studentUid || row.uid);
+            for (const key of Object.keys(row.academicSnapshot))
+              row.academicSnapshot[key] ||= profile[key];
+          }
+          rows = rows.filter((row) => m.matchesScope(row.academicSnapshot, f));
           cursor = next(page, data, "reportUpdatedAtMs");
         } else fail("invalid-argument", "Invalid attendance page.");
         return {

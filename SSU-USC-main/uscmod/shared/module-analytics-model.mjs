@@ -39,7 +39,7 @@ export function scopeRows(rows, state = {}) {
 }
 export function attendanceSummary(rows, event, now) {
   const registered = rows.filter((r) => r.registered),
-    attended = registered.filter((r) => r.timeInAtMs != null).length,
+    attended = registered.filter((r) => r.status === "Completed").length,
     closed =
       Number(event.timeOutClosesAtMs) > 0 && now >= event.timeOutClosesAtMs,
     finalized =
@@ -53,7 +53,10 @@ export function attendanceSummary(rows, event, now) {
     absent: finalized
       ? registered.filter((r) => r.status === "Absent").length
       : null,
-    pending: registered.length - attended,
+    incomplete: registered.filter((r) => r.status === "Incomplete").length,
+    pending: registered.filter(
+      (r) => !["Completed", "Incomplete", "Absent"].includes(r.status),
+    ).length,
     attendanceRate: ratio(attended, registered.length),
     absenceRate: finalized
       ? ratio(
@@ -115,7 +118,7 @@ export function yearBreakdown(rows, event, now) {
 export function selectScope(state, type, value, rows) {
   if (type === "college")
     return { college: value, program: "", year: "", section: "" };
-  if (!state.college) return state;
+  if (!state.college && type === "program") return state;
   if (type === "program")
     return {
       ...state,

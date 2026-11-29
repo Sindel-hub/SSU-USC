@@ -1,5 +1,4 @@
 import { hostedManagementCall as call } from "./hosted-management-client.js";
-import { prepareEventEligibility } from "./reporting-capture.js";
 import { allPages } from "./reporting-data.mjs";
 import { attendanceRows, percentage } from "./reporting-model.mjs";
 import {
@@ -31,7 +30,12 @@ const colors = [
 function tooltip(g, total) {
   return `${g.label}: ${g.registered} registered; ${g.attended} attended; ${g.absent == null ? g.pending + " pending" : g.absent + " absent"}; attendance ${percentage(g.attendanceRate)}; share of attendees ${percentage(total ? (g.attended / total) * 100 : null)}`;
 }
-export function mountModuleAnalytics(source, canGenerate, dialog) {
+export function mountModuleAnalytics(
+  source,
+  canGenerate,
+  dialog,
+  focused = false,
+) {
   dialog.classList.add("module-analytics-panel");
   dialog.setAttribute("aria-label", "Detailed participation analytics");
   if (!document.querySelector("link[data-module-analytics]")) {
@@ -45,12 +49,12 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     event,
     rows = [],
     now = 0,
-    complete = false,
     details = false,
     version = 0,
     search = "",
     recordPage = 0,
-    loading = false;
+    loading = false,
+    sort = "academic";
   async function open(id) {
     state = {};
     search = "";
@@ -62,26 +66,6 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     try {
       if (!canGenerate())
         throw Error("Reporting is not included in your assigned permissions.");
-      let population = await allPages(call, {
-        section: "attendance",
-        source,
-        eventId: id,
-        phase: "population",
-      });
-      if (current !== version) return;
-      if (
-        population.event?.eligibilityPolicyVersion === 1 &&
-        !population.complete
-      ) {
-        await prepareEventEligibility(source, id);
-        if (current !== version) return;
-        population = await allPages(call, {
-          section: "attendance",
-          source,
-          eventId: id,
-          phase: "population",
-        });
-      }
       const registrations = await allPages(call, {
         section: "attendance",
         source,
@@ -91,15 +75,8 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       if (current !== version) return;
       event = registrations.event;
       now = registrations.nowMs;
-      complete = population.complete;
       details = registrations.mayViewRecords;
-      rows = attendanceRows(
-        event,
-        population.rows,
-        registrations.rows,
-        now,
-        complete,
-      );
+      rows = attendanceRows(event, [], registrations.rows, now, false);
       loading = false;
       render();
     } catch (e) {
@@ -109,40 +86,53 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       }
     }
   }
-  function bars(groups, type, selected) {
-    const width = Math.max(420, groups.length * 72),
-      max = 100;
-    return `<div class="ma-chart-scroll"><svg viewBox="0 0 ${width} 155" role="group" aria-label="${type} attendance rates">${groups
-      .map((g, i) => {
-        const x = (i * width) / groups.length + 16,
-          w = Math.max(18, width / groups.length - 26),
-          h = g.attendanceRate == null ? 0 : (g.attendanceRate / max) * 90;
-        return `<g role="button" tabindex="0" data-${type}="${esc(g.value)}" aria-label="${esc(tooltip(g))}" ${g.available === false ? 'aria-disabled="true"' : ""} class="${selected && selected !== g.value ? "ma-faded" : ""}"><title>${esc(tooltip(g))}</title><rect x="${x}" y="${112 - Math.max(3, h)}" width="${w}" height="${Math.max(3, h)}" rx="3" fill="${type === "college" ? departmentStyle(g.value).color : selected === g.value ? "#205fd2" : "#68a7e8"}"/><text x="${x + w / 2}" y="${g.available === false ? 80 : 105 - Math.max(3, h)}" text-anchor="middle">${g.available === false ? "N/A" : g.registered === 0 ? "No registrations" : percentage(g.attendanceRate)}</text><text x="${x + w / 2}" y="135" text-anchor="middle">${esc(type === "year" ? g.label.replace(" Year", "") : departmentStyle(g.value).abbreviation)}</text></g>`;
+  function bars(groups, selected) {
+    const max = Math.max(1, ...groups.map((group) => group.registered));
+    return `<div class="ma-count-chart">${groups
+      .map((g) => {
+        const { color, abbreviation } = departmentStyle(g.value);
+        return `<button data-college="${esc(g.value)}" aria-pressed="${selected === g.value}" title="${esc(tooltip(g))}"><span class="ma-pair">${[g.registered, g.attended].map((count, i) => `<span style="height:${(count / max) * 75}%;background:${color};opacity:${i ? 1 : 0.48}"><b>${count}</b></span>`).join("")}</span>${esc(abbreviation)}<small>${percentage(g.attendanceRate)}</small></button>`;
       })
-      .join("")}</svg></div>`;
+      .join("")}</div><small>Light: registered · Dark: attended</small>`;
   }
-  function pie(groups) {
-    const total = groups.reduce((n, g) => n + g.attended, 0);
-    let a = -Math.PI / 2;
-    return `<div class="ma-pie-layout"><svg viewBox="0 0 140 140" role="group" aria-label="Program share of actual attendees">${
-      !total
-        ? '<circle cx="70" cy="70" r="58" fill="#e8eef5"/><text x="70" y="72" text-anchor="middle">No attendees</text>'
-        : groups
-            .map((g, i) => {
-              if (!g.attended) return "";
-              const start = a,
-                end = a + (g.attended / total) * Math.PI * 2;
-              a = end;
-              const x = (t) => 70 + 58 * Math.cos(t),
-                y = (t) => 70 + 58 * Math.sin(t),
-                path =
-                  g.attended === total
-                    ? "M70 12 A58 58 0 1 1 70 128 A58 58 0 1 1 70 12"
-                    : `M70 70 L${x(start)} ${y(start)} A58 58 0 ${end - start > Math.PI ? 1 : 0} 1 ${x(end)} ${y(end)} Z`;
-              return `<path d="${path}" fill="${colors[i % colors.length]}" role="button" tabindex="0" data-program="${esc(g.value)}" aria-label="${esc(tooltip(g, total))}" class="${state.program && state.program !== g.value ? "ma-faded" : ""}"><title>${esc(tooltip(g, total))}</title></path>`;
-            })
-            .join("")
-    }</svg><div class="ma-legend">${groups.map((g, i) => `<button data-program="${esc(g.value)}" aria-pressed="${state.program === g.value}" title="${esc(tooltip(g, total))}"><i style="background:${colors[i % colors.length]}"></i>${esc(g.label)} <strong>${percentage(total ? (g.attended / total) * 100 : null)}</strong></button>`).join("")}</div></div>`;
+
+  function programBars(groups) {
+    const max = Math.max(1, ...groups.map((group) => group.registered));
+    const { color } = departmentStyle(state.college);
+    return (
+      groups
+        .map(
+          (g) =>
+            `<button class="ma-metric-row" data-program="${esc(g.value)}" aria-pressed="${state.program === g.value}"><b>${esc(g.label)}</b><small>${g.registered} registered · ${g.attended} attended · ${percentage(g.attendanceRate)}</small><span class="ma-progress"><i style="width:${(g.registered / max) * 100}%;background:${color};opacity:.48"></i></span><span class="ma-progress"><i style="width:${(g.attended / max) * 100}%;background:${color}"></i></span></button>`,
+        )
+        .join("") || "<p>No registrations.</p>"
+    );
+  }
+
+  function yearBars(groups) {
+    return groups
+      .map(
+        (g) =>
+          `<button class="ma-metric-row" data-year="${esc(g.value)}" aria-pressed="${state.year === g.value}" ${g.available ? "" : "disabled"}><b>${esc(g.label)}</b><small>${g.attended} of ${g.registered} attended · ${percentage(g.attendanceRate)}</small><span class="ma-progress"><i style="width:${g.attendanceRate || 0}%"></i></span></button>`,
+      )
+      .join("");
+  }
+
+  function doughnut(summary) {
+    let start = 0;
+    const counts = [
+      summary.attended,
+      summary.incomplete,
+      summary.absent || 0,
+      summary.pending,
+    ];
+    const stops = counts.map((count, i) => {
+      const end = start + (100 * count) / (summary.registered || 1);
+      const segment = `${colors[i]} ${start}% ${end}%`;
+      start = end;
+      return segment;
+    });
+    return `<div class="ma-doughnut" aria-label="Attendance rate ${percentage(summary.attendanceRate)}" style="background:${summary.registered ? "conic-gradient(" + stops.join(",") + ")" : "#e8eef5"}"><b>${percentage(summary.attendanceRate)}</b></div><div class="ma-status-key">${["Attended", "Incomplete", "Absent", "Pending"].map((label, i) => `<span><i style="background:${colors[i]}"></i>${label}</span>`).join("")}</div>`;
   }
   function render() {
     const collegeRows = scopeRows(rows, { college: state.college }),
@@ -151,7 +141,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         program: state.program,
         year: state.year,
       }),
-      summary = attendanceSummary(collegeRows, event, now),
+      summary = attendanceSummary(scopeRows(rows, state), event, now),
       depts = breakdown(rows, "college", event, now).map((group) => ({
         ...group,
         label: departmentStyle(group.value).name,
@@ -162,7 +152,20 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         event,
         now,
       );
-    dialog.innerHTML = `<div class="ma-summary"><article><span>Registered</span><strong>${summary.registered}</strong><small>${state.college ? esc(state.college) : "All departments"} registrations</small></article><article><span>Attended</span><strong>${summary.attended}</strong><small>${percentage(summary.attendanceRate)} of registered students</small></article><article><span>${summary.finalized ? "Absent" : "Pending Attendance"}</span><strong>${summary.absent ?? summary.pending}</strong><small>${summary.finalized ? percentage(summary.absenceRate) + " of registered students" : "Attendance not finalized"}</small></article></div><nav class="ma-breadcrumb" aria-label="Analytics hierarchy"><button data-crumb="all">All Departments</button>${[
+    dialog.innerHTML = `<div class="ma-overall"><div class="ma-summary">${[
+      ["Registered", summary.registered],
+      ["Attended", summary.attended],
+      ["Absent", summary.absent ?? "N/A"],
+      ["Incomplete", summary.incomplete],
+      ["Pending", summary.pending],
+    ]
+      .map(
+        ([label, count]) =>
+          `<article><span>${label}</span><strong>${count}</strong></article>`,
+      )
+      .join(
+        "",
+      )}</div>${doughnut(summary)}</div><nav class="ma-breadcrumb" aria-label="Analytics hierarchy"><button data-crumb="all">All Departments</button>${[
       "college",
       "program",
       "year",
@@ -175,32 +178,21 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       )
       .join(
         "",
-      )}</nav><div class="ma-grid"><section><h3>Department Analytics</h3><label>Department<select data-department><option value="">All Departments</option>${depts.map((g) => `<option value="${esc(g.value)}" ${state.college === g.value ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>${bars(depts, "college", state.college)}</section><section><h3>Program Analytics</h3>${pie(programs)}</section><section class="${state.college ? "" : "ma-wide"}"><h3>Year Level Analytics</h3>${bars(years, "year", state.year)}</section>${
-      state.college
-        ? `<section><h3>Section Analytics${state.program ? " — " + esc(state.program) : ""}</h3>${
-            !state.year
-              ? "<p>Select a year level to continue.</p>"
-              : !state.program
-                ? `<p>Choose a program for the selected year.</p>${breakdown(
-                    scopeRows(collegeRows, { year: state.year }),
-                    "program",
-                    event,
-                    now,
-                  )
-                    .map(
-                      (g) =>
-                        `<button class="ma-program-choice" data-program="${esc(g.value)}">${esc(g.label)} · ${g.registered} registered · ${g.attended} attended · ${g.sections} sections</button>`,
-                    )
-                    .join("")}`
-                : breakdown(selectedRows, "section", event, now)
-                    .map(
-                      (g) =>
-                        `<button class="ma-section" data-section="${esc(g.value)}" title="${esc(tooltip(g))}"><span>${esc(g.label)}</span><span class="ma-stack"><i style="width:${g.registered ? (g.attended / g.registered) * 100 : 0}%"></i><b style="width:${g.registered ? (g.pending / g.registered) * 100 : 0}%" class="${g.finalized ? "ma-absent" : "ma-pending"}"></b></span><span>${percentage(g.attendanceRate)} attended · ${g.absent ?? g.pending} ${g.finalized ? "absent" : "pending"}</span></button>`,
-                    )
-                    .join("") || "<p>No sections recorded.</p>"
-          }</section>`
+      )}</nav><div class="ma-grid"><section><h3>Department Analytics</h3><label>Department<select data-department><option value="">All Departments</option>${depts.map((g) => `<option value="${esc(g.value)}" ${state.college === g.value ? "selected" : ""}>${esc(g.label)}</option>`).join("")}</select></label>${bars(depts, state.college)}</section>${state.college ? `<section><h3>Program Analytics</h3>${programBars(programs)}</section>` : ""}<section class="${state.college ? "" : "ma-wide"}"><h3>Year Level Analytics</h3>${yearBars(years)}</section>${
+      state.year
+        ? `<section><h3>Section Analytics</h3><div class="ma-table-scroll"><table><thead><tr><th>Section</th><th>Registered</th><th>Attended</th><th>Attendance</th></tr></thead><tbody>${breakdown(
+            selectedRows,
+            "section",
+            event,
+            now,
+          )
+            .map(
+              (g) =>
+                `<tr><td><button data-section="${esc(g.value)}">${esc(g.label)}</button></td><td>${g.registered}</td><td>${g.attended}</td><td>${percentage(g.attendanceRate)}<span class="ma-progress"><i style="width:${g.attendanceRate || 0}%"></i></span></td></tr>`,
+            )
+            .join("")}</tbody></table></div></section>`
         : ""
-    }</div><p class="ma-note">${complete ? "Academic groups use the saved eligible population." : "Historical eligibility is unavailable; these analytics cover recorded registrations only."} Updated ${esc(manilaTime(now))}. Program slices show share of attendees; bars show attendance ÷ registered students.</p>${state.section && state.college ? studentTable() : ""}<footer><button data-reset>Reset Filters</button><button data-export>Generate Report — ${esc(state.section || event.title)}</button><p data-message role="status"></p></footer>`;
+    }</div><p class="ma-note">Totals cover recorded registrations. Attended means attendance completed. Updated ${esc(manilaTime(now))}.</p>${details ? studentTable() : ""}<footer><button data-reset>Reset Filters</button><button data-export>Generate Report — ${esc(state.section || event.title)}</button><p data-message role="status"></p></footer>`;
   }
   function studentTable() {
     if (!details)
@@ -212,8 +204,25 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
           .toLowerCase()
           .includes(search.toLowerCase()),
     );
+    selected.sort((a, b) => {
+      const keys =
+        sort === "name"
+          ? ["fullName", "studentId"]
+          : ["college", "program", "yearLevel", "section", "fullName"];
+      return (
+        keys
+          .map((key) =>
+            String(a[key] || "").localeCompare(
+              String(b[key] || ""),
+              undefined,
+              { numeric: true },
+            ),
+          )
+          .find(Boolean) || 0
+      );
+    });
     const visible = selected.slice(recordPage * 50, recordPage * 50 + 50);
-    return `<section class="ma-records"><h3>${esc(state.section)} attendance records</h3><label>Search student<input data-student-search type="search" value="${esc(search)}" placeholder="Student name or ID"></label><div class="ma-table-scroll"><table><thead><tr>${["Student ID", "Full name", "Department", "Program", "Year", "Section", "Registration", "Registered at", "Time-in", "Time-out", "Duration", "Status"].map((v) => `<th>${v}</th>`).join("")}</tr></thead><tbody>${visible.map((r) => `<tr>${[r.studentId, r.fullName, r.college, r.program, r.yearLevel, r.section, r.registered ? "Registered" : "Not Registered", manilaTime(r.registeredAtMs), manilaTime(r.timeInAtMs), manilaTime(r.timeOutAtMs), durationLabel(r.durationMs), r.status].map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="12">No matching students.</td></tr>'}</tbody></table></div><p>${selected.length} matching students · Page ${recordPage + 1} of ${Math.max(1, Math.ceil(selected.length / 50))}</p><button data-record-page="-1" ${recordPage === 0 ? "disabled" : ""}>Previous</button><button data-record-page="1" ${(recordPage + 1) * 50 >= selected.length ? "disabled" : ""}>Next</button><button data-back>Back to analytics</button></section>`;
+    return `<section class="ma-records"><h3>${esc(state.section || state.program || "Student")} participation records</h3><label>Search student<input data-student-search type="search" value="${esc(search)}" placeholder="Student name or ID"></label><label>Sort records<select data-record-sort><option value="academic" ${sort === "academic" ? "selected" : ""}>Academic classification</option><option value="name" ${sort === "name" ? "selected" : ""}>Student name</option></select></label><div class="ma-table-scroll"><table><thead><tr>${["Student ID", "Full name", "Department", "Program", "Year", "Section", "Registration", "Registered at", "Time-in", "Time-out", "Duration", "Status"].map((v) => `<th>${v}</th>`).join("")}</tr></thead><tbody>${visible.map((r) => `<tr>${[r.studentId, r.fullName, r.college, r.program, r.yearLevel, r.section, r.registered ? "Registered" : "Not Registered", manilaTime(r.registeredAtMs), manilaTime(r.timeInAtMs), manilaTime(r.timeOutAtMs), durationLabel(r.durationMs), r.status].map((v) => `<td>${esc(v)}</td>`).join("")}</tr>`).join("") || '<tr><td colspan="12">No matching students.</td></tr>'}</tbody></table></div><p>${selected.length} matching students · Page ${recordPage + 1} of ${Math.max(1, Math.ceil(selected.length / 50))}</p><button data-record-page="-1" ${recordPage === 0 ? "disabled" : ""}>Previous</button><button data-record-page="1" ${(recordPage + 1) * 50 >= selected.length ? "disabled" : ""}>Next</button>${state.section ? "<button data-back>Back to analytics</button>" : ""}</section>`;
   }
   dialog.addEventListener("click", async (e) => {
     const button = e.target.closest(
@@ -243,12 +252,43 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         button.hasAttribute("data-" + k),
       );
       if (button.getAttribute("aria-disabled") === "true") return;
-      if (!state.college && type !== "college") {
-        dialog.querySelector(".ma-note").textContent =
-          button.getAttribute("aria-label") || button.title;
+      const next = selectScope(state, type, button.dataset[type], rows);
+      const parent = dialog.closest("dialog.ma-modal");
+      if (type === "program" && parent && !focused) {
+        const modal = document.createElement("dialog");
+        modal.className = "ma-modal";
+        modal.setAttribute(
+          "aria-label",
+          next.program === "__missing__"
+            ? "Unrecorded program analytics"
+            : next.program,
+        );
+        modal.innerHTML =
+          '<header><button type="button" aria-label="Close program analytics">×</button><h2>Program Analytics</h2></header><div></div>';
+        document.body.append(modal);
+        const controller = mountModuleAnalytics(
+          source,
+          canGenerate,
+          modal.lastElementChild,
+          true,
+        );
+        modal.querySelector("button").onclick = () => modal.close();
+        modal.addEventListener(
+          "close",
+          () => {
+            controller.dispose();
+            parent.classList.remove("ma-suspended");
+            modal.remove();
+            button.focus({ preventScroll: true });
+          },
+          { once: true },
+        );
+        modal.showModal();
+        parent.classList.add("ma-suspended");
+        controller.showSnapshot({ state: next, event, rows, now, details });
         return;
       }
-      state = selectScope(state, type, button.dataset[type], rows);
+      state = next;
     }
     search = "";
     recordPage = 0;
@@ -264,9 +304,15 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     }
   });
   dialog.addEventListener("change", (e) => {
+    if (e.target.matches("[data-record-sort]")) {
+      sort = e.target.value;
+      recordPage = 0;
+      render();
+    }
     if (e.target.matches("[data-department]")) {
       state = selectScope(state, "college", e.target.value);
       search = "";
+      recordPage = 0;
       render();
     }
   });
@@ -286,8 +332,8 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     const reportEvent = event,
       reportState = { ...state },
       reportNow = now,
-      reportComplete = complete,
-      reportDetails = details;
+      reportDetails = details,
+      reportSearch = search.trim().toLowerCase();
     const msg = dialog.querySelector("[data-message]"),
       button = dialog.querySelector("[data-export]");
     button.disabled = true;
@@ -333,9 +379,10 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
             .join(" · "),
           actor: audit.generatedBy,
           atMs: audit.atMs,
-          complete: reportComplete,
+          complete: false,
           closed: attendanceSummary(selected, reportEvent, reportNow).finalized,
           details: reportDetails,
+          activityAttendance: { ...reportState, search: reportSearch },
         }),
         data = await workbook.xlsx.writeBuffer(),
         url = URL.createObjectURL(
@@ -362,9 +409,44 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   }
   return {
     open,
+    showSnapshot(snapshot) {
+      ({ state, event, rows, now, details } = snapshot);
+      render();
+    },
     dispose() {
       version++;
       dialog.replaceChildren();
     },
   };
+}
+
+export function openActivityAnalytics(
+  parent,
+  trigger,
+  source,
+  id,
+  canGenerate,
+) {
+  const modal = document.createElement("dialog");
+  modal.className = "ma-modal";
+  modal.setAttribute("aria-label", "Activity data analytics");
+  modal.innerHTML =
+    '<header><button type="button" aria-label="Close data analytics">×</button><h2>Data Analytics</h2></header><div></div>';
+  document.body.append(modal);
+  const panel = modal.lastElementChild;
+  const controller = mountModuleAnalytics(source, canGenerate, panel);
+  modal.querySelector("button").onclick = () => modal.close();
+  modal.addEventListener(
+    "close",
+    () => {
+      controller.dispose();
+      parent.classList.remove("ma-suspended");
+      modal.remove();
+      trigger.focus({ preventScroll: true });
+    },
+    { once: true },
+  );
+  modal.showModal();
+  parent.classList.add("ma-suspended");
+  controller.open(id);
 }

@@ -1,5 +1,6 @@
 import {
   attendanceStatistics,
+  ratio,
   complaintMetrics,
   complaintBreakdown,
 } from "./reporting-model.mjs";
@@ -27,6 +28,7 @@ export function buildReportingWorkbook(
     eventSummaries = [],
     completionTrend = [],
     reportEvents = [],
+    activityAttendance = null,
   },
 ) {
   if (rows.length > MAX_EXCEL_ROWS)
@@ -102,12 +104,28 @@ export function buildReportingWorkbook(
     ws.autoFilter.to = { row: ws.rowCount, column: ws.columnCount };
   }
   const summary = sheet(
-    type === "attendance" ? "Attendance Summary" : "Report Summary",
+    activityAttendance
+      ? "Summary"
+      : type === "attendance"
+        ? "Attendance Summary"
+        : "Report Summary",
     ["Metric", "Value"],
     [52, 60],
   );
   if (type === "attendance") {
     const stats = attendanceStatistics(rows, { complete, closed });
+    if (activityAttendance) {
+      stats.attended = stats.completed;
+      stats.attendanceRate = ratio(stats.completed, stats.registered);
+      stats.uniqueAttendees = new Set(
+        rows.filter((row) => row.status === "Completed").map((row) => row.uid),
+      ).size;
+      summary.addRow([
+        "Pending attendance",
+        rows.filter((row) => ["Registered", "Checked In"].includes(row.status))
+          .length,
+      ]);
+    }
     for (const [label, key] of [
       ["Eligible student-event opportunities", "eligible"],
       ["Registered student-event records", "registered"],
@@ -181,7 +199,7 @@ export function buildReportingWorkbook(
       "Completed",
       "Incomplete",
       "Absent",
-      "Participation rate",
+      activityAttendance ? "Attendance rate" : "Participation rate",
     ]);
     const groups = new Map();
     for (const row of rows) {
@@ -198,74 +216,119 @@ export function buildReportingWorkbook(
       a.localeCompare(b),
     )) {
       const s = attendanceStatistics(group, { complete, closed }),
+        attended = activityAttendance ? s.completed : s.attended,
+        rate = activityAttendance
+          ? ratio(s.completed, s.registered)
+          : s.participationRate,
         r = breakdown.addRow([
           ...JSON.parse(key).map(safe),
           s.eligible ?? "N/A",
           s.registered,
-          s.attended,
+          attended,
           s.completed,
           s.incomplete,
           s.absent,
-          s.participationRate == null ? "N/A" : s.participationRate / 100,
+          rate == null ? "N/A" : rate / 100,
         ]);
       r.getCell(11).numFmt = "0.00%";
     }
     if (details) {
-      const ws = sheet(
-        "Individual Attendance Records",
-        [
-          "No.",
-          "Student ID",
-          "Full Name",
-          "Department",
-          "Program",
-          "Year Level",
-          "Section",
-          "Event / Program",
-          "Event Date",
-          "Venue",
-          "Registration Date and Time",
-          "Time-in",
-          "Time-out",
-          "Attendance Duration",
-          "Participation Status",
-          "Time-in Officer UID",
-          "Time-out Officer UID",
-        ],
-        [8, 22, 32, 35, 38, 18, 18, 36, 24, 36, 26, 26, 26, 22, 22, 32, 32],
-      );
-      const sorted = [...rows].sort(
-        (a, b) =>
-          ["college", "program", "yearLevel", "section", "fullName"]
-            .map((k) => safe(a[k]).localeCompare(safe(b[k])))
-            .find((n) => n) || 0,
-      );
-      sorted.forEach((r, i) => {
-        const line = ws.addRow([
-          i + 1,
-          safe(r.studentId),
-          safe(r.fullName),
-          safe(r.college),
-          safe(r.program),
-          safe(r.yearLevel),
-          safe(r.section),
-          safe(r.eventTitle),
-          eventDateCell(r.eventDate),
-          safe(r.eventVenue) || "Not recorded",
-          excelDate(r.registeredAtMs),
-          excelDate(r.timeInAtMs),
-          excelDate(r.timeOutAtMs),
-          r.durationMs == null ? null : r.durationMs / 86400000,
-          safe(r.status),
-          safe(r.timeInOfficerUid),
-          safe(r.timeOutOfficerUid),
-        ]);
-        line.getCell(2).numFmt = "@";
-        line.getCell(9).numFmt = "mmm d, yyyy";
-        for (const c of [11, 12, 13])
-          line.getCell(c).numFmt = "mmm d, yyyy h:mm AM/PM";
-        line.getCell(14).numFmt = "[h]:mm";
-      });
+      function attendanceSheet(name, records) {
+        const ws = sheet(
+          name,
+          [
+            "No.",
+            "Student ID",
+            "Full Name",
+            "Department",
+            "Program",
+            "Year Level",
+            "Section",
+            "Event / Program",
+            "Event Date",
+            "Venue",
+            "Registration Date and Time",
+            "Time-in",
+            "Time-out",
+            "Attendance Duration",
+            "Participation Status",
+            "Time-in Officer UID",
+            "Time-out Officer UID",
+          ],
+          [8, 22, 32, 35, 38, 18, 18, 36, 24, 36, 26, 26, 26, 22, 22, 32, 32],
+        );
+        const sorted = [...records].sort(
+          (a, b) =>
+            ["college", "program", "yearLevel", "section", "fullName"]
+              .map((k) => safe(a[k]).localeCompare(safe(b[k])))
+              .find((n) => n) || 0,
+        );
+        sorted.forEach((r, i) => {
+          const line = ws.addRow([
+            i + 1,
+            safe(r.studentId),
+            safe(r.fullName),
+            safe(r.college),
+            safe(r.program),
+            safe(r.yearLevel),
+            safe(r.section),
+            safe(r.eventTitle),
+            eventDateCell(r.eventDate),
+            safe(r.eventVenue) || "Not recorded",
+            excelDate(r.registeredAtMs),
+            excelDate(r.timeInAtMs),
+            excelDate(r.timeOutAtMs),
+            r.durationMs == null ? null : r.durationMs / 86400000,
+            safe(r.status),
+            safe(r.timeInOfficerUid),
+            safe(r.timeOutOfficerUid),
+          ]);
+          line.getCell(2).numFmt = "@";
+          line.getCell(9).numFmt = "mmm d, yyyy";
+          for (const c of [11, 12, 13])
+            line.getCell(c).numFmt = "mmm d, yyyy h:mm AM/PM";
+          line.getCell(14).numFmt = "[h]:mm";
+        });
+        return ws;
+      }
+      const records = activityAttendance
+        ? rows.filter(
+            (row) =>
+              row.status === "Completed" &&
+              (!activityAttendance.search ||
+                `${row.fullName} ${row.studentId}`
+                  .toLowerCase()
+                  .includes(activityAttendance.search)),
+          )
+        : rows;
+      const ws = attendanceSheet("Individual Attendance Records", records);
+      if (activityAttendance && !activityAttendance.section) {
+        const keys = activityAttendance.year
+          ? [activityAttendance.program ? "section" : "program"]
+          : activityAttendance.college || activityAttendance.program
+            ? ["yearLevel"]
+            : ["college", "yearLevel"];
+        for (const key of keys) {
+          const grouped = new Map();
+          for (const row of records) {
+            const label = row[key] || "Not recorded";
+            if (!grouped.has(label)) grouped.set(label, []);
+            grouped.get(label).push(row);
+          }
+          for (const [label, group] of grouped) {
+            const prefix =
+              key === "yearLevel" ? "Year" : key === "college" ? "Dept" : key;
+            const clean = label
+              .replace(/[\[\]:*?\/\\]/g, " ")
+              .trim()
+              .replace(/^'+|'+$/g, "");
+            attendanceSheet(
+              `${book.worksheets.length} ${prefix} ${clean}`.slice(0, 31),
+              group,
+            );
+          }
+        }
+      }
       ws.addConditionalFormatting({
         ref: `O7:O${Math.max(7, ws.rowCount)}`,
         rules: [

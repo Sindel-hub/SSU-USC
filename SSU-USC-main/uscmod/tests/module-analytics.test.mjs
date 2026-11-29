@@ -52,9 +52,10 @@ const rows = [
 test("registered attendance denominator includes missing time-out, not unregistered eligible students", () => {
   const s = attendanceSummary(rows, event, 3000);
   assert.equal(s.registered, 3);
-  assert.equal(s.attended, 2);
+  assert.equal(s.attended, 1);
+  assert.equal(s.incomplete, 1);
   assert.equal(s.absent, 1);
-  assert.equal(s.attendanceRate, (2 / 3) * 100);
+  assert.equal(s.attendanceRate, (1 / 3) * 100);
   assert.equal(s.finalized, true);
 });
 test("upcoming and ongoing windows show pending, and legacy records never invent absences", () => {
@@ -77,9 +78,9 @@ test("both navigation orders preserve the same year/program/section cohort", () 
   assert.equal(breakdown(scopeRows(rows, a), "section", event, 3000).length, 2);
   assert.equal(scopeRows(rows, selectScope(a, "section", "4A")).length, 1);
 });
-test("all-department program/year taps cannot activate section navigation and changing department clears child selections", () => {
+test("university-wide years remain selectable and changing department clears child selections", () => {
   assert.deepEqual(selectScope({}, "program", "BSIT"), {});
-  assert.deepEqual(selectScope({}, "year", "4"), {});
+  assert.deepEqual(selectScope({}, "year", "4"), { year: "4", section: "" });
   assert.deepEqual(
     selectScope(
       { college: "CAS", program: "BSIT", year: "4", section: "4A" },
@@ -96,7 +97,7 @@ test("year slots distinguish unavailable, no registrations, and registered non-a
   assert.equal(years[0].registered, 0);
   assert.equal(years[0].attendanceRate, null);
   assert.equal(years[3].registered, 3);
-  assert.equal(years[3].attendanceRate, (2 / 3) * 100);
+  assert.equal(years[3].attendanceRate, (1 / 3) * 100);
 });
 
 test("switching to a program without the selected year clears that incompatible year", () => {
