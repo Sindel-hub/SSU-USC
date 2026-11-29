@@ -849,3 +849,8 @@ if (reportingRecordId && /^[\w-]{1,128}$/.test(reportingRecordId)) {
     }
   } catch(error) { console.warn('Complaint record is unavailable for this account.',error); }
 }
+
+const complaintReportButton=document.createElement('button');complaintReportButton.type='button';complaintReportButton.textContent='Complaint Reports';complaintReportButton.dataset.rbacPermission='reports.generate';
+(document.getElementById('complaintAnalyticsSummary')?.parentElement||document.querySelector('.main')).append(complaintReportButton);
+complaintReportButton.addEventListener('click',()=>{const dialog=document.createElement('dialog');dialog.className='complaint-report-dialog';dialog.setAttribute('aria-label','Complaint reports');dialog.innerHTML='<button type="button" aria-label="Close complaint reports">Close ×</button><iframe title="Complaint reports and analytics"></iframe>';dialog.querySelector('iframe').src='../reporting/reporting.html?module=complaints&embedded=1';dialog.querySelector('button').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();});
+const reportsStyle=document.createElement('link');reportsStyle.rel='stylesheet';reportsStyle.href='../../shared/module-analytics.css';document.head.append(reportsStyle);

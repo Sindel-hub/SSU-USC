@@ -1,0 +1,15 @@
+# Module-specific landscape analytics — Phase 1
+
+The Events and Programs status/pie overview remains in each original module. Each record in its existing floating detailed-report list now has View Detailed Analytics. That opens one landscape attendance dialog bound to the source module and that record ID; registrations are never combined across events/programs.
+
+The three cards use registered students as denominator. A valid time-in counts as attended even without time-out; source participation statuses remain unchanged. Absences remain pending until the attendance window closes and monitored records can actually be finalized. Missing legacy eligibility/monitoring is not reconstructed.
+
+Department bars and dropdown synchronize. Programs use directly interactive SVG pie slices and a scrollable keyboard-accessible legend, including programs with zero attendees. Years use clickable vertical bars, with N/A for unavailable levels and a separate No registrations label for known cohorts without registrations. Section bars stack attended versus absent/pending counts. Program-first and year-first navigation converge on the same section cohort. Overall mode never exposes sections or individual records. Parent changes clear incompatible selections. Breadcrumbs, reset, student search, 50-row record pagination, and the existing scoped export entry point remain in the dialog.
+
+Complaint Reports is accessible directly in Complaints Management. A floating complaint-only embedded view reuses the existing reporting controller; event/program navigation and data feeds are excluded from that view. Complaint analytics and case-management behavior are otherwise unchanged. The existing central reporting page remains available for compatibility; it is no longer required to reach module-specific reports.
+
+No attendance, QR, Tracklist, permissions, security rules, indexes, database structure, or source records are changed. The existing export builder is reused without an advanced-formatting overhaul. Backend reporting permissions remain authoritative. Officers without individual-record permission see aggregate analytics only.
+
+Validation: 156 targeted automated tests passed, plus JavaScript syntax and isolated staging build. Browser tests use actual pages and HTTP handlers over synthetic Auth/database fixtures: overview-to-individual modal entry, direct chart clicks, overall-view restrictions, year-first navigation, section records/search/back/reset, independent program source, complaint-only embedding, responsive layouts, and existing registration/QR/time-in/out flows. Signed-in live staging acceptance remains unverified; hardware camera testing and unrelated pre-existing account/Gmail suite failures are outside this phase.
+
+Files: shared/module-analytics.js, shared/module-analytics-model.mjs, shared/module-analytics.css, shared/engagement-analytics.js, shared/reporting.js, usc-admin/complaints/js/complaints.js, tests/module-analytics.test.mjs, tests/browser/event-participation.cjs, package.json, and this document.
