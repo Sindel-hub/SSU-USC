@@ -1,12 +1,13 @@
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { auth } from "../firebase/firebase-config.js";
-import { showParticipationHistory } from "./participation-history.js";
+import { participationStatCards, participationSummary, showParticipationHistory } from "./participation-history.js";
 const authorized = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 const host = document.getElementById("myStudentQR");
 const message = document.getElementById("studentQRMessage");
 async function loadParticipationOverview(uid) {
   const counter = document.getElementById("overviewEventParticipation");
-  if (!counter) return;
+  const stats = document.getElementById("trackParticipationStats");
+  if (!counter && !stats) return;
   try {
     const records = new Map();
     let after = null;
@@ -17,11 +18,12 @@ async function loadParticipationOverview(uid) {
       after = page.next;
     } while (after);
     const rows = [...records.values()];
-    const attended = rows.filter(row => row.timeInAtMs != null || ["Checked In", "Completed", "Incomplete"].includes(row.status)).length;
-    counter.textContent = `${String(attended).padStart(2, "0")} / ${String(rows.length).padStart(2, "0")}`;
-  } catch (error) {
-    counter.textContent = "Unavailable";
-    counter.title = error.message;
+    const [, attended] = participationSummary(rows);
+    if (counter) counter.textContent = `${String(attended[1]).padStart(2, "0")} / ${String(rows.length).padStart(2, "0")}`;
+    if (stats) stats.innerHTML = participationStatCards(rows);
+  } catch {
+    if (counter) counter.textContent = "Unavailable";
+    if (stats) stats.textContent = "Participation summary unavailable. You can still open your history to try again.";
   }
 }
 if (authorized === true && auth.currentUser) {
@@ -89,4 +91,4 @@ if (authorized === true && auth.currentUser) {
 }
 document
   .getElementById("studentParticipationHistory")
-  ?.addEventListener("click", () => showParticipationHistory());
+  ?.addEventListener("click", () => showParticipationHistory(undefined, undefined, { tracklist: true }));
