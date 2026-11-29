@@ -846,6 +846,12 @@ const server = http.createServer(async (req, res) => {
   await assemblyCard.locator("[data-view-analytics]").click();
   const phaseAnalytics = officer.getByRole("dialog", { name: "Activity data analytics" });
   await phaseAnalytics.locator("[data-department]").waitFor();
+  await phaseAnalytics.evaluate(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  const analyticsBounds = await phaseAnalytics.boundingBox();
+  assert.ok(Math.abs(analyticsBounds.x + analyticsBounds.width / 2 - 720) < 2);
+  assert.ok(Math.abs(analyticsBounds.y + analyticsBounds.height / 2 - 500) < 2);
   assert.equal(await phaseAnalytics.locator("[data-program]").count(), 0);
   assert.equal(await phaseAnalytics.locator("[data-section]").count(), 0);
   for (const [college, abbreviation, color] of departmentColors) {
@@ -858,7 +864,10 @@ const server = http.createServer(async (req, res) => {
   await phaseAnalytics.locator("[data-program]").first().click();
   await phaseAnalytics.locator('[data-year="4"]').click();
   await phaseAnalytics.locator("[data-section]").first().click();
-  assert.ok((await phaseAnalytics.locator(".ma-records:not(.ma-live)").innerText()).includes("990001"));
+  const records = phaseAnalytics.locator(".ma-records");
+  assert.equal(await records.locator('[data-academic-filter="college"]').inputValue(), "");
+  await records.locator('[data-academic-filter="college"]').selectOption("College of Arts and Sciences");
+  assert.ok((await records.innerText()).includes("990001"));
   const scopedDownload = officer.waitForEvent("download");
   await phaseAnalytics.locator('[data-export="attendees"]').click();
   const scopedBook = new ExcelJS.Workbook();
@@ -869,15 +878,19 @@ const server = http.createServer(async (req, res) => {
   assert.ok(!scopedContents.includes("Service Program"));
   assert.ok(!scopedContents.includes("CHART-COENG"));
   await phaseAnalytics.locator("[data-student-search]").fill("not-a-student");
-  assert.ok((await phaseAnalytics.locator(".ma-records:not(.ma-live)").innerText()).includes("No matching students"));
+  assert.ok((await records.innerText()).includes("No matching students"));
   await phaseAnalytics.locator("[data-reset]").click();
   assert.equal(await phaseAnalytics.locator("[data-department]").inputValue(), "");
+  assert.equal(await records.locator('[data-academic-filter="college"]').inputValue(), "College of Arts and Sciences");
+  await records.locator("[data-clear-records]").click();
   assert.equal(await phaseAnalytics.locator("[data-section]").count(), 0);
   await phaseAnalytics.evaluate(dialog => { dialog.scrollTop = 0; });
   await phaseAnalytics.screenshot({ path: path.join(output, "participation-analytics-desktop.png") });
   await officer.setViewportSize({width:390,height:844});
   const mobileBounds = await phaseAnalytics.boundingBox();
   assert.ok(mobileBounds.x >= 0 && mobileBounds.x + mobileBounds.width <= 391);
+  assert.ok(Math.abs(mobileBounds.x + mobileBounds.width / 2 - 195) < 2);
+  assert.ok(Math.abs(mobileBounds.y + mobileBounds.height / 2 - 422) < 2);
   assert.ok(await phaseAnalytics.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   await phaseAnalytics.screenshot({ path: path.join(output, "participation-analytics-mobile.png") });
   await phaseAnalytics.getByRole("button", { name: "Back to Detailed Report" }).click();

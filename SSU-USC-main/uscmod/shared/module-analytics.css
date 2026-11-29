@@ -235,9 +235,6 @@
   align-items: center;
   margin: 10px 0;
 }
-.ma-records [data-back] {
-  margin-top: 12px;
-}
 .complaint-report-dialog {
   width: min(1200px, 96vw);
   height: 90dvh;
@@ -455,7 +452,7 @@ dialog.ma-suspended::backdrop {
   flex-direction: column;
   justify-content: center;
   padding: 12px;
-  min-height: 88px;
+  min-height: 68px;
   background: #f6f9fd;
   border: 1px solid var(--ma-line);
   border-radius: 12px;
@@ -477,7 +474,7 @@ dialog.ma-suspended::backdrop {
 .module-analytics-panel .ma-grid { gap: 14px; }
 .module-analytics-panel .ma-grid > section {
   min-width: 0;
-  padding: 16px;
+  padding: 14px;
   border: 1px solid var(--ma-line);
   border-radius: 14px;
   background: #fff;
@@ -538,14 +535,20 @@ dialog.ma-modal { box-sizing: border-box; }
 }
 
 dialog.ma-modal {
+  position: fixed;
+  inset: 0;
+  margin: auto !important;
   width: min(1320px, calc(100vw - 40px));
-  max-height: calc(100dvh - 48px);
+  height: min(900px, calc(100dvh - 120px));
+  max-height: calc(100dvh - 120px);
+  overflow: auto;
+  overscroll-behavior: contain;
   font-family: Arial, sans-serif;
 }
 .module-analytics-panel .ma-overall { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
 .module-analytics-panel .ma-breadcrumb:empty { display: none; }
 .module-analytics-panel .ma-overall + .ma-breadcrumb:empty + .ma-grid { margin-top: 16px; }
-.module-analytics-panel .ma-pair { height: clamp(140px, 19vh, 205px); }
+.module-analytics-panel .ma-pair { height: clamp(116px, 15vh, 172px); }
 .module-analytics-panel .ma-pair span { width: clamp(16px, 3vw, 40px); }
 .module-analytics-panel .ma-count-chart button { flex-basis: 72px; }
 .module-analytics-panel .ma-metric-row .ma-progress { height: 12px; }
@@ -570,7 +573,7 @@ dialog.ma-modal {
   gap: 16px;
 }
 .ma-program-pie {
-  width: min(100%, 224px);
+  width: min(100%, 200px);
   aspect-ratio: 1;
   border-radius: 50%;
   margin: 8px auto 12px;
@@ -603,10 +606,12 @@ dialog.ma-modal {
 }
 .ma-section-bar { width: 100%; grid-template-columns: minmax(38px, auto) minmax(0, 1fr) auto; margin: 6px 0; }
 .ma-section-bar .ma-progress { margin: 0; }
-.module-analytics-panel .ma-year-chart .ma-pair { height: clamp(82px, 12vh, 132px); }
+.module-analytics-panel .ma-year-chart .ma-pair { height: clamp(76px, 10vh, 112px); }
+.module-analytics-panel .ma-year-chart .ma-pair span { width: clamp(32px, 6vw, 72px); }
 .module-analytics-panel .ma-count-chart [aria-pressed="false"] { opacity: .66; }
 .module-analytics-panel .ma-count-chart:not(:has([aria-pressed="true"])) [aria-pressed="false"] { opacity: 1; }
-.module-analytics-panel .ma-breadcrumb { color: #255987; margin: 0 0 12px; }
+.ma-scope-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
+.module-analytics-panel .ma-breadcrumb { color: #255987; margin: 0; }
 .module-analytics-panel .ma-breadcrumb [aria-current] { font-weight: 700; }
 
 dialog.ma-modal > header {
@@ -628,21 +633,85 @@ dialog.ma-modal > header button, .ma-report-back {
   cursor: pointer;
 }
 .module-analytics-panel .ma-summary { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.ma-records {
+  margin-top: 26px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ma-line);
+}
+.ma-record-head,
+.ma-record-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.module-analytics-panel .ma-record-head h3 { margin: 0; font-size: 17px; }
 .ma-record-filters {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px 12px;
+  margin: 14px 0 16px;
 }
-.ma-record-filters :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; }
-.ma-records.ma-live { margin-block: 16px; }
-.ma-live [data-live-message] { color: #526a80; }
-.module-analytics-panel .ma-records :is(th, td) { white-space: normal; }
-.module-analytics-panel .ma-records table { min-width: 760px; }
-.module-analytics-panel .ma-records:not(.ma-live) table { min-width: 1080px; }
+.ma-record-filters .ma-record-search { grid-column: span 2; }
+.module-analytics-panel .ma-record-filters label {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  color: var(--ma-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+body .module-analytics-panel .ma-record-filters :is(input, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #cddbe8 !important;
+  border-radius: 6px !important;
+  background: #fff !important;
+  box-shadow: none !important;
+  color: var(--ma-ink) !important;
+  font: 400 13px Arial, sans-serif !important;
+}
+.module-analytics-panel .ma-records .ma-table-scroll {
+  max-height: none;
+  border-top: 1px solid var(--ma-line);
+}
+.module-analytics-panel .ma-records table { min-width: 880px; font-size: 13px; }
+.module-analytics-panel .ma-records :is(th, td) {
+  vertical-align: top;
+  padding: 10px;
+  line-height: 1.4;
+  white-space: normal;
+}
+body .module-analytics-panel .ma-records thead th {
+  background: #f4f8fc !important;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+.module-analytics-panel .ma-records tbody th { background: transparent; min-width: 110px; }
+.module-analytics-panel .ma-records tbody td:nth-child(2) { min-width: 160px; }
+.module-analytics-panel .ma-records tbody tr:hover { background: #f7faff; }
+.module-analytics-panel .ma-records td small,
+.module-analytics-panel .ma-records th small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ma-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+.ma-record-pagination { margin-top: 10px; }
+.ma-record-pagination p { margin: 0; color: var(--ma-muted); font-size: 12px; }
+.ma-record-pagination > div { display: flex; gap: 6px; }
+.ma-record-pagination button:disabled { opacity: .5; cursor: default; }
 @media (max-width: 700px) {
   .module-analytics-panel .ma-summary article { padding: 8px; }
   dialog.ma-modal > header .ma-report-back { padding: 8px; font-size: 12px; }
+  .ma-record-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .module-analytics-panel footer { flex-wrap: wrap; }
 }
 
 body:has(dialog.ma-modal[open]) { overflow: hidden !important; }
