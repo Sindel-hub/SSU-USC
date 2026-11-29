@@ -43,8 +43,13 @@ export function buildParticipationWorkbook(
   const summary = book.addWorksheet("Summary");
   summary.columns = [{ width: 32 }, { width: 75 }];
   summary.addRows([
-    ["Event participation analytics", event.title || "Event"],
-    ["Event date", event.eventDate || ""],
+    ["Event participation analytics", String(event.title || "Event")],
+    [
+      "Event date",
+      event.eventDate
+        ? new Date(event.eventDate + "T00:00:00Z")
+        : "Not recorded",
+    ],
     ["Generated (Asia/Manila)", manilaTime(generatedAt)],
     [
       "Program",
@@ -80,6 +85,8 @@ export function buildParticipationWorkbook(
       : 0,
   ]);
   summary.getCell(`B${summary.rowCount}`).numFmt = "0.0%";
+  summary.getCell("B2").numFmt = "mmm d, yyyy";
+  summary.addRow(["Venue", String(event.venue || "Not recorded")]);
   const details = book.addWorksheet("Attendance");
   details.columns = [
     ["Student ID", 20],

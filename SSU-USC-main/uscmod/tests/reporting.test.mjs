@@ -10,6 +10,8 @@ const event = {
   id: "assembly",
   source: "events",
   title: "General Assembly",
+  eventDate: "2026-11-29",
+  venue: "Main Gym",
   timeOutClosesAtMs: 2000,
 };
 function dataset(n = 200) {
@@ -171,14 +173,21 @@ test("genuine Excel workbook round-trips IDs, literal formula-like names, actual
   assert.equal(first.getCell(3).value, "=1+1");
   assert.equal(first.getCell(3).type, 3);
   assert.ok(first.getCell(9).value instanceof Date);
+  assert.equal(first.getCell(9).value.toISOString().slice(0, 10), "2026-11-29");
+  assert.equal(first.getCell(10).value, "Main Gym");
+  assert.ok(first.getCell(11).value instanceof Date);
+  assert.equal(
+    read.getWorksheet("Event Details").getCell("C7").value,
+    "Main Gym",
+  );
   assert.equal(
     typeof book
       .getWorksheet("Individual Attendance Records")
-      .getCell(first.number, 12).value,
+      .getCell(first.number, 14).value,
     "number",
   );
-  assert.ok(first.getCell(12).value instanceof Date);
-  assert.equal(first.getCell(12).numFmt, "[h]:mm");
+  assert.ok(first.getCell(14).value instanceof Date);
+  assert.equal(first.getCell(14).numFmt, "[h]:mm");
   assert.equal(
     read.getWorksheet("Attendance Summary").getCell("B14").value,
     0.6,
@@ -493,4 +502,49 @@ test("staging setup refuses production credentials and preserves all existing fi
     mergeFieldIndexes(merged, fields[0].indexes).length,
     merged.length,
   );
+});
+test("aggregate activity joins use opaque case keys and expose only safe report scope metadata", async () => {
+  const f = fixture();
+  f.records.set("complaints/private-case", {
+    status: "Resolved",
+    studentDepartment: "CAS",
+    subject: "PRIVATE SUBJECT",
+    details: "PRIVATE TEXT",
+    createdAt: f.now,
+    academicYear: "2026-2027",
+    semester: "First",
+  });
+  f.records.set("officer_records/private-audit", {
+    officerUid: "operator",
+    module: "Complaints",
+    action: "Resolved",
+    recordId: "private-case",
+    recordTitle: "PRIVATE SUBJECT",
+    createdAtMs: f.now,
+  });
+  f.records.set("reporting_audit/private-export", {
+    officerUid: "operator",
+    createdAtMs: f.now,
+    filters: {
+      college: "CAS",
+      academicYear: "2026-2027",
+      semester: "First",
+      search: "PRIVATE SEARCH",
+    },
+  });
+  const cases = await f.reports.reportingPage(
+      f.req("operator", { section: "complaints" }),
+    ),
+    audits = await f.reports.reportingPage(
+      f.req("operator", { section: "activities", phase: "officers" }),
+    ),
+    exports = await f.reports.reportingPage(
+      f.req("operator", { section: "activities", phase: "reports" }),
+    );
+  assert.equal(cases.rows[0].reportKey, audits.rows[0].reportKey);
+  assert.notEqual(cases.rows[0].reportKey, "private-case");
+  assert.equal(audits.rows[0].recordId, "");
+  assert.equal(exports.rows[0].semester, "First");
+  assert.equal(exports.rows[0].college, "CAS");
+  assert.ok(!JSON.stringify([cases, audits, exports]).includes("PRIVATE"));
 });

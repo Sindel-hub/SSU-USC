@@ -92,7 +92,7 @@ test("failed, closed or cyclic pagination never produces a partial completed exp
 });
 test("real Excel workbook preserves IDs as text, safely stores formula-like names and computes filtered summaries", async () => {
   const book = buildParticipationWorkbook(ExcelJS, {
-    event: { title: "Test event", eventDate: "2026-11-28" },
+    event: { title: "Test event", eventDate: "2026-11-28", venue: "Main Gym" },
     rows,
     filters: { program: "BSIT" },
     generatedAt: 1000,
@@ -111,6 +111,8 @@ test("real Excel workbook preserves IDs as text, safely stores formula-like name
   assert.equal(attendance.getCell("J2").value, 1);
   assert.equal(attendance.getCell("K3").value, "Absent");
   assert.equal(copy.getWorksheet("Summary").getCell("B8").value, 2);
+  assert.ok(copy.getWorksheet("Summary").getCell("B2").value instanceof Date);
+  assert.equal(copy.getWorksheet("Summary").getCell("B16").value, "Main Gym");
   assert.equal(copy.getWorksheet("Summary").getCell("B15").value, 0.5);
   assert.equal(copy.getWorksheet("By academic group").rowCount, 3);
   assert.equal(attendance.getCell("H2").value.includes("1970"), true);

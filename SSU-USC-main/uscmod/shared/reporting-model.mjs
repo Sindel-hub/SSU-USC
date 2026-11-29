@@ -41,7 +41,7 @@ export function eventMatches(event, filters = {}) {
     (!filters.academicYear || event.academicYear === filters.academicYear) &&
     (!filters.semester || event.semester === filters.semester) &&
     (!filters.from || date >= filters.from) &&
-    (!filters.until || date <= filters.until)
+    (!filters.until || (date && date <= filters.until))
   );
 }
 export function attendanceRows(
@@ -81,6 +81,7 @@ export function attendanceRows(
       source: event.source,
       eventTitle: event.title,
       eventDate: event.eventDate || event.archivedEventDate,
+      eventVenue: event.venue || record?.eventSnapshot?.venue || "",
       ...academic,
       registered: Boolean(record),
       registeredAtMs:
@@ -232,7 +233,7 @@ export function complaintMatches(row, filters = {}) {
         .toLowerCase()
         .includes(filters.search.toLowerCase())) &&
     (!filters.from || created >= filters.from) &&
-    (!filters.until || created <= filters.until) &&
+    (!filters.until || (created && created <= filters.until)) &&
     (!filters.resolvedFrom || (resolved && resolved >= filters.resolvedFrom)) &&
     (!filters.resolvedUntil || (resolved && resolved <= filters.resolvedUntil))
   );
@@ -261,4 +262,150 @@ export function monthlyTrend(rows, dateKey) {
   return [...map]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([label, count]) => ({ label, count }));
+}
+
+export function activityTypeMatches(row, type = "") {
+  if (!type) return true;
+  if (type === "kind:attendance")
+    return ["Time-in recorded", "Time-out recorded"].includes(row.action);
+  if (type.startsWith("module:")) return row.module === type.slice(7);
+  return row.action === (type.startsWith("action:") ? type.slice(7) : type);
+}
+const eventKey = (row) =>
+  `${row.source || (row.module === "Events" ? "events" : row.module === "Programs" ? "programs" : "")}/${row.eventId || row.recordId || row.id}`;
+const complaintKey = (row) => row.reportKey || row.id;
+const activityComplaintKey = (row) => row.reportKey || row.recordId;
+const withinDates = (value, f) =>
+  (!f.from || day(value) >= f.from) &&
+  (!f.until || (Boolean(day(value)) && day(value) <= f.until));
+const termsMatch = (row, f) =>
+  (!f.academicYear || row.academicYear === f.academicYear) &&
+  (!f.semester || row.semester === f.semester);
+// One scope drives the dashboard and all activity-workbook sheets. Missing metadata
+// never inherits a student's current academic year or an invented semester.
+export function councilActivityView(
+  { events = [], attendance = [], complaints = [], activities = [] },
+  filters = {},
+  { restrictEvents = false } = {},
+) {
+  const attendanceByEvent = new Map(),
+    auditByEvent = new Map(),
+    auditByComplaint = new Map();
+  for (const row of attendance) {
+    const key = eventKey(row);
+    if (!attendanceByEvent.has(key)) attendanceByEvent.set(key, []);
+    attendanceByEvent.get(key).push(row);
+  }
+  const baseAudits = activities.filter(
+    (r) =>
+      withinDates(r.createdAtMs, filters) &&
+      (!filters.officer || r.officerUid === filters.officer),
+  );
+  for (const row of baseAudits) {
+    const map = ["Events", "Programs"].includes(row.module)
+      ? auditByEvent
+      : row.module === "Complaints"
+        ? auditByComplaint
+        : null;
+    if (!map) continue;
+    const key =
+      map === auditByEvent ? eventKey(row) : activityComplaintKey(row);
+    if (!key) continue;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(row);
+  }
+  const type = filters.activityType || "",
+    isAction =
+      Boolean(type) &&
+      !type.startsWith("module:") &&
+      type !== "kind:attendance";
+  const selectedEvents = events.filter((e) => {
+    if (!eventMatches(e, filters)) return false;
+    const key = eventKey(e),
+      records = (attendanceByEvent.get(key) || []).filter((r) =>
+        matchesScope(r, filters),
+      ),
+      audits = auditByEvent.get(key) || [];
+    if (filters.college && !records.length) return false;
+    if (
+      filters.officer &&
+      !audits.length &&
+      !records.some(
+        (r) =>
+          r.timeInOfficerUid === filters.officer ||
+          r.timeOutOfficerUid === filters.officer,
+      )
+    )
+      return false;
+    if (type === "kind:attendance")
+      return (
+        records.some((r) => r.timeInAtMs != null) ||
+        audits.some((r) => activityTypeMatches(r, type))
+      );
+    if (type.startsWith("module:"))
+      return (
+        type === `module:${e.source === "programs" ? "Programs" : "Events"}`
+      );
+    return !isAction || audits.some((r) => activityTypeMatches(r, type));
+  });
+  const keys = new Set(selectedEvents.map(eventKey));
+  const selectedAttendance = attendance.filter(
+    (r) => keys.has(eventKey(r)) && matchesScope(r, filters),
+  );
+  const selectedComplaints = complaints.filter((r) => {
+    if (
+      restrictEvents ||
+      !complaintMatches(r, {
+        college: filters.college,
+        from: filters.from,
+        until: filters.until,
+      }) ||
+      !termsMatch(r, filters)
+    )
+      return false;
+    const audits = auditByComplaint.get(complaintKey(r)) || [];
+    if (
+      filters.officer &&
+      r.assignedOfficer !== filters.officer &&
+      !audits.length
+    )
+      return false;
+    if (type.startsWith("module:")) return type === "module:Complaints";
+    if (type === "kind:attendance") return false;
+    return !isAction || audits.some((r) => activityTypeMatches(r, type));
+  });
+  const complaintKeys = new Set(selectedComplaints.map(complaintKey)),
+    eventCatalog = new Map(events.map((e) => [eventKey(e), e])),
+    caseCatalog = new Map(complaints.map((r) => [complaintKey(r), r]));
+  const hasClassFilters = Boolean(
+    filters.academicYear || filters.semester || filters.college,
+  );
+  const rows = baseAudits.filter((r) => {
+    if (!activityTypeMatches(r, type)) return false;
+    if (["Events", "Programs"].includes(r.module))
+      return (
+        keys.has(eventKey(r)) ||
+        (!restrictEvents && !hasClassFilters && !eventCatalog.has(eventKey(r)))
+      );
+    if (r.module === "Complaints")
+      return (
+        !restrictEvents &&
+        (complaintKeys.has(activityComplaintKey(r)) ||
+          (!hasClassFilters && !caseCatalog.has(activityComplaintKey(r))))
+      );
+    return (
+      !restrictEvents &&
+      termsMatch(
+        { ...r, academicYear: r.academicYear || r.administration },
+        filters,
+      ) &&
+      matchesScope(r, { college: filters.college })
+    );
+  });
+  return {
+    events: selectedEvents,
+    attendance: selectedAttendance,
+    complaints: selectedComplaints,
+    activities: rows,
+  };
 }

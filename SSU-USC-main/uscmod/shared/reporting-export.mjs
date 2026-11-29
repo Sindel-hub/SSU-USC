@@ -5,6 +5,12 @@ import {
 } from "./reporting-model.mjs";
 const safe = (value) => String(value ?? "").slice(0, 32000);
 const excelDate = (ms) => (ms > 0 ? new Date(ms + 8 * 3600000) : null);
+const eventDateCell = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
+    return "Not recorded";
+  const date = new Date(value + "T00:00:00Z");
+  return date.toJSON()?.slice(0, 10) === value ? date : "Not recorded";
+};
 export const MAX_EXCEL_ROWS = 10000;
 export function buildReportingWorkbook(
   ExcelJS,
@@ -20,6 +26,7 @@ export function buildReportingWorkbook(
     activitySummary = null,
     eventSummaries = [],
     completionTrend = [],
+    reportEvents = [],
   },
 ) {
   if (rows.length > MAX_EXCEL_ROWS)
@@ -131,6 +138,38 @@ export function buildReportingWorkbook(
         ? "Captured at publication"
         : "Unavailable — registered records only; eligibility-based rates N/A",
     ]);
+    const sourceEvents = new Map(
+      reportEvents.map((e) => [
+        `${e.source}/${e.id}`,
+        {
+          title: e.title,
+          date: e.eventDate || e.archivedEventDate,
+          venue: e.venue,
+        },
+      ]),
+    );
+    for (const row of rows) {
+      const key = `${row.source}/${row.eventId}`;
+      if (!sourceEvents.has(key))
+        sourceEvents.set(key, {
+          title: row.eventTitle,
+          date: row.eventDate,
+          venue: row.eventVenue,
+        });
+    }
+    const eventSheet = sheet(
+      "Event Details",
+      ["Event / Program", "Event Date", "Venue"],
+      [44, 24, 50],
+    );
+    for (const e of sourceEvents.values()) {
+      const r = eventSheet.addRow([
+        safe(e.title),
+        eventDateCell(e.date),
+        safe(e.venue) || "Not recorded",
+      ]);
+      r.getCell(2).numFmt = "mmm d, yyyy";
+    }
     const breakdown = sheet("Academic Breakdown", [
       "Department",
       "Program",
@@ -183,6 +222,8 @@ export function buildReportingWorkbook(
           "Year Level",
           "Section",
           "Event / Program",
+          "Event Date",
+          "Venue",
           "Registration Date and Time",
           "Time-in",
           "Time-out",
@@ -191,7 +232,7 @@ export function buildReportingWorkbook(
           "Time-in Officer UID",
           "Time-out Officer UID",
         ],
-        [8, 22, 32, 35, 38, 18, 18, 36, 26, 26, 26, 22, 22, 32, 32],
+        [8, 22, 32, 35, 38, 18, 18, 36, 24, 36, 26, 26, 26, 22, 22, 32, 32],
       );
       const sorted = [...rows].sort(
         (a, b) =>
@@ -209,6 +250,8 @@ export function buildReportingWorkbook(
           safe(r.yearLevel),
           safe(r.section),
           safe(r.eventTitle),
+          eventDateCell(r.eventDate),
+          safe(r.eventVenue) || "Not recorded",
           excelDate(r.registeredAtMs),
           excelDate(r.timeInAtMs),
           excelDate(r.timeOutAtMs),
@@ -218,12 +261,13 @@ export function buildReportingWorkbook(
           safe(r.timeOutOfficerUid),
         ]);
         line.getCell(2).numFmt = "@";
-        for (const c of [9, 10, 11])
+        line.getCell(9).numFmt = "mmm d, yyyy";
+        for (const c of [11, 12, 13])
           line.getCell(c).numFmt = "mmm d, yyyy h:mm AM/PM";
-        line.getCell(12).numFmt = "[h]:mm";
+        line.getCell(14).numFmt = "[h]:mm";
       });
       ws.addConditionalFormatting({
-        ref: `M7:M${Math.max(7, ws.rowCount)}`,
+        ref: `O7:O${Math.max(7, ws.rowCount)}`,
         rules: [
           "Completed",
           "Incomplete",
@@ -338,6 +382,7 @@ export function buildReportingWorkbook(
       const events = sheet("Events and Participation", [
         "Event / program",
         "Date",
+        "Venue",
         "Academic year",
         "Semester",
         "Evidence",
@@ -352,11 +397,8 @@ export function buildReportingWorkbook(
         const s = e.metrics,
           r = events.addRow([
             safe(e.title),
-            excelDate(
-              Date.parse(
-                (e.eventDate || e.archivedEventDate) + "T00:00:00+08:00",
-              ),
-            ),
+            eventDateCell(e.eventDate || e.archivedEventDate),
+            safe(e.venue) || "Not recorded",
             safe(e.academicYear),
             safe(e.semester),
             safe(e.evidence),
@@ -368,7 +410,7 @@ export function buildReportingWorkbook(
             s.completionRate == null ? "N/A" : s.completionRate / 100,
           ]);
         r.getCell(2).numFmt = "mmm d, yyyy";
-        for (const c of [10, 11]) r.getCell(c).numFmt = "0.00%";
+        for (const c of [11, 12]) r.getCell(c).numFmt = "0.00%";
       }
       const trend = sheet("Completion Trend", [
         "Time-in month",

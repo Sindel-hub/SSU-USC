@@ -1,6 +1,6 @@
 # Reporting and Analytics
 
-Development branch: `feature/reporting-and-analytics`. Production is unchanged.
+Original implementation: `feature/reporting-and-analytics` (merged as PR #159). Current local follow-up: `fix/report-export-activity-filters`, based on main `66da3e8`. The follow-up has not been pushed or deployed.
 
 ## Implemented behavior
 
@@ -13,7 +13,7 @@ The officer portal gains Reporting & Analytics in its existing sidebar and modul
 - Complaints use the existing five statuses. Closed only counts as resolved when a resolved outcome was recorded. New status transitions preserve resolution timestamps in the hosted officer handler and compatible administrator paths. Older undated resolutions have N/A durations. Analytics and exports exclude student identities, descriptions, feedback threads and attachments.
 - Complaint View Record opens the existing complaint management interface, using its existing permissions, rather than a new case manager.
 - Activities combine actual officer metadata, attendance audit entries and report-export audit receipts. Ordinary reporting officers see their own audit activity; President/administrator scope follows existing authorization. Unsupported historical actions are never invented. An elapsed schedule alone is not evidence an event was conducted.
-- Excel downloads are genuine XLSX workbooks. Attendance contains Attendance Summary, Academic Breakdown and, when authorized, Individual Attendance Records. Complaint workbooks include summary/department data and authorized case metadata. Activity workbooks include source event/participation summaries, completion trends and authorized audit records. Dates and durations use Excel numeric values, percentages use numeric fractions, IDs remain text, and user strings are literal cells. Headers, filters, freeze panes, alternate fills and attendance status formatting are included.
+- Excel downloads are genuine XLSX workbooks. Attendance contains Attendance Summary, Event Details, Academic Breakdown and, when authorized, Individual Attendance Records. Event date and venue are explicit in each detailed attendance row and in Event Details, including when a filtered cohort is empty; dates remain genuine Excel dates. The event-monitor export also includes venue and an Excel date in its Summary. Complaint workbooks include summary/department data and authorized case metadata. Activity workbooks include source event/participation summaries, completion trends and authorized audit records. Dates and durations use Excel numeric values, percentages use numeric fractions, IDs remain text, and user strings are literal cells. Headers, filters, freeze panes, alternate fills and attendance status formatting are included.
 
 ## Access and database changes
 
@@ -37,12 +37,12 @@ Firebase edition could not be queried because the workspace has no Firebase CLI 
 - Visible reports refresh attendance/complaint/audit changes every 30 seconds using timestamp cursors with overlap and UID/document de-duplication. Complaint deletions reconcile on a full read at most every five minutes. The event catalog refreshes every five minutes. There are no added database listeners.
 - Exports refresh source pages first, including a full complaint reconciliation, and never export only the visible table page. A failed refresh blocks export.
 - At most 20 selected events/programs, 50,000 cached attendance source rows, and 10,000 exported records are permitted. Oversized datasets fail with an instruction to narrow scope, rather than silently truncating. Student history is bounded to 1,000 records per modal.
-- Activities without recorded department/semester linkage are excluded when those classification filters are set. The UI explains this limitation. Officer and activity-type selections concern audit records; participation statistics use the selected source event/cohort.
+- Activity cards, charts, table and export sheets use one shared filter model. The overall activity view defaults to All activities (no event restriction); a specific event/program selection excludes unrelated complaints and other audit modules. Module/action filters scope linked event/attendance/complaint datasets rather than only the audit table. Officer filters include entities with recorded activity or assignment by that officer. Academic year, semester and department are matched against saved source metadata, safe report-scope metadata or authorized source links; unknown historical metadata is excluded when a corresponding filter is active. No term is inferred from current student profiles.
 - Legacy eligibility, missing historical timestamps, unsupported audit categories and unrecorded academic terms are never inferred. No historic student/profile migration is performed.
 
 ## Local validation
 
-- Targeted reporting/attendance/complaint/history/permission/HTTP/navigation regression tests: 140 passed.
+- Targeted reporting/attendance/complaint/history/permission/HTTP/navigation regression tests: 149 passed in the local follow-up.
 - Firestore emulator: 7 passed, including real paginated capture transactions with 205 students, snapshot membership, incremental queries and default-denied private reporting collections.
 - Browser end-to-end: actual pages and HTTP handlers over synthetic Auth/database fixtures; hierarchy, modal/Escape, XLSX download/reopen, complaint search/empty states, activity audit and 1440/768/390 layouts passed without JavaScript errors. Existing QR/scanner/registration/publishing workflows also passed. These are fixtures, not staging data or hardware camera tests.
 - JavaScript syntax checks and isolated staging public build passed.
@@ -51,7 +51,7 @@ Firebase edition could not be queried because the workspace has no Firebase CLI 
 
 ## Staging review pending
 
-The workspace has no signed-in Firebase publishing identity or staging officer password. `scripts/prepare-reporting-staging-indexes.cjs` provides a fixed-staging, additions-only index preparation/check utility for execution locally with the existing staging service-account file. It rejects production credentials, preserves existing indexes, and never outputs tokens. Its guards are unit-tested; live application remains pending. Staging indexes and a signed-in end-to-end acceptance run therefore remain required. A successful Vercel build alone does not establish that those indexes are deployed or that authenticated live queries pass. Do not present the feature as fully staging-verified until this is completed.
+The workspace has no signed-in Firebase publishing identity or staging officer password. `scripts/prepare-reporting-staging-indexes.cjs` provides a fixed-staging, additions-only index preparation/check utility for execution locally with the existing staging service-account file. It rejects production credentials, preserves existing indexes, and never outputs tokens. Its guards are unit-tested; live application remains pending. The user reported completing staging index creation. A signed-in end-to-end acceptance run remains unconfirmed and is deferred at the user’s request. A successful Vercel build alone does not establish that those indexes are deployed or that authenticated live queries pass. Do not present the feature as fully staging-verified until this is completed.
 
 No production data was read for tests or written by this change. No production backend deployment or PR merge is authorized by this document.
 
@@ -92,3 +92,11 @@ No production data was read for tests or written by this change. No production b
 - `usc-admin/programs/js/programs.js`
 - `usc-admin/reporting/reporting.html`
 - `usc-admin/shared/js/nav-active.js`
+
+
+## Local follow-up — Excel fields and consistent activity filters
+
+- Added event date/venue to attendance details, an Event Details sheet for all selected events, venue in council event summaries, and venue/date metadata in the event-monitor workbook. Text identifiers and formula-like values stay literal, and date/time/status formatting follows the added columns.
+- Added explicit overall activity scope plus source-aware module/action filtering. Matching event/program IDs are kept separate. Cards, charts, audit rows and exports all use the same filtered collections. Reset Filters restores the overall scope.
+- Complaint/audit links use an opaque, actor-scoped key for aggregate-only roles; raw case IDs, subjects and private content remain withheld. Only safe academic scope fields are projected from existing authorized reads. No security rules, indexes, permission grants or database writes were added.
+- Live staging sign-in, production index verification and unrelated account/Gmail test cleanup remain outside this follow-up.
