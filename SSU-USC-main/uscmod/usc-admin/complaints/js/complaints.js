@@ -1,3 +1,7 @@
+import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
+import { COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
+import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
+import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
 import { activityHistoryHref } from '../../../shared/officer-activity-client.js';
 import { hostedManagementCall } from '../../../shared/hosted-management-client.js';
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
@@ -260,75 +264,38 @@ function complaintStudentKey(record = {}) {
 
 
 
-function pluralizeComplaint(count) {
-  return `${count} complaint${count === 1 ? "" : "s"}`;
-}
-
 function renderComplaintAnalytics() {
   const source = analyticsComplaints.length ? analyticsComplaints : complaintsCache;
   const normalized = source.map(normalizeComplaintRecord);
   const allStudents = new Set(normalized.map(complaintStudentKey).filter(Boolean));
-  const classificationStats = new Map(COMPLAINT_CLASSIFICATIONS.map((level) => [level, { complaints: 0, students: new Set() }]));
-
-  let pendingClassification = 0;
-
-  normalized.forEach((item) => {
-    const classification = complaintClassificationForRecord(item);
-    const studentKey = complaintStudentKey(item);
-    if (classificationStats.has(classification)) {
-      const bucket = classificationStats.get(classification);
-      bucket.complaints += 1;
-      if (studentKey) bucket.students.add(studentKey);
-    } else {
-      pendingClassification += 1;
-    }
-
-
-  });
-
-  const studentLevel = classificationStats.get("Student Level");
-  const administrativeLevel = classificationStats.get("Administrative Level");
-  const crisisLevel = classificationStats.get("Crisis Level");
-
+  const classificationStats = new Map(COMPLAINT_CLASSIFICATIONS.map(level => [level, new Set()]));
+  const counts = Object.fromEntries(Object.keys(COMPLAINT_STATUS_COLORS).map(status => [status, 0]));
+  for (const item of normalized) {
+    const student = complaintStudentKey(item);
+    if (student) classificationStats.get(complaintClassificationForRecord(item))?.add(student);
+    counts[complaintStatusKey(item.status)]++;
+  }
   setCount("analyticsUniqueStudents", allStudents.size);
-  const totalEl = document.getElementById("analyticsTotalComplaints");
-  if (totalEl) totalEl.textContent = pluralizeComplaint(normalized.length).replace(/^/, "").replace(" complaint", " total complaint");
-  setCount("analyticsStudentLevelStudents", studentLevel.students.size);
-  setCount("analyticsAdministrativeStudents", administrativeLevel.students.size);
-  setCount("analyticsCrisisStudents", crisisLevel.students.size);
-  setCount("analyticsStudentLevelStudentsMain", studentLevel.students.size);
-  setCount("analyticsAdministrativeStudentsMain", administrativeLevel.students.size);
-  setCount("analyticsCrisisStudentsMain", crisisLevel.students.size);
+  document.getElementById("analyticsTotalComplaints").textContent =
+    `${normalized.length} total complaint${normalized.length === 1 ? "" : "s"}`;
+  setCount("analyticsStudentLevelStudentsMain", classificationStats.get("Student Level").size);
+  setCount("analyticsAdministrativeStudentsMain", classificationStats.get("Administrative Level").size);
+  setCount("analyticsCrisisStudentsMain", classificationStats.get("Crisis Level").size);
 
-  const studentCases = document.getElementById("analyticsStudentLevelComplaints");
-  const adminCases = document.getElementById("analyticsAdministrativeComplaints");
-  const crisisCases = document.getElementById("analyticsCrisisComplaints");
-  if (studentCases) studentCases.textContent = pluralizeComplaint(studentLevel.complaints);
-  if (adminCases) adminCases.textContent = pluralizeComplaint(administrativeLevel.complaints);
-  if (crisisCases) crisisCases.textContent = pluralizeComplaint(crisisLevel.complaints);
+  const slices = Object.entries(counts)
+    .filter(([label, value]) => label !== "Other" || value)
+    .map(([label, value]) => ({ label, value, color: COMPLAINT_STATUS_COLORS[label] }));
+  document.getElementById("complaintStatusChart").innerHTML =
+    `<span class="complaint-pie" aria-hidden="true" style="background:${pieGradient(slices)}"></span>
+    <span class="complaint-pie-legend">${slices.map(({label, value, color}) => `<span><i aria-hidden="true" style="background:${color}"></i><span>${label}</span><strong>${value}</strong></span>`).join("")}</span>`;
 
-  const pending = document.getElementById("analyticsPendingClassification");
-  if (pending) pending.textContent = `${pendingClassification} pending classification${pendingClassification === 1 ? "" : "s"}`;
-
-
-  const departmentRows = departmentSummary(normalized);
-  const chart = document.getElementById('departmentComplaintChart');
-  const total = departmentRows.reduce((sum, row) => sum + row.students, 0);
-  let position = 0;
-  const slices = departmentRows.map((row, index) => {
-    const color = `hsl(${(210 + index * 137.5) % 360} 62% 48%)`;
-    const from = position;
-    position += row.students / total * 100;
-    return { ...row, color, stop: `${color} ${from.toFixed(4)}% ${position.toFixed(4)}%` };
-  });
-  if (chart) chart.innerHTML = total ? `<span class="complaint-pie" aria-hidden="true" style="background:conic-gradient(${slices.map(row => row.stop).join(',')})"></span><span class="complaint-pie-legend">${slices.map(row => `<span><i aria-hidden="true" style="background:${row.color}"></i><span>${escapeHtml(row.name)}</span><strong>${row.students}</strong></span>`).join('')}</span>` : '<span class="complaint-pie empty" aria-hidden="true"></span><span>No complaints yet</span>';
-  const summary = document.getElementById('complaintAnalyticsSummary');
-  if (summary) summary.textContent = `${allStudents.size} unique students · ${normalized.length} complaints · ${departmentRows.length} departments${total > allStudents.size ? '. Students with records in multiple departments appear in each department.' : ''}`;
-
-  const host = document.getElementById("programAnalyticsList");
-  if (!host) return;
-  host.innerHTML = '<table class="complaint-inbox-table"><thead><tr><th scope="col">Department</th><th scope="col">Students</th><th scope="col">Complaints</th></tr></thead><tbody>' + (departmentRows.length ? departmentRows.map(row => `<tr><td>${escapeHtml(row.name)}</td><td>${row.students}</td><td>${row.complaints}</td></tr>`).join('') : '<tr><td colspan="3">No complaints yet</td></tr>') + '</tbody></table>';
-
+  const departments = departmentSummary(normalized);
+  document.getElementById("complaintAnalyticsSummary").textContent =
+    `${allStudents.size} unique students · ${normalized.length} complaints · ${normalized.filter(item => !complaintClassificationForRecord(item)).length} pending classification`;
+  document.getElementById("programAnalyticsList").innerHTML =
+    departments.length
+      ? `<table class="complaint-inbox-table"><thead><tr><th scope="col">Department</th><th scope="col">Students</th><th scope="col">Complaints</th></tr></thead><tbody>${departments.map(row => `<tr><td>${escapeHtml(row.name)}</td><td>${row.students}</td><td>${row.complaints}</td></tr>`).join("")}</tbody></table>`
+      : "<p>No complaints yet</p>";
 }
 
 function bindComplaintAnalytics() {
@@ -818,7 +785,6 @@ sortButton?.addEventListener('click', () => toggleSortOptions(sortButton.getAttr
 sortOptions?.addEventListener('keydown', event => {
   if (event.key === 'Escape') { event.preventDefault(); toggleSortOptions(false); }
 });
-document.getElementById('openAcademicBreakdown')?.addEventListener('click', () => document.getElementById('academicBreakdownDialog').showModal());
 for (const dialog of document.querySelectorAll('.complaint-floating-dialog')) {
   dialog.querySelector('[data-close-dialog]')?.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
@@ -831,11 +797,6 @@ for (const dialog of document.querySelectorAll('.complaint-floating-dialog')) {
     const rect = dialog.getBoundingClientRect();
     if (event.target === dialog && (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom)) dialog.close();
   });
-}
-
-// Overview analytics links open the existing authorized detailed report.
-if (new URLSearchParams(location.search).get('analytics')) {
-  document.getElementById('openAcademicBreakdown')?.click();
 }
 
 const reportingRecordId=new URLSearchParams(location.search).get('record');
@@ -852,4 +813,7 @@ if (reportingRecordId && /^[\w-]{1,128}$/.test(reportingRecordId)) {
 
 const complaintReportButton=document.createElement('button');complaintReportButton.type='button';complaintReportButton.className='mini-btn primary';complaintReportButton.textContent='Complaint Reports';complaintReportButton.dataset.rbacPermission='reports.generate';
 (document.querySelector('.complaint-chart-panel')||document.querySelector('.main')).append(complaintReportButton);
-complaintReportButton.addEventListener('click',()=>{const dialog=document.createElement('dialog');dialog.className='complaint-report-dialog';dialog.setAttribute('aria-label','Complaint reports');dialog.innerHTML='<button type="button" aria-label="Close complaint reports">Close ×</button><iframe title="Complaint reports and analytics"></iframe>';dialog.querySelector('iframe').src='complaint-reports.html';dialog.querySelector('button').onclick=()=>dialog.close();dialog.onclose=()=>dialog.remove();document.body.append(dialog);dialog.showModal();});
+complaintReportButton.addEventListener('click', () => openComplaintReports("complaint-reports.html"));
+if (new URLSearchParams(location.search).has("analytics") && hasOfficerPermission("reports.generate")) {
+  complaintReportButton.click();
+}

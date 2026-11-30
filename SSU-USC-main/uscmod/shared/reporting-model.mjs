@@ -11,6 +11,18 @@ export const COMPLAINT_STATUSES = [
   "Resolved",
   "Closed",
 ];
+export const COMPLAINT_STATUS_COLORS = {
+  Submitted: "#2769aa",
+  "Under Review": "#7851a9",
+  "In Progress": "#a56314",
+  Resolved: "#227d61",
+  Closed: "#596d84",
+  Other: "#a24c74",
+};
+export function complaintStatusKey(status) {
+  if (status === "In Review") return "Under Review";
+  return COMPLAINT_STATUSES.includes(status) ? status : "Other";
+}
 export function ratio(numerator, denominator) {
   return denominator > 0 ? (numerator / denominator) * 100 : null;
 }
@@ -192,7 +204,7 @@ export function complaintMetrics(rows, now = Date.now()) {
   const counts = Object.fromEntries(
     COMPLAINT_STATUSES.map((status) => [
       status,
-      rows.filter((r) => r.status === status).length,
+      rows.filter((r) => complaintStatusKey(r.status) === status).length,
     ]),
   );
   const resolved = rows.filter(complaintResolved),
@@ -222,7 +234,7 @@ export function complaintMatches(row, filters = {}) {
   const created = day(row.createdAtMs),
     resolved = day(row.resolvedAtMs);
   return (
-    (!filters.status || row.status === filters.status) &&
+    (!filters.status || complaintStatusKey(row.status) === filters.status) &&
     (!filters.college ||
       (filters.college === "__missing__"
         ? !row.college

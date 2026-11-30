@@ -17,9 +17,11 @@
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/complaint-workspace.css?v=reference-filters-1" />
+<link rel="stylesheet" href="css/complaint-workspace.css?v=5" />
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
-<link rel="stylesheet" href="../../shared/module-analytics.css?v=complaint-layout-1" />
+<link rel="stylesheet" href="../../shared/module-analytics.css?v=complaint-status-1" />
+<link rel="stylesheet" href="../shared/css/activity-workspace.css?v=complaints-1" />
+<script type="module" src="../shared/js/activity-workspace-glow.js?v=complaints-1"></script>
 </head>
 
 <body class="officer-app-shell complaint-management-page">
@@ -190,14 +192,20 @@
 </section>
 </div>
 
-<div class="side-panel complaint-chart-panel"><h2>Complaint Analytics</h2><button id="openAcademicBreakdown" class="department-chart-button" type="button" aria-haspopup="dialog" aria-label="Open Academic Breakdown"><span id="departmentComplaintChart">No complaint data yet</span></button><div class="complaint-chart-total"><strong id="analyticsUniqueStudents">0</strong> students <span id="analyticsTotalComplaints">0 total complaints</span></div></div>
+<div class="side-panel complaint-chart-panel"><h2>Complaint Analytics</h2><div id="complaintStatusChart">No complaint data yet</div><div class="complaint-chart-total"><strong id="analyticsUniqueStudents">0</strong> students <span id="analyticsTotalComplaints">0 total complaints</span></div></div>
           </section>
 
 
 
 
 
-          <section class="grid-2">
+          <details class="complaint-academic-breakdown">
+            <summary>Academic Breakdown</summary>
+            <p id="complaintAnalyticsSummary"></p>
+            <div id="programAnalyticsList"></div>
+          </details>
+
+          <section class="grid-2 module-management-grid">
             <article class="card">
               <div class="card-head module-card-head">
                 <div class="module-card-title"><span class="module-card-icon"><i class="fa-solid fa-inbox"></i></span><div><h3>Complaint Inbox</h3></div></div>
@@ -254,7 +262,7 @@
 </footer>
 
     <script src="../shared/js/nav-active.js?v=flash-fix-1"></script>
-  <script type="module" src="js/complaints.js?v=complaint-layout-1"></script>
+  <script type="module" src="js/complaints.js?v=complaint-status-1"></script>
   <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
@@ -341,49 +349,6 @@
                 <div id="complaintAttribution" hidden></div>
                 <div class="thread" id="complaintThread"></div>
               </div>
-            </article></dialog><dialog id="academicBreakdownDialog" class="complaint-floating-dialog" aria-label="Academic Breakdown"><button class="dialog-close" type="button" data-close-dialog aria-label="Close academic breakdown">×</button>            <div class="complaint-program-analytics">
-              <div class="complaint-program-head">
-                <div>
-                  <span>ACADEMIC BREAKDOWN</span>
-                  <h3>Academic Breakdown</h3><p id="complaintAnalyticsSummary" class="analytics-modal-summary"></p>
-                </div>
-                <span class="program-analytics-pending" id="analyticsPendingClassification">0 pending classification</span>
-              </div>
-              <div class="program-analytics-list" id="programAnalyticsList">
-                <div class="program-analytics-empty">Waiting for complaint data…</div>
-              </div>
-            </div>
-<section class="modal-classification-analytics"><h3>Classification Analytics</h3>            <div class="complaint-classification-analytics" aria-label="Students by complaint classification">
-              <article class="classification-analytics-card student-level">
-                <div class="classification-analytics-icon" aria-hidden="true"><i class="fa-solid fa-user-group"></i></div>
-                <div class="classification-analytics-copy">
-                  <span>Student Level</span>
-                  <strong id="analyticsStudentLevelStudents">0</strong>
-                  <p>students</p>
-                  <small id="analyticsStudentLevelComplaints">0 complaints</small>
-                </div>
-              </article>
-              <article class="classification-analytics-card administrative-level">
-                <div class="classification-analytics-icon" aria-hidden="true"><i class="fa-solid fa-building-columns"></i></div>
-                <div class="classification-analytics-copy">
-                  <span>Administrative Level</span>
-                  <strong id="analyticsAdministrativeStudents">0</strong>
-                  <p>students</p>
-                  <small id="analyticsAdministrativeComplaints">0 complaints</small>
-                </div>
-              </article>
-              <article class="classification-analytics-card crisis-level">
-                <div class="classification-analytics-icon" aria-hidden="true"><i class="fa-solid fa-triangle-exclamation"></i></div>
-                <div class="classification-analytics-copy">
-                  <span>Crisis Level</span>
-                  <strong id="analyticsCrisisStudents">0</strong>
-                  <p>students</p>
-                  <small id="analyticsCrisisComplaints">0 complaints</small>
-                </div>
-              </article>
-            </div>
-
-</section></dialog>
+            </article></dialog>
 </body>
-
 </html>

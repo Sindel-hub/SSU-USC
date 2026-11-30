@@ -6,13 +6,14 @@ const html = fs.readFileSync(new URL("../usc-admin/complaints/complaints.html", 
 const js = fs.readFileSync(new URL("../usc-admin/complaints/js/complaints.js", import.meta.url), "utf8");
 const css = fs.readFileSync(new URL("../usc-admin/complaints/css/complaints.css", import.meta.url), "utf8");
 
-test("complaints module includes classification and program analytics", () => {
-  assert.match(html, /id="departmentComplaintChart"/);
-  assert.match(html, /id="analyticsStudentLevelStudents"/);
-  assert.match(html, /id="analyticsAdministrativeStudents"/);
-  assert.match(html, /id="analyticsCrisisStudents"/);
+test("complaints module includes status analytics and inline academic breakdown", () => {
+  assert.match(html, /id="complaintStatusChart"/);
+  assert.match(html, /id="analyticsStudentLevelStudentsMain"/);
+  assert.match(html, /id="analyticsAdministrativeStudentsMain"/);
+  assert.match(html, /id="analyticsCrisisStudentsMain"/);
   assert.match(html, /id="programAnalyticsList"/);
   assert.match(html, /Academic Breakdown/);
+  assert.doesNotMatch(html, /id="academicBreakdownDialog"/);
 });
 
 test("complaint analytics counts unique students and groups programs", () => {

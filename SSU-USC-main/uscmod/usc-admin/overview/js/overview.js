@@ -1,7 +1,11 @@
+import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
+import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=dashboard-direct-1";
+import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
+import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
 import { registerAnnouncementMedia } from '../../../shared/announcement-media.mjs';
 import { announcementExcerpt } from "../../../shared/announcement-excerpt.mjs";
 import { summarizeStudentSignIns } from "./student-signin-model.mjs";
-import { statusBreakdown, renderOverviewChart } from "./overview-charts.js?v=1";
+import { statusBreakdown, renderOverviewChart } from "./overview-charts.js?v=complaint-status-1";
 import { db } from "../../../firebase/firebase-config.js";
 import { resolveMediaUrl } from "../../../shared/security-client.js";
 import { collection, collectionGroup, documentId, getCountFromServer, getDocs, limit, onSnapshot, orderBy, query, startAfter, where } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
@@ -9,7 +13,8 @@ import { collection, collectionGroup, documentId, getCountFromServer, getDocs, l
 const uscAuthAllowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (uscAuthAllowed !== true) await new Promise(() => {});
 
-const PENDING_COMPLAINT_STATUSES = new Set(["Submitted", "Under Review", "In Review", "In Progress"]);
+const complaintStatuses = [...COMPLAINT_STATUSES, "Other"];
+const statusCounts = () => Object.fromEntries(complaintStatuses.map(status => [status, 0]));
 const state = {
   events: [],
   feeds: { events: false, programs: false, registrations: false, complaints: false },
@@ -19,7 +24,7 @@ const state = {
   complaints: [],
   eventRegistrations: [],
   programRegistrations: [],
-  complaintAnalytics: { total: 0, active: 0, resolved: 0, closed: 0, student: 0, administrative: 0, crisis: 0 },
+  complaintAnalytics: { total: 0, active: 0, statuses: statusCounts(), student: 0, administrative: 0, crisis: 0 },
   signInStats: []
 };
 
@@ -85,14 +90,62 @@ function formatCount(value) {
 }
 
 function renderEventParticipationAnalytics() {
+  refreshDashboardReport("events");
   renderOverviewChart('event',statusBreakdown(state.events),{ready:state.feeds.events,error:state.feeds.events==='error',extra:state.feeds.registrations===true ? `${state.eventRegistrations.filter(item=>clean(item.status,'registered').toLowerCase()==='registered').length} portal registrations` : 'Registration data unavailable'});
 }
 function renderProgramParticipationAnalytics() {
+  refreshDashboardReport("programs");
   renderOverviewChart('program',statusBreakdown(state.programs),{ready:state.feeds.programs,error:state.feeds.programs==='error',extra:state.feeds.registrations===true ? `${state.programRegistrations.filter(item=>clean(item.status,'registered').toLowerCase()==='registered').length} portal registrations · Status follows saved schedules` : 'Registration data unavailable'});
 }
 function renderComplaintAnalytics() {
-  const c = state.complaintAnalytics;
-  renderOverviewChart('complaint', [['Pending / ongoing',c.active],['Resolved',c.resolved],['Closed',c.closed],['Other',Math.max(0,c.total-c.active-c.resolved-c.closed)]], {ready:state.feeds.complaints, error:state.feeds.complaints === 'error'});
+  const counts = state.complaintAnalytics.statuses;
+  renderOverviewChart('complaint', Object.entries(counts), {
+    ready: state.feeds.complaints,
+    error: state.feeds.complaints === 'error',
+    colors: COMPLAINT_STATUS_COLORS,
+  });
+}
+
+const dashboardReports = new Map();
+function refreshDashboardReport(kind) {
+  const report = dashboardReports.get(kind);
+  if (!report) return;
+  if (state.feeds[kind] === "error") {
+    report.setError("Unable to load activity records.");
+    return;
+  }
+  if (state.feeds[kind] !== true) return;
+  const registrationState = state.feeds.registrations;
+  const registrations = new Map(state[kind].map(record => [record.id, {
+    state: registrationState === true ? "ready" : registrationState === "error" ? "unavailable" : "loading",
+    records: [],
+  }]));
+  const rows = kind === "events" ? state.eventRegistrations : state.programRegistrations;
+  for (const row of rows) registrations.get(row.activityId)?.records.push(row);
+  report.update(state[kind], registrations);
+}
+
+for (const card of document.querySelectorAll(".general-analytics-item[data-summary]:not([data-summary=student])")) {
+  card.addEventListener("click", event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (card.dataset.summary === "complaint") {
+      openComplaintReports("../complaints/complaint-reports.html");
+      return;
+    }
+    const kind = card.dataset.summary === "event" ? "events" : "programs";
+    if (!dashboardReports.has(kind)) {
+      const host = document.createElement("div");
+      host.hidden = true;
+      dashboardReports.set(kind, mountEngagementAnalytics(host, {
+        kind,
+        canGenerate: () => hasOfficerPermission("reports.generate"),
+        reportOnly: true,
+      }));
+    }
+    refreshDashboardReport(kind);
+    dashboardReports.get(kind).open();
+  });
 }
 
 function registrationSource(registrationDoc, data) {
@@ -114,8 +167,9 @@ function bindParticipationRegistrationAnalytics() {
     snapshot.docs.forEach(registrationDoc => {
       const data = { id: registrationDoc.id, ...registrationDoc.data() };
       const source = registrationSource(registrationDoc, data);
-      if (source === "program") programs.push(data);
-      else if (source === "event") events.push(data);
+      if (source === "unknown") return;
+      const rows = source === "program" ? programs : events;
+      rows.push({ ...data, activityId: clean(data.programId || data.eventId || registrationDoc.ref?.parent?.parent?.id) });
     });
     state.eventRegistrations = events;
     state.programRegistrations = programs;
@@ -151,7 +205,7 @@ let complaintStatsLoading = false;
 let complaintStatsRetryAt = 0;
 const COMPLAINT_READ_COOLDOWN_MS = 5 * 60 * 1000;
 async function readComplaintDashboardStats() {
-  const counts = { total: 0, active: 0, resolved: 0, closed: 0, student: 0, administrative: 0, crisis: 0 };
+  const counts = { total: 0, active: 0, statuses: statusCounts(), student: 0, administrative: 0, crisis: 0 };
   const classifications = { 'Student Level': 'student', 'Administrative Level': 'administrative', 'Crisis Level': 'crisis' };
   let cursor = null;
   while (true) {
@@ -159,9 +213,9 @@ async function readComplaintDashboardStats() {
     for (const record of page.docs) {
       const item = record.data();
       counts.total++;
-      if (PENDING_COMPLAINT_STATUSES.has(item.status)) counts.active++;
-      if (item.status === 'Resolved') counts.resolved++;
-      if (item.status === 'Closed') counts.closed++;
+      const status = complaintStatusKey(item.status);
+      counts.statuses[status]++;
+      if (COMPLAINT_STATUSES.slice(0, 3).includes(status)) counts.active++;
       if (Object.hasOwn(classifications, item.classification)) counts[classifications[item.classification]]++;
     }
     if (page.docs.length < 200) return counts;
@@ -180,25 +234,20 @@ async function refreshComplaintDashboardStats(){
   if (document.hidden || complaintStatsLoading || Date.now() < complaintStatsRetryAt) return;
   complaintStatsLoading = true;
   try {
-    const pendingQuery = query(collection(db,"complaints"), where("status","in",Array.from(PENDING_COMPLAINT_STATUSES)));
-    const studentQuery = query(collection(db,"complaints"), where("classification","==","Student Level"));
-    const administrativeQuery = query(collection(db,"complaints"), where("classification","==","Administrative Level"));
-    const crisisQuery = query(collection(db,"complaints"), where("classification","==","Crisis Level"));
-    const resolvedQuery = query(collection(db,"complaints"), where("status","==","Resolved"));
-    const closedQuery = query(collection(db,"complaints"), where("status","==","Closed"));
-    const [total, pending, resolved, closed, student, administrative, crisis] = await Promise.all([
-      getCountFromServer(collection(db,"complaints")),
-      getCountFromServer(pendingQuery),
-      getCountFromServer(resolvedQuery),
-      getCountFromServer(closedQuery),
-      getCountFromServer(studentQuery),
-      getCountFromServer(administrativeQuery),
-      getCountFromServer(crisisQuery)
+    const complaintCollection = collection(db, "complaints");
+    const count = (...constraints) => getCountFromServer(query(complaintCollection, ...constraints))
+      .then(result => result.data().count || 0);
+    const [total, student, administrative, crisis, ...byStatus] = await Promise.all([
+      count(),
+      ...["Student Level", "Administrative Level", "Crisis Level"].map(level => count(where("classification", "==", level))),
+      ...COMPLAINT_STATUSES.map(status => status === "Under Review"
+        ? count(where("status", "in", ["Under Review", "In Review"]))
+        : count(where("status", "==", status))),
     ]);
-    applyComplaintDashboardStats(Object.fromEntries([
-      ['total', total], ['active', pending], ['resolved', resolved], ['closed', closed],
-      ['student', student], ['administrative', administrative], ['crisis', crisis]
-    ].map(([key, result]) => [key, result.data().count || 0])));
+    const statuses = Object.fromEntries(COMPLAINT_STATUSES.map((status, index) => [status, byStatus[index]]));
+    statuses.Other = Math.max(0, total - byStatus.reduce((sum, value) => sum + value, 0));
+    applyComplaintDashboardStats({ total, student, administrative, crisis, statuses,
+      active: byStatus.slice(0, 3).reduce((sum, value) => sum + value, 0) });
   } catch (error) {
     // A collection scan costs more reads. Reserve it for unsupported counts
     // and back off before trying again, including after a quota failure.

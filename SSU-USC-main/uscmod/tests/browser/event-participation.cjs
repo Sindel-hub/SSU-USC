@@ -38,7 +38,7 @@ const types = {
   ".svg": "image/svg+xml",
 };
 const firebaseModule = `export const auth={currentUser:{uid:globalThis.TEST_UID,getIdToken:async()=>globalThis.TEST_UID,getIdTokenResult:async()=>({claims:{role:globalThis.TEST_UID==='operator'?'officer':'student'}})}},db={},appCheck=null,functions={};`;
-const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);return {docs:(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row))};}export function onSnapshot(ref,...args){const [success,error]=typeof args[0]==='object'?args.slice(1):args;let last;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>clearInterval(timer);}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
+const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),collectionGroup=(_, name)=>({path:name}),documentId=()=>"__name__",query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);return {docs:(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row))};}export function onSnapshot(ref,...args){const [success,error]=typeof args[0]==='object'?args.slice(1):args;let last;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>clearInterval(timer);}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, base || "http://localhost");
   if (url.pathname === "/api/management") return api(req, res);
@@ -980,6 +980,11 @@ const server = http.createServer(async (req, res) => {
   }
   await officer.setViewportSize({ width: 1440, height: 1000 });
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+  const statusChart = officer.locator("#complaintStatusChart");
+  await statusChart.getByText("Submitted", { exact: true }).waitFor();
+  assert.equal(await officer.locator("#academicBreakdownDialog").count(), 0);
+  await officer.getByText("Academic Breakdown", { exact: true }).click();
+  await officer.locator("#programAnalyticsList table").waitFor();
   await officer.getByRole('button',{name:'Complaint Reports',exact:true}).click();
   const reportFrame=officer.frameLocator('.complaint-report-dialog iframe');
   const complaintDialog = officer.getByRole("dialog", { name: "Complaint reports" });
@@ -990,6 +995,9 @@ const server = http.createServer(async (req, res) => {
   const complaintCharts = reportFrame.locator("#reportCharts > .report-card");
   const departmentList = complaintCharts.nth(1).locator(".report-breakdown-list");
   assert.ok(await departmentList.evaluate((node) => node.clientHeight <= 224 && node.scrollHeight > node.clientHeight));
+  const swatches = await departmentList.locator(".report-chart-swatch").evaluateAll(nodes =>
+    nodes.map(node => getComputedStyle(node).backgroundColor));
+  assert.ok(new Set(swatches).size > 1);
   const checkReportPosition = async () => {
     const { width, height } = officer.viewportSize();
     const dialogBox = await complaintDialog.boundingBox();
@@ -1018,6 +1026,26 @@ const server = http.createServer(async (req, res) => {
   assert.equal(firstChart.x, secondChart.x);
   assert.ok(secondChart.y > firstChart.y);
   await officer.screenshot({ path: path.join(output, "complaint-reports-mobile.png") });
+  await officer.setViewportSize({ width: 1440, height: 1000 });
+  await officer.goto(base + "/usc-admin/overview/overview.html");
+  await officer.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+  const dashboardUrl = officer.url();
+  for (const [key, title] of [["event", "Events detailed report"], ["program", "Programs detailed report"], ["complaint", "Complaint reports"]]) {
+    const tile = officer.locator(`.general-analytics-item[data-summary="${key}"]`);
+    await tile.click();
+    const dialog = officer.getByRole("dialog", { name: title, exact: true });
+    await dialog.waitFor();
+    assert.equal(officer.url(), dashboardUrl);
+    if (key === "complaint") {
+      await dialog.frameLocator("iframe").getByRole("heading", { name: "Complaint status", exact: true }).waitFor();
+      await officer.screenshot({ path: path.join(output, "dashboard-complaints-analytics.png") });
+    } else {
+      await dialog.locator(".engagement-record").first().waitFor();
+    }
+    await dialog.getByRole("button", { name: /close/i }).click();
+    await dialog.waitFor({ state: "hidden" });
+  }
+  assert.match(await officer.locator('[data-summary="student"]').getAttribute("href"), /student-analytics\.html/);
   console.log('PASS: dedicated analytics modal, accordion state restoration, actual department colors/labels, Events and Programs navigation, scoped export, responsive layouts and module-owned complaint reports.');
   console.log("Browser errors:", errors);
   assert.deepEqual(errors, []);

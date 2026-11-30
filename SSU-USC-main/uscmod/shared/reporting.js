@@ -153,7 +153,7 @@ function configure() {
           "Incomplete",
           "Absent",
         ]
-      : model.COMPLAINT_STATUSES,
+      : [...model.COMPLAINT_STATUSES, "Other"],
   );
   form.elements.status.value = state.status || "";
   document.querySelector("#reportExport").disabled =
@@ -169,8 +169,9 @@ function card(label, value, action = "", hint = "") {
   return `<div class="report-stat" title="${esc(hint || label)}">${action ? `<button ${action}>` : ""}<span>${esc(label)}</span><strong>${esc(value)}</strong>${action ? "</button>" : ""}</div>`;
 }
 function bars(title, rows, action = "group") {
-  const max = Math.max(1, ...rows.map((r) => r.percentage ?? r.count ?? 0));
-  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-breakdown-list">${rows.length ? rows.map((r) => `<button class="report-bar" data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, ((r.percentage ?? r.count ?? 0) / max) * 100)}%"></span></span><strong>${r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
+  const complaintChart = tab === "complaints";
+  const max = complaintChart ? 100 : Math.max(1, ...rows.map((r) => r.percentage ?? r.count ?? 0));
+  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-breakdown-list">${rows.length ? rows.map((r, index) => `<button class="report-bar"${complaintChart ? ` style="--bar-color:hsl(${(210 + index * 137.5) % 360} 54% 41%)"` : ""} data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${complaintChart ? '<i class="report-chart-swatch" aria-hidden="true"></i>' : ""}${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, ((r.percentage ?? r.count ?? 0) / max) * 100)}%"></span></span><strong>${r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
 }
 const colors = [
   "#245e96",
@@ -184,20 +185,34 @@ function donut(title, counts, attribute) {
   const values = Object.entries(counts),
     total = values.reduce((n, [, v]) => n + v, 0);
   let start = 0;
-  const stops = values.map(([, count], i) => {
+  const color = (label, index) => tab === "complaints"
+    ? model.COMPLAINT_STATUS_COLORS[label]
+    : colors[index % colors.length];
+  const stops = values.map(([label, count], i) => {
     const end = start + (total ? (count / total) * 100 : 0),
-      stop = `${colors[i % colors.length]} ${start}% ${end}%`;
+      stop = `${color(label, i)} ${start}% ${end}%`;
     start = end;
     return stop;
   });
-  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-donut" role="img" aria-label="${esc(values.map(([k, n]) => `${k}: ${n}`).join(", "))}" style="background:${total ? `conic-gradient(${stops.join(",")})` : "#edf2ee"}"></div><div class="report-legend">${values.map(([label, count]) => `<button data-${attribute}="${esc(label)}">${esc(label)} · ${count} (${pct(model.ratio(count, total))})</button>`).join("")}</div></section>`;
+  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-donut" role="img" aria-label="${esc(values.map(([k, n]) => `${k}: ${n}`).join(", "))}" style="background:${total ? `conic-gradient(${stops.join(",")})` : "#edf2ee"}"></div><div class="report-legend">${values.map(([label, count], i) => `<button data-${attribute}="${esc(label)}"><i class="report-chart-swatch" aria-hidden="true" style="--bar-color:${color(label, i)}"></i>${esc(label)} · ${count} (${pct(model.ratio(count, total))})</button>`).join("")}</div></section>`;
 }
 function trend(title, series) {
   const labels = [
       ...new Set(series.flatMap((s) => s.rows.map((r) => r.label))),
     ].sort(),
     max = Math.max(1, ...series.flatMap((s) => s.rows.map((r) => r.count)));
-  return `<section class="report-card"><h2>${esc(title)}</h2><svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${series.map((s, i) => `<polyline fill="none" stroke="${colors[i]}" stroke-width="3" points="${labels.map((label, j) => `${20 + (j * 360) / Math.max(1, labels.length - 1)},${125 - ((s.rows.find((r) => r.label === label)?.count || 0) / max) * 105}`).join(" ")}"/>`).join("")}</svg><div class="report-trend-table">${table(
+  const points = series.map(({ rows }) => labels.map((label, index) => [
+    labels.length === 1 ? 200 : 20 + (index * 360) / Math.max(1, labels.length - 1),
+    125 - ((rows.find(row => row.label === label)?.count || 0) / max) * 105,
+  ]));
+  const chart = labels.length ? `<svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${points.map((line, index) =>
+    `<polyline fill="none" stroke="${colors[index]}" stroke-width="3" points="${line.map(point => point.join(",")).join(" ")}"/>
+     ${line.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="${colors[index]}"/>`).join("")}`
+  ).join("")}</svg>` : "";
+  const legend = labels.length && tab === "complaints" ? `<div class="report-trend-legend">${series.map(({ label }, index) =>
+    `<span><i class="report-chart-swatch" aria-hidden="true" style="--bar-color:${colors[index]}"></i>${esc(label)}</span>`
+  ).join("")}</div>` : "";
+  return `<section class="report-card"><h2>${esc(title)}</h2>${chart}${legend}<div class="report-trend-table">${table(
     ["Month", ...series.map((s) => s.label)],
     labels.map((label) => [
       esc(label),
@@ -395,7 +410,7 @@ function complaintReport() {
   const base = complaints.filter((r) =>
       model.complaintMatches(r, { ...state, status: "", college: "" }),
     ),
-    statusRows = base.filter((r) => !state.status || r.status === state.status),
+    statusRows = base.filter((r) => !state.status || model.complaintStatusKey(r.status) === state.status),
     rows = statusRows.filter((r) =>
       model.matchesScope(r, { college: state.college }),
     ),
@@ -440,10 +455,12 @@ function complaintReport() {
         : `${(s.averageAgeMs / 86400000).toFixed(2)} days`,
     ) +
     card("Assigned / Unassigned", `${s.assigned} / ${s.unassigned}`);
+  const other = s.total - Object.values(s.counts).reduce((total, count) => total + count, 0);
+  const chartCounts = other ? { ...s.counts, Other: other } : s.counts;
   document.querySelector("#reportCharts").innerHTML =
-    donut("Status share within current reporting scope", s.counts, "status") +
+    donut("Complaint status", chartCounts, "status") +
     bars(
-      "Department share of selected status",
+      "Complaints by department",
       model.complaintBreakdown(statusRows, "college"),
       "department",
     ) +
@@ -452,7 +469,7 @@ function complaintReport() {
       model.complaintBreakdown(rows, "category"),
       "category",
     ) +
-    trend("Complaints submitted and verified resolved", [
+    trend("Monthly complaint activity", [
       { label: "Submitted", rows: model.monthlyTrend(rows, "createdAtMs") },
       {
         label: "Resolved (dated)",
