@@ -450,24 +450,9 @@ const server = http.createServer(async (req, res) => {
   await dialog.locator("[data-roster-tab]").click();
   await dialog.locator("[data-refresh]").click();
   await dialog.getByText("Completed", { exact: true }).last().waitFor();
-  await dialog.locator('[data-student="first"]').click();
-  await officer
-    .locator(".participation-dialog")
-    .filter({ hasText: "Events and Programs Participation" })
-    .getByRole("cell")
-    .filter({ hasText: "Synthetic General Assembly" })
-    .waitFor();
-  await officer
-    .locator(".participation-dialog")
-    .filter({ hasText: "Events and Programs Participation" })
-    .screenshot({
-      path: "/workspace/review-artifacts/participation-ui/history.png",
-    });
-  await officer
-    .locator(".participation-dialog")
-    .filter({ hasText: "Events and Programs Participation" })
-    .getByLabel("Close participation history")
-    .click();
+  assert.equal(await dialog.getByRole("columnheader", { name: "Record", exact: true }).count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: "View Record" }).count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: "Excel analytics" }).count(), 0);
   f.records.set('programs/service/registrations/first', {studentUid:'first', registeredAtMs:f.now, status:'Registered'});
   await student.reload();
   await student.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 1' && document.querySelector('#overviewProgramParticipation').textContent==='0 / 1');
@@ -518,32 +503,7 @@ const server = http.createServer(async (req, res) => {
   );
   await officer.setViewportSize({ width: 390, height: 844 });
   await dialog.screenshot({ path: path.join(output, "mobile-monitor.png") });
-  await dialog.locator("[data-excel-analytics]").click();
-  const analytics = officer.locator(".participation-export-dialog");
-  await analytics.locator("[data-export-download]:enabled").waitFor();
-  await analytics
-    .locator('[data-export-filter="program"]')
-    .selectOption("Bachelor of Science in Information Technology");
-  await analytics
-    .locator('[data-export-filter="yearLevel"]')
-    .selectOption("4th Year");
-  await analytics.locator('[data-export-filter="section"]').selectOption("4A");
-  await analytics.screenshot({
-    path: "/workspace/review-artifacts/participation-ui/excel-analytics.png",
-  });
-  const exportDownload = officer.waitForEvent("download");
-  await analytics.locator("[data-export-download]").click();
-  const workbookDownload = await exportDownload;
-  assert.ok(workbookDownload.suggestedFilename().endsWith(".xlsx"));
   const ExcelJS = require("../../vendor/exceljs/exceljs-4.4.0.min.js");
-  const book = new ExcelJS.Workbook();
-  await book.xlsx.load(fs.readFileSync(await workbookDownload.path()));
-  assert.equal(book.getWorksheet("Attendance").getCell("A2").value, "990001");
-  assert.equal(
-    book.getWorksheet("Attendance").getCell("K2").value,
-    "Completed",
-  );
-  await analytics.getByLabel("Close Excel analytics").click();
   await dialog.getByLabel("Close attendance").click();
   assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
   await officer.setViewportSize({ width: 1440, height: 1000 });
@@ -598,6 +558,7 @@ const server = http.createServer(async (req, res) => {
       value.title === "Browser Published Assembly",
   );
   const createdId = created[0].split("/")[1];
+  await officer.locator(`[data-record-id="${createdId}"] .event-card-menu summary`).click();
   await officer.locator(`[data-edit-event="${createdId}"]`).click();
   await form.locator("#eventTitle").fill("Browser Edited Assembly");
   await form.locator('[type="submit"]').click();
@@ -607,6 +568,9 @@ const server = http.createServer(async (req, res) => {
   assert.equal(f.records.get(created[0]).title, "Browser Edited Assembly");
   assert.equal(f.records.get(created[0]).eligibilitySnapshotState, "ready");
   const newPolicyStudent = await pageFor("first", "/dashboard/events.html");
+  const newActivity = newPolicyStudent.locator(`[data-participate-event="${createdId}"]`);
+  await newPolicyStudent.locator('[data-participate-event="assembly"]').or(newActivity).first().waitFor();
+  if (!(await newActivity.count())) await newPolicyStudent.locator("#eventsCalendarNext").click();
   await newPolicyStudent
     .locator(`[data-participate-event="${createdId}"]`)
     .click();
@@ -816,10 +780,16 @@ const server = http.createServer(async (req, res) => {
     await officer.setViewportSize({width:1440,height:1000});
     await officer.goto(base+'/usc-admin/'+source+'/'+source+'.html');
     await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
-    await officer.locator('.event-card-actions [data-view-details="'+id+'"]').click();
+    const card = officer.locator(`[data-record-id="${id}"]`);
+    assert.equal(await card.getByRole("button", { name: "View Details", exact: true }).count(), 0);
+    assert.equal(await card.getByRole("link", { name: "Activity history" }).count(), 0);
+    await card.screenshot({ path: path.join(output, source + "-streamlined-card.png") });
+    await card.locator('[data-view-details]').click();
     const detail=officer.locator('.event-full-detail-dialog[open]');
     assert.ok((await detail.locator('.event-full-detail-info').innerText()).includes('Synthetic'));
     assert.equal(await detail.locator('.event-full-detail-media img').count(),1);
+    assert.deepEqual(await detail.locator('.event-attendance-schedule dt').allTextContents(), ['Time-in', 'Time-out']);
+    assert.ok((await detail.locator('.event-attendance-schedule dd').first().innerText()).includes(' – '));
     const bounds=await detail.boundingBox();assert.ok(bounds.width>900);assert.ok(Math.abs(bounds.x+bounds.width/2-720)<2);assert.ok(Math.abs(bounds.y+bounds.height/2-500)<2);
     assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await detail.screenshot({path:'/workspace/review-artifacts/event-participation/'+source+'-landscape-details.png'});

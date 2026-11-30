@@ -40,3 +40,61 @@ body:is(.event-management-page,.program-management-page) .event-full-detail-dial
 .event-full-detail-info .event-core-meta{gap:12px;}
 .event-full-detail-info .item-text{line-height:1.6;}
 @media(max-width:700px){.event-full-detail-dialog[open]{width:94vw;max-width:94vw;max-height:92dvh;}.event-full-detail-dialog .event-full-detail-body.has-media{grid-template-columns:minmax(0,1fr);}.event-full-detail-dialog .event-full-detail-body{gap:16px;padding:16px;}body:is(.event-management-page,.program-management-page) .event-full-detail-dialog .event-published-thumb{max-height:220px;}.event-full-detail-info .item-title{font-size:19px;}}
+
+/* Published cards group day-to-day actions separately from editing and archiving. */
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-published-card {
+  border-radius: 18px;
+  cursor: default;
+  overflow: visible;
+}
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-summary-button .event-published-thumb {
+  border-radius: 12px;
+  background: #f0f5fa;
+}
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-summary-title {
+  font-size: clamp(18px, 2vw, 22px);
+}
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-card-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+#recentEventsList .event-card-actions > .mini-btn {
+  justify-content: center;
+  border-radius: 9px;
+  text-align: center;
+  white-space: normal;
+  min-width: 0;
+}
+#recentEventsList .event-card-actions > [data-manage-attendance] {
+  grid-column: 1 / -1;
+  background: #235889 !important;
+  border-color: #235889 !important;
+  color: #fff !important;
+}
+.event-card-menu { grid-column: 1 / -1; }
+.event-card-menu summary {
+  width: fit-content;
+  padding: 8px 4px;
+  color: #245584;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.event-card-menu > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-attendance-schedule {
+  margin: 0;
+  padding: 12px;
+  background: #f5f8fc;
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
+  gap: 12px;
+}
+.event-attendance-schedule dt { font-weight: 700; }
+.event-attendance-schedule dd { margin: 4px 0 0; line-height: 1.45; font-size: 13px; }
+#recentEventsList .event-summary-status {
+  display: inline-flex;
+  margin: 0 0 6px;
+  padding: 4px 8px;
+}

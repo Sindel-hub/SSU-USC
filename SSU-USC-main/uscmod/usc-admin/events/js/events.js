@@ -1,8 +1,9 @@
+import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-records-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js";
-import {mountParticipationOfficer} from "../../../shared/participation-officer.js";
-import { trackedOfficerAction, activityAttributionText, activityHistoryHref } from '../../../shared/officer-activity-client.js';
+import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
+import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=activity-records-1";
 import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
@@ -296,7 +297,6 @@ recentEventsList?.addEventListener('click', event => {
     return;
   }
   if (event.target.closest('[data-view-details]')) { openPublishedDetails(card); return; }
-  if (!event.target.closest('button, a, input, select, textarea, .event-card-actions')) openPublishedDetails(card);
 });
 
 function renderEvents(events) {
@@ -336,6 +336,7 @@ function renderEvents(events) {
         <article class="list-item event-published-card" data-record-id="${escapeHtml(eventItem.id)}">
           <button class="event-summary-button" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog">
             ${imageMarkup}
+            <span class="event-summary-status badge ${badgeClass}">${status}</span>
             <span class="item-title event-summary-title">${escapeHtml(safeText(eventItem.title, "Untitled Event"))}</span>
           <span class="event-core-meta">
             <span class="event-core-meta-item"><i class="fa-regular fa-calendar"></i><span><small>Date</small><strong>${escapeHtml(formatEventDate(eventItem.eventDate))}</strong></span></span>
@@ -367,6 +368,10 @@ function renderEvents(events) {
             <span class="event-core-meta-item"><i class="fa-regular fa-clock"></i><span><small>Time</small><strong>${escapeHtml(safeText(eventItem.startTime, "TBA"))}${eventItem.endTime ? ` - ${escapeHtml(eventItem.endTime)}` : ""}</strong></span></span>
             <span class="event-core-meta-item"><i class="fa-solid fa-location-dot"></i><span><small>Venue</small><strong>${escapeHtml(safeText(eventItem.venue, "TBA"))}</strong></span></span>
           </div>
+          <dl class="event-attendance-schedule">
+            ${[["Time-in", eventItem.timeInOpensAtMs, eventItem.timeInClosesAtMs], ["Time-out", eventItem.timeOutOpensAtMs, eventItem.timeOutClosesAtMs]]
+              .map(([label, opens, closes]) => `<div><dt>${label}</dt><dd>${opens || closes ? `${escapeHtml(manilaTime(opens))} – ${escapeHtml(manilaTime(closes))}` : "Not scheduled"}</dd></div>`).join("")}
+          </dl>
           <div class="item-text">${escapeHtml(safeText(eventItem.description, "No event description provided."))}</div>
           <div class="event-meta-line">
             <span><i class="fa-solid fa-users"></i> ${escapeHtml(safeText(eventItem.audience, "All Students"))}</span>
@@ -380,12 +385,15 @@ function renderEvents(events) {
             ${mode === "external" && isValidExternalUrl(eventItem.externalRegistrationUrl) ? `<a href="${escapeHtml(eventItem.externalRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Open registration link</a>` : ""}
           </template>
           <div class="event-card-actions">
-            <button class="mini-btn light" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog">View Details</button>
             ${hasOfficerPermission("reports.generate") ? '<button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>' : ''}
             ${participantButton}
+            ${hasOfficerPermission("events.manage") ? `<details class="event-card-menu">
+              <summary>More actions</summary>
+              <div>
             <button class="mini-btn danger" type="button" data-delete-event="${escapeHtml(eventItem.id)}" data-rbac-permission="events.manage"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Archive</button>
             <button class="mini-btn light" type="button" data-edit-event="${escapeHtml(eventItem.id)}" data-rbac-permission="events.manage">Edit</button>
-            <a class="mini-btn light" href="${escapeHtml(activityHistoryHref('Events', eventItem.id))}">Activity history</a>
+              </div>
+            </details>` : ""}
           </div>
         </article>
       `;
