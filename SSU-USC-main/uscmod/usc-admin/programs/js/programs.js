@@ -1,10 +1,11 @@
+import { mountActivityCardActions } from "../../shared/js/activity-card-actions.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-records-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
-import { classifyEngagement } from "../../../shared/engagement-report-model.mjs";
+import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=activity-records-1";
 import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=programs-1";
 import { db, auth } from "../../../firebase/firebase-config.js";
@@ -63,6 +64,7 @@ const publishedEventCountEl = document.getElementById("publishedEventCount");
 const reminderEnabledCountEl = document.getElementById("reminderEnabledCount");
 const confirmedAttendanceCountEl = document.getElementById("confirmedAttendanceCount");
 const recentEventsList = document.getElementById("recentEventsList");
+mountActivityCardActions(recentEventsList);
 
 const participantsModal = document.getElementById("eventParticipantsModal");
 const participantsBackdrop = document.getElementById("eventParticipantsBackdrop");
@@ -322,7 +324,7 @@ function renderEvents(events) {
   recentEventsList.innerHTML = filteredEvents
     .map((eventItem) => {
       const status = getEventStatus(eventItem);
-      const badgeClass = status === "Upcoming" ? "live" : "review";
+      const statusColor = STATUS_DEFINITIONS.find((entry) => entry.name === status).color;
       const reminderText = eventItem.reminderEnabled ? "Reminders on" : "Reminders off";
       const mode = safeText(eventItem.registrationMode, "none").toLowerCase();
       const websiteRegistrations = registrationCounts.get(eventItem.id) || 0;
@@ -337,8 +339,8 @@ function renderEvents(events) {
       return `
         <article class="list-item event-published-card" data-record-id="${escapeHtml(eventItem.id)}">
           <button class="event-summary-button" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog">
-            ${imageMarkup}
-            <span class="event-summary-status badge ${badgeClass}">${status}</span>
+            ${imageMarkup || '<span class="event-summary-poster-empty" aria-hidden="true"><i class="fa-solid fa-handshake"></i></span>'}
+            <span class="event-summary-status badge" style="--activity-status-color:${statusColor}">${status}</span>
             <span class="item-title event-summary-title">${escapeHtml(safeText(eventItem.title, "Untitled Program"))}</span>
           <span class="event-core-meta">
             <span class="event-core-meta-item"><i class="fa-regular fa-calendar"></i><span><small>Date</small><strong>${escapeHtml(formatEventDate(eventItem.eventDate))}</strong></span></span>
@@ -361,7 +363,7 @@ function renderEvents(events) {
               </div>
             </div>
             <div class="event-item-controls">
-              <div class="badge ${badgeClass}" data-engagement-status="${status}"><i class="fa-solid fa-circle" aria-hidden="true"></i>${status}</div>
+              <div class="badge event-summary-status" style="--activity-status-color:${statusColor}" data-engagement-status="${status}"><i class="fa-solid fa-circle" aria-hidden="true"></i>${status}</div>
 
             </div>
           </div>
@@ -390,13 +392,13 @@ function renderEvents(events) {
           <div class="event-card-actions">
             ${hasOfficerPermission("reports.generate") ? '<button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>' : ''}
             ${participantButton}
-            ${hasOfficerPermission("programs.manage") ? `<details class="event-card-menu">
-              <summary>More actions</summary>
-              <div>
+            ${hasOfficerPermission("programs.manage") ? `<div class="event-card-menu">
+              <button class="mini-btn light" type="button" data-toggle-card-actions aria-expanded="false" aria-controls="activity-actions-${escapeHtml(eventItem.id)}">More actions</button>
+              <div id="activity-actions-${escapeHtml(eventItem.id)}" class="event-card-menu-options" inert>
             <button class="mini-btn danger" type="button" data-delete-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Archive</button>
             <button class="mini-btn light" type="button" data-edit-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage">Edit</button>
               </div>
-            </details>` : ""}
+            </div>` : ""}
           </div>
         </article>
       `;
