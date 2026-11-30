@@ -54,7 +54,7 @@ body.student-app-shell .gov-student-toolbar h1 { white-space: normal; overflow: 
 .gov-status:not(:empty) { padding: 7px 0; }
 .gov-copy { white-space: pre-wrap; overflow-wrap: anywhere; }
 .gov-badge { background: var(--gov-tint); color: var(--gov-blue); padding: 4px 8px; border-radius: 6px; font-size: .83rem; }
-.gov-bar, .gov-row, .gov-actions, .gov-personal-qr, .gov-dialog-header {
+.gov-bar, .gov-row, .gov-actions, .gov-dialog-header {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }
 .gov-row { padding: 12px 0; border-bottom: 1px solid var(--gov-line); }
@@ -106,11 +106,6 @@ body.student-app-shell .gov-student-toolbar h1 { white-space: normal; overflow: 
 .gov-video[hidden], [data-governance-workspace][hidden], [data-governance-personal][hidden] { display: none; }
 .gov-confirm:empty { display: none; }
 .gov-confirm { padding: 12px; border: 1px solid var(--gov-line); border-radius: 12px; }
-.gov-personal-qr { padding: 14px; background: #f5faff; border: 1px solid var(--gov-line); border-radius: 12px; }
-.gov-personal-qr h2 { margin: 0; }
-.gov-qr-layout { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-.gov-qr { width: min(100%, 250px); }
-.gov-qr svg { width: 100%; height: auto; }
 .gov-activity-image { display: block; width: min(100%, 420px); max-height: 220px; object-fit: contain; border-radius: 12px; background: var(--gov-tint); }
 @media (max-width: 1100px) { .gov-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 540px) {

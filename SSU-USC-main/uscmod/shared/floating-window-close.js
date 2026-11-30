@@ -15,7 +15,6 @@ html body button.usc-floating-close:popover-open:hover {color:var(--usc-close-ho
 html body button.usc-floating-close:popover-open:focus-visible {outline:3px solid #2563eb !important;outline-offset:2px !important;}
 html body button.usc-floating-close:popover-open::before {content:"×";font:28px/1 Arial,sans-serif !important;color:inherit !important;}
 html body button.usc-floating-close:popover-open > * {display:none !important;}
-html body :is(.usc-profile-drawer,.usc-settings-drawer).usc-floating-panel {top:56px !important;}
 }
 `;
 document.head.append(sheet);
@@ -51,7 +50,7 @@ const verticalOffsets = new WeakMap();
 function refresh() {
  if (!HTMLElement.prototype.showPopover) return;
  for (const panel of document.querySelectorAll(panels)) {
-  if (!visible(panel)) continue;
+  if (panel.matches(".usc-profile-drawer,.usc-settings-drawer") || !visible(panel)) continue;
   const button = closeControl(panel);
   if (!button || controls.has(button)) continue;
   controls.set(button, panel);

@@ -1,4 +1,4 @@
-const workspace = document.querySelector(".main");
+const workspace = document.querySelector(".governance-module, .main");
 const sections = [
   ".hero:has(#engagementAnalytics)",
   ".engagement-chart-panel",
@@ -9,6 +9,8 @@ const sections = [
   ".event-registration-config",
   ".participation-schedule-group",
   "#eventForm > .event-form-section",
+  ".governance-module > .gov-section",
+  ".governance-module .gov-cards > .gov-card",
 ].join(", ");
 
 let hoveredSection;

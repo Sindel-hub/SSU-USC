@@ -1,3 +1,4 @@
+import { lockDrawerScroll } from './drawer-scroll.js';
 import { mountFacebookSettings } from './facebook-service.js';
 import { auth } from "../firebase/firebase-config.js";
 import { signOut } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -16,7 +17,7 @@ let trigger = null;
 let overlay = null;
 let drawer = null;
 let open = false;
-let scrollState = null;
+let releaseScroll;
 
 function readSettings() {
   try {
@@ -50,12 +51,22 @@ function applySettings() {
 }
 
 function injectStyles() {
-  if (document.getElementById("uscSettingsManagerStyles")) return;
-  const link = document.createElement("link");
-  link.id = "uscSettingsManagerStyles";
-  link.rel = "stylesheet";
-  link.href = new URL("./settings-manager.css?v=ui-repair-20260910", import.meta.url).href;
-  document.head.appendChild(link);
+  const existing = document.getElementById("uscSettingsManagerStyles");
+  if (existing?.sheet) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const link = existing || document.createElement("link");
+    link.addEventListener("load", resolve, { once: true });
+    link.addEventListener("error", () => {
+      link.remove();
+      reject(new Error("Settings styles could not be loaded."));
+    }, { once: true });
+    if (!existing) {
+      link.id = "uscSettingsManagerStyles";
+      link.rel = "stylesheet";
+      link.href = new URL("./settings-manager.css?v=slide-drawer", import.meta.url).href;
+      document.head.appendChild(link);
+    }
+  });
 }
 
 function createTrigger(profileTrigger) {
@@ -87,7 +98,8 @@ function createDrawer() {
 
   const panel = document.createElement("aside");
   panel.id = "uscSettingsDrawer";
-  panel.className = "usc-settings-drawer usc-settings-loading";
+  panel.className = "usc-settings-drawer";
+  panel.inert = true;
   panel.setAttribute("aria-label", "Portal settings");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-modal", "true");
@@ -99,7 +111,7 @@ function createDrawer() {
         <h2>Settings</h2>
         <p>Manage essential accessibility, notifications, and account shortcuts for this device.</p>
       </div>
-      <button id="uscSettingsClose" type="button" aria-label="Close settings"><i class="fa-solid fa-xmark"></i></button>
+      <button id="uscSettingsClose" type="button" aria-label="Close settings">×</button>
     </header>
 
     <div class="usc-settings-body">
@@ -165,7 +177,6 @@ function createDrawer() {
   `;
 
   document.body.append(backdrop, panel);
-  requestAnimationFrame(() => panel.classList.remove("usc-settings-loading"));
   return { backdrop, panel };
 }
 
@@ -182,65 +193,39 @@ function updateControls() {
   });
 }
 
-function lockScroll() {
-  if (scrollState) return;
-  const scrollY = window.scrollY || 0;
-  scrollState = {
-    scrollY,
-    position: document.body.style.position,
-    top: document.body.style.top,
-    width: document.body.style.width,
-    overflow: document.body.style.overflow
-  };
-  document.body.style.position = "fixed";
-  document.body.style.top = `-${scrollY}px`;
-  document.body.style.width = "100%";
-  document.body.style.overflow = "hidden";
-  document.documentElement.classList.add("usc-settings-open");
-}
-
-function unlockScroll() {
-  if (!scrollState) return;
-  const state = scrollState;
-  scrollState = null;
-  document.body.style.position = state.position;
-  document.body.style.top = state.top;
-  document.body.style.width = state.width;
-  document.body.style.overflow = state.overflow;
-  document.documentElement.classList.remove("usc-settings-open");
-  window.scrollTo(0, state.scrollY);
-}
-
 function openSettings() {
   if (!drawer || !overlay) return;
   updateControls();
   document.dispatchEvent(new CustomEvent("usc:settings-open"));
   open = true;
+  releaseScroll = lockDrawerScroll();
   overlay.hidden = false;
+  drawer.inert = false;
   requestAnimationFrame(() => {
     if (!open) return;
     overlay.classList.add("is-open");
     drawer.classList.add("is-open");
+    drawer.querySelector("#uscSettingsClose")?.focus({ preventScroll: true });
   });
   drawer.setAttribute("aria-hidden", "false");
   trigger?.setAttribute("aria-expanded", "true");
-  lockScroll();
-  window.setTimeout(() => { if (open) drawer.querySelector("#uscSettingsClose")?.focus(); }, 180);
   Promise.resolve().then(() => mountFacebookSettings(drawer.querySelector("#facebookConnectionSettings"), currentRole)).catch(() => {});
 }
 
 function closeSettings({ restoreFocus = true } = {}) {
-  if (!drawer || !overlay) return;
+  if (!open || !drawer || !overlay) return;
   drawer.classList.remove("is-open");
   overlay.classList.remove("is-open");
   drawer.setAttribute("aria-hidden", "true");
   trigger?.setAttribute("aria-expanded", "false");
-  unlockScroll();
+  drawer.inert = true;
+  releaseScroll?.();
+  releaseScroll = undefined;
   open = false;
   window.setTimeout(() => {
     if (!open) overlay.hidden = true;
   }, 220);
-  if (restoreFocus) trigger?.focus();
+  if (restoreFocus) trigger?.focus({ preventScroll: true });
 }
 
 function updateSetting(key, value) {
@@ -256,7 +241,7 @@ function openProfileSection(section = "profile") {
     profileTrigger?.click();
     window.setTimeout(() => {
       let target = null;
-      if (section === "password") target = document.querySelector(".usc-profile-password-card");
+      if (section === "password") target = document.getElementById("uscProfileNewPassword")?.closest(".usc-profile-password-card");
       if (section === "email") target = document.getElementById("gmailSettings");
       if (section === "profile") target = document.getElementById("uscProfileFullName");
       target?.scrollIntoView?.({ behavior: settings.reducedMotion ? "auto" : "smooth", block: "center" });
@@ -306,11 +291,12 @@ function bindControls() {
   });
 }
 
-export function initializeSettingsManager({ role = "student" } = {}) {
+export async function initializeSettingsManager({ role = "student" } = {}) {
   if (document.getElementById("uscSettingsDrawer")) return;
   currentRole = String(role || "student").toLowerCase();
   settings = readSettings();
-  injectStyles();
+  await injectStyles();
+  if (document.getElementById("uscSettingsDrawer")) return;
   applySettings();
 
   const profileTrigger = document.querySelector("[data-usc-profile-trigger]");
