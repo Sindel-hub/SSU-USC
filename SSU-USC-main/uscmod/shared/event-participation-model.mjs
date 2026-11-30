@@ -1,3 +1,5 @@
+import { SSU_PROGRAMS, formatSsuProgram } from "../usc-admin/student-registration/js/ssu-programs.js";
+
 export const PARTICIPATION_STATUSES = Object.freeze([
   "Not Registered",
   "Registered",
@@ -28,10 +30,16 @@ export function academicSnapshot(profile = {}) {
 }
 export function eligibleForEvent(event, profile) {
   const target = event.targetParticipants || {};
+  const academic = academicSnapshot(profile);
+  if (target.programsByCollege) {
+    if (!target.college?.length) return true;
+    const college = academic.college.replace(/ \(.*\)$/, "");
+    if (!target.college.includes(college)) return false;
+    const programs = target.programsByCollege[college];
+    return !programs?.length || programs.includes(formatSsuProgram(college, academic.program));
+  }
   return ["college", "program", "yearLevel", "section"].every(
-    (key) =>
-      !target[key]?.length ||
-      target[key].includes(academicSnapshot(profile)[key]),
+    (key) => !target[key]?.length || target[key].includes(academic[key]),
   );
 }
 export function participationStatus(record, event, now = Date.now()) {
@@ -113,7 +121,7 @@ export function validateParticipationSchedule(input) {
     typeof target !== "object" ||
     Array.isArray(target) ||
     Object.keys(target).some(
-      (key) => !["college", "program", "yearLevel", "section"].includes(key),
+      (key) => !["college", "program", "yearLevel", "section", "programsByCollege"].includes(key),
     )
   )
     throw Error("Invalid participant groups.");
@@ -133,6 +141,29 @@ export function validateParticipationSchedule(input) {
     result.targetParticipants[key] = [
       ...new Set(values.map((value) => value.trim())),
     ];
+  }
+  if (Object.hasOwn(target, "programsByCollege")) {
+    const groups = target.programsByCollege;
+    if (!groups || typeof groups !== "object" || Array.isArray(groups) ||
+        result.targetParticipants.program.length || result.targetParticipants.yearLevel.length ||
+        result.targetParticipants.section.length) {
+      throw Error("Invalid department and program audience.");
+    }
+    const colleges = result.targetParticipants.college;
+    if (input.audience !== (colleges.length ? "Selected Group" : "All Departments")) {
+      throw Error("Choose at least one department for a selected group, or use All Departments.");
+    }
+    if (Object.keys(groups).some(college => !colleges.includes(college))) {
+      throw Error("Choose departments before selecting their programs.");
+    }
+    result.targetParticipants.programsByCollege = Object.fromEntries(colleges.map(college => {
+      if (!Object.hasOwn(SSU_PROGRAMS, college)) throw Error("Select a valid department.");
+      const programs = Object.hasOwn(groups, college) ? groups[college] : [];
+      if (!Array.isArray(programs) || programs.some(program => !SSU_PROGRAMS[college].includes(program))) {
+        throw Error("Select programs offered by their department.");
+      }
+      return [college, [...new Set(programs)]];
+    }));
   }
   return {
     ...result,

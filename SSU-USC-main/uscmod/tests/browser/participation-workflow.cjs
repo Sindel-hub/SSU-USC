@@ -140,7 +140,7 @@ const server = http.createServer((req, res) => {
         );
         const form = real.querySelector("form#eventForm");
         document.querySelector("#form").append(form);
-        globalThis.formBinding = bindParticipationForm(form, source);
+        globalThis.formBinding = bindParticipationForm(form);
       }, source);
       const form = page.locator("#eventForm");
       assert.equal(await form.getByText("Registration Method", { exact: true }).count(), 0);
@@ -183,6 +183,29 @@ const server = http.createServer((req, res) => {
         ["timeOutClosesAtMs", "18:00"],
       ])
         await form.locator(`[data-participation-schedule="${key}"]`).fill(time);
+      const audience = form.getByLabel("Audience");
+      assert.deepEqual(await audience.locator("option").allTextContents(), ["All Departments", "Selected Group"]);
+      assert.equal(await form.locator("#eventParticipationNotes").count(), 0);
+      await audience.selectOption("Selected Group");
+      await assert.rejects(page.evaluate(() => formBinding.read()), /at least one department/);
+      await form.getByRole("checkbox", { name: "College of Education", exact: true }).check();
+      await form.getByRole("checkbox", { name: "College of Arts and Sciences", exact: true }).check();
+      await form.getByRole("checkbox", { name: "Bachelor of Science in Information Technology", exact: true }).check();
+      assert.equal(await form.getByRole("group", { name: "Programs in College of Education" }).isVisible(), true);
+      assert.equal(await form.getByRole("group", { name: "Programs in College of Engineering" }).count(), 0);
+      const artifactDirectory = process.env.SSU_REVIEW_ARTIFACTS;
+      if (artifactDirectory) {
+        await form.locator(".activity-audience-groups").screenshot({ path: path.join(artifactDirectory, `selected-audience-${source}.png`) });
+        await form.locator(".activity-schedule").screenshot({ path: path.join(artifactDirectory, `registration-attendance-${source}.png`) });
+      }
+      const selected = await page.evaluate(() => formBinding.read());
+      assert.deepEqual(selected.targetParticipants.programsByCollege, {
+        "College of Education": [],
+        "College of Arts and Sciences": ["Bachelor of Science in Information Technology"],
+      });
+      await audience.selectOption("All Departments");
+      assert.equal(await form.getByRole("group", { name: "Target departments" }).count(), 0);
+      await audience.selectOption("Selected Group");
       const saved = await page.evaluate(() => formBinding.read());
       assert.equal(saved.registrationMode, "internal");
       assert.equal(saved.timeInOpensAtMs, Date.parse("2026-12-06T07:00+08:00"));

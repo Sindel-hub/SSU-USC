@@ -1,4 +1,5 @@
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
 const { ServiceError } = require("./settings.cjs");
 const {captureNeeded,queueEligibility}=require("./reporting-eligibility.cjs");
 const { id, text, actorAttribution } = require("./officer-history.cjs");
@@ -46,9 +47,13 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
       const { validateParticipationSchedule } = await import("../shared/event-participation-model.mjs");
       let config;
       try { config = validateParticipationSchedule(input); } catch (error) { fail(error.message); }
+      if (out.audience && !config.targetParticipants.programsByCollege &&
+          !isDeepStrictEqual(previous?.targetParticipants, config.targetParticipants)) {
+        fail("Choose All Departments or configure the selected departments and their programs.");
+      }
       const scheduleChanged = previous?.participationStarted && (
         ["eventDate", "startTime", "endTime", "academicYear", "semester"].some(key => out[key] !== (previous[key] ?? "")) ||
-        Object.entries(config).some(([key, value]) => JSON.stringify(previous[key]) !== JSON.stringify(value))
+        Object.entries(config).some(([key, value]) => !isDeepStrictEqual(previous[key], value))
       );
       if (scheduleChanged) fail("Registration has started. Participation schedules and target groups are locked to preserve attendance history.");
       Object.assign(out, config);
@@ -129,7 +134,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           const payload = await validate(module, input, action === "update" ? previousData : null);
           if (action === "update" && Object.entries(payload).every(([key, value]) => {
             const previous = previousData[key];
-            return value?.isEqual ? Boolean(previous?.isEqual && value.isEqual(previous)) : value && typeof value === "object" ? JSON.stringify(value) === JSON.stringify(previous) : value === previous;
+            return value?.isEqual ? Boolean(previous?.isEqual && value.isEqual(previous)) : value && typeof value === "object" ? isDeepStrictEqual(value, previous) : value === previous;
           })) {
             result = { id: documentId, unchanged: true };
             tx.create(receipt, { result, operation: { ...operation, documentId } });

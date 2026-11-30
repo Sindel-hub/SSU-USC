@@ -1,6 +1,6 @@
 import {showRegistrationSuccess} from '../../shared/registration-success.js';
 import {hostedManagementCall} from "../../shared/hosted-management-client.js";
-import {registrationState as eventRegistrationState} from "../../shared/event-participation-model.mjs";
+import {registrationState as eventRegistrationState} from "../../shared/event-participation-model.mjs?v=audience-1";
 import { auth, db } from "../../firebase/firebase-config.js";
 import {
   collection,
@@ -504,7 +504,7 @@ function registrationStateElement(eventItem, state, registration) {
     detailActions.replaceChildren();
     return;
   }
-  note.textContent = state === 'Not Eligible' ? `This event is intended for specific student groups. ${eventItem.audience || ''}` : registration ? `Participation status: ${state}` : 'Registration and attendance are recorded separately.';
+  note.textContent = state === 'Not Eligible' ? "Registration is limited to the selected student groups." : registration ? `Participation status: ${state}` : 'Registration and attendance are recorded separately.';
   registrationState.append(note);
   detailActions.innerHTML = state === 'Register' && registrationMode(eventItem) === 'internal'
     ? `<button class="events-detail-primary" type="button" data-register-event="${escapeHtml(eventItem.id)}">Register</button>`

@@ -1,4 +1,5 @@
 "use strict";
+const { isDeepStrictEqual } = require("node:util");
 const { randomUUID } = require("node:crypto");
 const { ServiceError } = require("./settings.cjs");
 function captureNeeded(previous, payload) {
@@ -7,8 +8,7 @@ function captureNeeded(previous, payload) {
     (Boolean(previous.eligibilitySnapshotId) &&
       ["targetParticipants", "academicYear", "semester", "eventDate"].some(
         (key) =>
-          JSON.stringify(previous[key] || "") !==
-          JSON.stringify(payload[key] || ""),
+          !isDeepStrictEqual(previous[key] || "", payload[key] || ""),
       ))
   );
 }

@@ -158,18 +158,6 @@ body:has(.participation-dialog[open]) {
   overflow: hidden;
 }
 
-.participation-all {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0;
-}
-.participation-all input[type="checkbox"] {
-  width: 18px !important;
-  height: 18px !important;
-  min-height: 0 !important;
-  margin: 0 !important;
-}
 
 .participation-tabs {
   display: flex;
@@ -559,12 +547,6 @@ fieldset.participation-card label {
   font-weight: 600;
   font-size: 12px;
 }
-.participation-all {
-  padding: 12px 14px;
-  background: #edf5ff;
-  border-radius: 10px;
-  border: 1px solid #d6e6f7;
-}
 .participation-qr-card {
   padding: 28px;
   box-shadow: 0 6px 24px #294e7409;
@@ -891,4 +873,81 @@ dialog.registration-success-dialog {
 .participation-schedule-group input { box-sizing: border-box; width: 100%; }
 @media (max-width: 560px) {
   fieldset.participation-card .participation-schedule-group .participation-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+#eventForm .activity-schedule {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.activity-schedule-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.activity-schedule-meta p,
+.activity-audience-groups > p,
+.activity-audience-legacy {
+  margin: 0;
+  color: #526b84;
+  font-size: .875rem;
+}
+
+#eventForm .activity-schedule .participation-schedule-group {
+  margin: 0;
+}
+
+#eventForm :is(.activity-audience-groups, .activity-audience-legacy) {
+  grid-column: 1 / -1;
+}
+
+#eventForm .activity-audience-groups {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+
+#eventForm .activity-audience-groups [hidden],
+#eventForm .activity-audience-groups[hidden] {
+  display: none !important;
+}
+
+#eventForm :is(.activity-audience-groups label, .activity-enrollment-option:not([hidden])) {
+  display: flex !important;
+  align-items: flex-start;
+  gap: .625rem;
+  margin: 0;
+  cursor: pointer;
+}
+
+#eventForm :is(.activity-audience-groups, .activity-enrollment-option) input[type="checkbox"] {
+  width: 1.125rem !important;
+  height: 1.125rem !important;
+  min-height: 0 !important;
+  flex: 0 0 1.125rem;
+  padding: 0 !important;
+  margin: .15rem 0 0;
+  accent-color: #245b91;
+}
+
+.activity-audience-department {
+  padding: .75rem 0;
+  border-bottom: 1px solid #dce8f2;
+}
+
+.activity-audience-department:last-child {
+  border-bottom: 0;
+}
+
+.activity-audience-programs {
+  display: grid;
+  gap: .55rem;
+  min-width: 0;
+  border: 0;
+  margin: .5rem 0 0 1.75rem;
+  padding: .25rem 0 0 .75rem;
+  border-inline-start: 1px solid #dce8f2;
 }
