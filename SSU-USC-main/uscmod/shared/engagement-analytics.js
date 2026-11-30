@@ -1,7 +1,7 @@
 import {openActivityAnalytics} from './module-analytics.js?v=activity-records-1';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
-export function mountEngagementAnalytics(root, { kind, canGenerate }) {
+export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false }) {
   let analyticsOpen = false;
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
@@ -18,8 +18,8 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
   </section><p class="engagement-feed-state" role="status">Loading ${noun}s…</p>`;
   const dialog=document.createElement('dialog');
   dialog.className='engagement-report-dialog';
-  dialog.setAttribute('aria-labelledby','engagementReportTitle');
-  dialog.innerHTML=`<header class="engagement-report-head"><div><h2 id="engagementReportTitle">${plural} detailed report</h2><p data-report-time></p></div><button type="button" class="engagement-close" aria-label="Close detailed report">×</button></header>
+  dialog.setAttribute('aria-labelledby',`engagementReportTitle-${kind}`);
+  dialog.innerHTML=`<header class="engagement-report-head"><div><h2 id="engagementReportTitle-${kind}">${plural} detailed report</h2><p data-report-time></p></div><button type="button" class="engagement-close" aria-label="Close detailed report">×</button></header>
     <div class="engagement-report-controls"><label>${plural}<select data-record><option value="">All ${noun}s</option></select></label><label>Status<select data-filter><option value="all">All statuses</option>${STATUS_DEFINITIONS.map(s=>`<option>${s.name}</option>`).join('')}</select></label></div>
     <div class="engagement-report-body"><p data-report-summary role="status"></p><div data-report-items></div></div>
     <footer class="engagement-report-footer"><details class="engagement-status-export"><summary>Additional status report formats</summary><div class="engagement-status-export-controls"><label>Report format<select data-format><option value="html">Printable HTML</option><option value="json">JSON data</option></select></label><button type="button" class="engagement-generate" data-rbac-permission="reports.generate">Generate Status Report</button><p class="engagement-export-message" role="status"></p></div></details></footer>`;
@@ -37,7 +37,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
     dialog.querySelector('.engagement-close').focus();
   }
   const requestedAnalytics = new URLSearchParams(location.search).get('analytics');
-  if (requestedAnalytics) queueMicrotask(() => open(STATUS_DEFINITIONS.some(s => s.name === requestedAnalytics) ? requestedAnalytics : 'all'));
+  if (requestedAnalytics && !reportOnly) queueMicrotask(() => open(STATUS_DEFINITIONS.some(s => s.name === requestedAnalytics) ? requestedAnalytics : 'all'));
   function close() { dialog.close();if(returnFocus?.isConnected)returnFocus.focus(); }
   function renderReport() {
     const nextSignature=JSON.stringify(records.map(r=>[r.id,r.title]));
@@ -124,5 +124,5 @@ export function mountEngagementAnalytics(root, { kind, canGenerate }) {
   recordSelect.addEventListener('change',()=>{statusSelect.value='all';exportMessage.textContent='';renderReport();});statusSelect.addEventListener('change',()=>{exportMessage.textContent='';renderReport();});
   window.addEventListener('usc-officer-profile-updated',()=>{if(dialog.open && !analyticsOpen)renderReport();});
   refresh();
-  return { update(nextRecords,nextRegistrations) { records=nextRecords;registrations=nextRegistrations;ready=true;error='';refresh(); }, setError(message) { ready=false;error=message;records=[];registrations=new Map();refresh(); } };
+  return { open, update(nextRecords,nextRegistrations) { records=nextRecords;registrations=nextRegistrations;ready=true;error='';refresh(); }, setError(message) { ready=false;error=message;records=[];registrations=new Map();refresh(); } };
 }

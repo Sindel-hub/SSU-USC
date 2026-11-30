@@ -390,3 +390,32 @@
     margin-bottom: 8px;
   }
 }
+
+.report-chart-swatch {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  margin-inline-end: .5rem;
+  border-radius: 50%;
+  background: var(--bar-color);
+}
+
+[data-report-module="complaints"] .report-charts .report-card {
+  border-color: transparent;
+  border-bottom-color: #d9e6f2;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-report-module="complaints"] .report-bar-fill {
+  background: var(--bar-color);
+}
+
+.report-trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin-bottom: .75rem;
+  color: #344d67;
+  font-size: .8125rem;
+}

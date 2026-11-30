@@ -16,10 +16,10 @@ export function pieGradient(rows) {
   }).join(',')})`;
 }
 const palette = ['#3478b7','#269471','#8879b9','#cb7182','#8c9eaf'];
-export function renderOverviewChart(key, entries, { ready = false, error = false, extra = '' } = {}) {
+export function renderOverviewChart(key, entries, { ready = false, error = false, extra = '', colors = {} } = {}) {
   const root = document.querySelector(`[data-summary="${key}"]`);
   if (!root) return;
-  const rows = entries.map(([label, value], i) => ({ label, value: Math.max(0, Number(value) || 0), color: palette[i % palette.length] }));
+  const rows = entries.map(([label, value], i) => ({ label, value: Math.max(0, Number(value) || 0), color: colors[label] || palette[i % palette.length] }));
   const pie = root.querySelector('.overview-pie');
   const status = root.querySelector('.overview-chart-state');
   const legend = root.querySelector('.overview-chart-legend');
@@ -29,7 +29,7 @@ export function renderOverviewChart(key, entries, { ready = false, error = false
   status.textContent = error ? 'Data unavailable' : !ready ? 'Loading…' : total ? '' : key === 'student' ? 'No sign-ins yet' : 'No records yet';
   legend.replaceChildren();
   if (ready && !error) rows.forEach(row => {
-    if (!row.value) return;
+    if (!row.value && (key !== 'complaint' || row.label === 'Other')) return;
     const item = document.createElement('span'), dot = document.createElement('i'), label = document.createElement('span'), count = document.createElement('strong');
     dot.style.background = row.color; dot.setAttribute('aria-hidden', 'true'); label.textContent = row.label; count.textContent = row.value.toLocaleString();
     item.append(dot,label,count); legend.append(item);

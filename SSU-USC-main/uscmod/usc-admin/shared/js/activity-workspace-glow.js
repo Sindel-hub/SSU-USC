@@ -2,6 +2,8 @@ const workspace = document.querySelector(".main");
 const sections = [
   ".hero:has(#engagementAnalytics)",
   ".engagement-chart-panel",
+  ".complaint-management-page .main > .hero",
+  ".complaint-chart-panel",
   ".module-management-grid > .card",
   ".event-list-toolbar",
   ".event-registration-config",
