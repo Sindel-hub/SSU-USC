@@ -558,7 +558,7 @@ const server = http.createServer(async (req, res) => {
       value.title === "Browser Published Assembly",
   );
   const createdId = created[0].split("/")[1];
-  await officer.locator(`[data-record-id="${createdId}"] .event-card-menu summary`).click();
+  await officer.locator(`[data-record-id="${createdId}"] [data-toggle-card-actions]`).click();
   await officer.locator(`[data-edit-event="${createdId}"]`).click();
   await form.locator("#eventTitle").fill("Browser Edited Assembly");
   await form.locator('[type="submit"]').click();
@@ -777,13 +777,47 @@ const server = http.createServer(async (req, res) => {
   const landscapeImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dceefa"/><text x="40" y="220" fill="#245b91" font-size="32">Synthetic event poster</text></svg>');
   for(const [source,id] of [['events','assembly'],['programs','service']]) {
     f.records.get(source+'/'+id).imageUrl=landscapeImage;
+    f.records.set(source + '/layout-peer', {
+      ...f.records.get(source+'/'+id),
+      title: 'Short title',
+      imageUrl: '',
+      publishedAtMs: f.now + 1000,
+    });
     await officer.setViewportSize({width:1440,height:1000});
     await officer.goto(base+'/usc-admin/'+source+'/'+source+'.html');
     await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
     const card = officer.locator(`[data-record-id="${id}"]`);
+    const peer = officer.locator('[data-record-id="layout-peer"]');
+    await card.waitFor();
+    await peer.waitFor();
     assert.equal(await card.getByRole("button", { name: "View Details", exact: true }).count(), 0);
     assert.equal(await card.getByRole("link", { name: "Activity history" }).count(), 0);
-    await card.screenshot({ path: path.join(output, source + "-streamlined-card.png") });
+    const cardSize = await card.boundingBox();
+    const peerSize = await peer.boundingBox();
+    assert.ok(Math.abs(cardSize.height - peerSize.height) < 1);
+    assert.ok(Math.abs(cardSize.width - peerSize.width) < 1);
+    const status = card.locator(".event-summary-status");
+    const label = (await status.innerText()).trim();
+    const { STATUS_DEFINITIONS } = await import("../../shared/engagement-report-model.mjs");
+    const chartColor = STATUS_DEFINITIONS.find((entry) => entry.name === label).color;
+    assert.equal(
+      await status.evaluate((node) => getComputedStyle(node).getPropertyValue("--activity-status-color").trim()),
+      chartColor,
+    );
+    const more = card.getByRole("button", { name: "More actions" });
+    const actions = card.locator(".event-card-menu-options");
+    assert.equal(await actions.evaluate((node) => node.inert), true);
+    await more.click();
+    assert.equal(await more.getAttribute("aria-expanded"), "true");
+    assert.equal(await actions.evaluate((node) => node.inert), false);
+    const edit = actions.getByRole("button", { name: "Edit" });
+    assert.ok((await edit.boundingBox()).x > (await more.boundingBox()).x);
+    assert.ok(Math.abs((await card.boundingBox()).height - cardSize.height) < 1);
+    await card.screenshot({ path: path.join(output, source + "-inline-actions.png") });
+    await edit.focus();
+    await officer.keyboard.press("Escape");
+    assert.equal(await more.getAttribute("aria-expanded"), "false");
+    assert.equal(await more.evaluate((node) => node === document.activeElement), true);
     await card.locator('[data-view-details]').click();
     const detail=officer.locator('.event-full-detail-dialog[open]');
     assert.ok((await detail.locator('.event-full-detail-info').innerText()).includes('Synthetic'));
@@ -797,6 +831,10 @@ const server = http.createServer(async (req, res) => {
     assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await detail.screenshot({path:'/workspace/review-artifacts/event-participation/'+source+'-mobile-details.png'});
     await officer.keyboard.press('Escape');assert.equal(await officer.locator('.event-full-detail-dialog[open]').count(),0);
+    await more.click();
+    assert.ok(await card.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
+    await more.click();
+    f.records.delete(source + '/layout-peer');
   }
   await officer.setViewportSize({width:1440,height:1000});
   await officer.unroute('**/shared/engagement-analytics.js*');

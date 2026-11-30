@@ -41,18 +41,29 @@ body:is(.event-management-page,.program-management-page) .event-full-detail-dial
 .event-full-detail-info .item-text{line-height:1.6;}
 @media(max-width:700px){.event-full-detail-dialog[open]{width:94vw;max-width:94vw;max-height:92dvh;}.event-full-detail-dialog .event-full-detail-body.has-media{grid-template-columns:minmax(0,1fr);}.event-full-detail-dialog .event-full-detail-body{gap:16px;padding:16px;}body:is(.event-management-page,.program-management-page) .event-full-detail-dialog .event-published-thumb{max-height:220px;}.event-full-detail-info .item-title{font-size:19px;}}
 
-/* Published cards group day-to-day actions separately from editing and archiving. */
+/* Grid gaps provide all spacing so the final card aligns with its neighbors. */
+body:is(.event-management-page,.program-management-page) #recentEventsList {
+  grid-auto-rows: 1fr;
+}
 body:is(.event-management-page,.program-management-page) #recentEventsList .event-published-card {
+  margin: 0;
+  align-self: stretch;
   border-radius: 18px;
   cursor: default;
   overflow: visible;
 }
-body:is(.event-management-page,.program-management-page) #recentEventsList .event-summary-button .event-published-thumb {
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-summary-button :is(.event-published-thumb,.event-summary-poster-empty) {
   border-radius: 12px;
   background: #f0f5fa;
 }
 body:is(.event-management-page,.program-management-page) #recentEventsList .event-summary-title {
   font-size: clamp(18px, 2vw, 22px);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+  min-height: 2.7em;
+  overflow: hidden;
 }
 body:is(.event-management-page,.program-management-page) #recentEventsList .event-card-actions {
   display: grid;
@@ -72,16 +83,50 @@ body:is(.event-management-page,.program-management-page) #recentEventsList .even
   border-color: #235889 !important;
   color: #fff !important;
 }
-.event-card-menu { grid-column: 1 / -1; }
-.event-card-menu summary {
-  width: fit-content;
-  padding: 8px 4px;
-  color: #245584;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
+.event-summary-poster-empty {
+  display: grid;
+  place-items: center;
+  height: 150px;
+  margin: 0 0 12px;
+  color: #6485a5;
+  font-size: 26px;
 }
-.event-card-menu > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.event-card-menu {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.event-card-menu-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-10px);
+  transition: opacity .22s ease, transform .28s cubic-bezier(.22,.8,.24,1), visibility .28s;
+}
+.event-card-menu > [aria-expanded="true"] + .event-card-menu-options {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(0);
+}
+body:is(.event-management-page,.program-management-page) #recentEventsList .event-card-menu .mini-btn {
+  justify-content: center;
+  min-width: 0;
+  margin: 0;
+  padding-inline: 8px !important;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .event-summary-poster-empty { height: 132px; }
+  .event-card-menu-options i { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-card-menu-options { transition: none; }
+}
 .event-attendance-schedule {
   margin: 0;
   padding: 12px;
@@ -93,8 +138,23 @@ body:is(.event-management-page,.program-management-page) #recentEventsList .even
 }
 .event-attendance-schedule dt { font-weight: 700; }
 .event-attendance-schedule dd { margin: 4px 0 0; line-height: 1.45; font-size: 13px; }
-#recentEventsList .event-summary-status {
+#recentEventsList .event-summary-status,
+.event-full-detail-dialog .event-summary-status {
   display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0 0 6px;
-  padding: 4px 8px;
+  background: color-mix(in srgb, var(--activity-status-color) 15%, white);
+  color: color-mix(in srgb, var(--activity-status-color) 73%, black);
+}
+#recentEventsList .event-summary-status::before,
+.event-full-detail-dialog .event-summary-status > i {
+  color: var(--activity-status-color);
+}
+#recentEventsList .event-summary-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
 }
