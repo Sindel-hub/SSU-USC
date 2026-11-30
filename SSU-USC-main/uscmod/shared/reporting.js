@@ -1,3 +1,5 @@
+import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=centered-title-1";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import * as model from "./reporting-model.mjs";
 const participationWindow = (e) => ({
@@ -7,8 +9,6 @@ const participationWindow = (e) => ({
 import { allPages, MAX_REPORT_ROWS } from "./reporting-data.mjs";
 import { prepareEventEligibility } from "./reporting-capture.js";
 import {
-  buildReportingWorkbook,
-  reportFilename,
   MAX_EXCEL_ROWS,
 } from "./reporting-export.mjs";
 const moduleScope=document.querySelector('#reportingRoot')?.dataset.reportModule || new URLSearchParams(location.search).get('module');
@@ -18,6 +18,13 @@ const root = document.querySelector("#reportingRoot"),
   form = document.querySelector("#reportFilters"),
   eventsControl = document.querySelector("#reportEvents"),
   message = document.querySelector("#reportMessage");
+const narrativeButton = document.createElement("button");
+narrativeButton.type = "button";
+narrativeButton.textContent = "Generate Narrative Report";
+narrativeButton.disabled = true;
+const excelButton = document.querySelector("#reportExport");
+excelButton.textContent = "Generate Excel Report";
+excelButton.before(narrativeButton);
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -55,6 +62,7 @@ let caps,
   exportRows = [],
   context = "",
   reportOptions = {},
+  narrativeAttendanceRows = [],
   initial = true,
   dataReady = false,
   exporting = false;
@@ -156,7 +164,7 @@ function configure() {
       : [...model.COMPLAINT_STATUSES, "Other"],
   );
   form.elements.status.value = state.status || "";
-  document.querySelector("#reportExport").disabled =
+  narrativeButton.disabled = excelButton.disabled =
     busy ||
     exporting ||
     !dataReady ||
@@ -278,6 +286,7 @@ function attendance() {
     reportEvents: chosen,
   };
   exportRows = rows;
+  narrativeAttendanceRows = state.section ? model.attendanceView(all, narrativeFilters(state), { complete, closed }).rows : rows;
   document.querySelector("#reportScope").textContent = !chosen.length
     ? "Select an event or program."
     : `${context}. ${complete ? "Historical eligible population saved during publication preparation." : "Legacy eligibility unavailable: eligible counts and eligibility-based rates are N/A."} ${chosen.length > 1 ? "Counts represent student-event opportunities; unique attendees are shown separately." : ""} ${state.status ? "Statistics and denominators use records matching the selected status; clear Status for overall event rates." : ""} ${closed ? "Attendance windows closed." : "Absence and incomplete rates remain pending until all selected attendance windows close."}`;
@@ -434,6 +443,10 @@ function complaintReport() {
     "All assigned officers",
   );
   form.elements.officer.value = state.officer || "";
+  if (form.elements.category) {
+    setOptions(form.elements.category, complaints.map(row => row.category || "__missing__"), "All categories");
+    form.elements.category.value = state.category || "";
+  }
   document.querySelector("#reportScope").textContent =
     `${context}. Department share denominator: ${statusRows.length} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome. Average resolution time uses ${s.resolutionSamples} valid timestamp pairs; unavailable history is excluded.`;
   document.querySelector("#reportStats").innerHTML =
@@ -740,7 +753,7 @@ function render() {
   } catch (error) {
     dataReady = false;
     notice(error.message, true);
-    document.querySelector("#reportExport").disabled = true;
+    narrativeButton.disabled = excelButton.disabled = true;
     for (const id of [
       "reportStats",
       "reportCharts",
@@ -911,7 +924,7 @@ async function load(incremental = false) {
       loaded.clear();
     }
     notice(error.message, true);
-    document.querySelector("#reportExport").disabled = true;
+    narrativeButton.disabled = excelButton.disabled = true;
   } finally {
     busy = false;
     form.inert = false;
@@ -1125,18 +1138,19 @@ form.addEventListener("reset", (event) => {
   event.preventDefault();
   if (!initial && !busy) resetReportFilters();
 });
-document.querySelector("#reportExport").onclick = async () => {
-  const button = document.querySelector("#reportExport");
+async function generateDocument(narrative) {
   if (exporting) return;
   exporting = true;
-  button.disabled = true;
+  narrativeButton.disabled = excelButton.disabled = true;
   try {
+    clearTimeout(searchTimer);
+    read();
     if (!dataReady)
       throw Error(
         "The report is incomplete. Resolve the loading error before exporting.",
       );
     if (busy) throw Error("Wait for the report to finish loading.");
-    if (exportRows.length > MAX_EXCEL_ROWS)
+    if (!narrative && exportRows.length > MAX_EXCEL_ROWS)
       throw Error("Narrow your filters to 10,000 records or fewer for Excel.");
     if (tab === "attendance" && !selectedEvents().length)
       throw Error("Select an event first.");
@@ -1157,43 +1171,38 @@ document.querySelector("#reportExport").onclick = async () => {
               ? "complaints"
               : "complaints-summary"
             : "activities",
-      audit = await call("reportingExportAudit", {
-        type,
-        filters: state,
-        events: selectedEvents().map((e) => ({
-          source: e.source,
-          eventId: e.id,
-        })),
+      auditRequest = {
+        type, filters: narrative ? narrativeFilters(state) : { ...state },
+        events: selectedEvents().map(e => ({ source: e.source, eventId: e.id })),
         operationId: crypto.randomUUID(),
-      }),
-      book = buildReportingWorkbook(globalThis.ExcelJS, {
-        type: tab,
-        rows: exportRows,
-        context: context + " | Filters: " + JSON.stringify(state),
-        actor: audit.generatedBy,
-        atMs: audit.atMs,
-        ...reportOptions,
-      }),
-      bytes = await book.xlsx.writeBuffer(),
-      url = URL.createObjectURL(
-        new Blob([bytes], {
-          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        }),
-      ),
-      a = document.createElement("a");
-    a.href = url;
-    a.download = reportFilename(tab, context);
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
-    notice("Excel report downloaded.");
+      };
+    const audit = await call("reportingExportAudit", auditRequest);
+    const report = {
+      type: tab,
+      rows: narrative && tab === "attendance" ? narrativeAttendanceRows : exportRows,
+      context,
+      filters: auditRequest.filters,
+      actor: audit.generatedBy, actorPosition: audit.generatedByPosition,
+      atMs: audit.atMs,
+      ...reportOptions,
+    };
+    if (narrative) {
+      previewNarrativeReport(report, () => call("reportingExportAudit", auditRequest));
+      notice("Narrative report ready.");
+    } else {
+      await downloadReportExcel(report);
+      notice("Excel report downloaded.");
+    }
   } catch (e) {
     notice(e.message, true);
   } finally {
     exporting = false;
-    button.disabled =
+    narrativeButton.disabled = excelButton.disabled =
       !dataReady || (tab === "complaints" && !caps.complaintExport);
   }
-};
+}
+excelButton.onclick = () => generateDocument(false);
+narrativeButton.onclick = () => generateDocument(true);
 try {
   caps = await call("reportingCapabilities");
   offset = caps.nowMs - Date.now();
@@ -1254,5 +1263,5 @@ try {
 } catch (e) {
   notice(e.message, true);
   root.setAttribute("aria-busy", "false");
-  document.querySelector("#reportExport").disabled = true;
+  narrativeButton.disabled = excelButton.disabled = true;
 }

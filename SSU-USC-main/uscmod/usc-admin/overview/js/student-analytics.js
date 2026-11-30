@@ -1,8 +1,11 @@
+import { mountStudentAnalyticsReports } from "./student-analytics-reports.js?v=centered-title-1";
 import { summarizeStudentSignIns, buildDonutGradient } from "./student-signin-model.mjs";
 import { db } from "../../../firebase/firebase-config.js";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
 const allowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (allowed !== true) await new Promise(() => {});
+const reportButton = document.getElementById("studentAnalyticsReports");
+if (reportButton) mountStudentAnalyticsReports(reportButton);
 const state = {signInStats:[]};
 const clean = (value, fallback="") => String(value ?? fallback).trim();
 const toDate = value => { if (!value) return null; const d=value?.toDate?value.toDate():new Date(value);return Number.isNaN(d.getTime())?null:d; };

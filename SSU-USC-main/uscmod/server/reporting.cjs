@@ -30,6 +30,7 @@ function filters(input = {}) {
     "yearLevel",
     "section",
     "status",
+    "category",
     "search",
     "from",
     "until",
@@ -39,6 +40,8 @@ function filters(input = {}) {
     "semester",
     "officer",
     "activityType",
+    "module",
+    "recordId",
   ];
   if (
     !input ||
@@ -179,6 +182,46 @@ function createReportingHandlers({
         m = await MODEL(),
         started = clock();
       let query;
+      if (data.section === "students") {
+        if (!r.has("dashboard.view")) fail("permission-denied", "Student analytics is not assigned to your role.");
+        query = db.collection("student_signin_stats").orderBy("__name__");
+        if (data.after) query = query.startAfter(id(data.after));
+        const page = await query.select("department", "program", "signInCount",
+          "firstSignInAt", "lastSignInAt", "legacyBackfill").limit(201).get();
+        const docs = page.docs.slice(0, 200);
+        const profileFields = ["role", "college", "department", "program", "yearLevel", "section"];
+        if (r.admin) profileFields.push("studentId", "fullName");
+        const profiles = docs.length ? await db.getAll(
+          ...docs.map(doc => db.doc(`users/${doc.id}`)), { fieldMask: profileFields },
+        ) : [];
+        const byId = new Map(profiles.map(profile => [profile.id, profile.data()]));
+        return {
+          rows: docs.map(doc => {
+            const row = doc.data();
+            const profile = byId.get(doc.id);
+            const college = String(row.department || "").trim();
+            const program = String(row.program || "").trim();
+            const matchingProfile = profile?.role === "student" &&
+              Boolean(college && program) &&
+              college === (profile.college || profile.department || "").trim() &&
+              program === (profile.program || "").trim();
+            return {
+              college, department: college || "Unspecified department", program,
+              yearLevel: matchingProfile ? profile.yearLevel || "" : "",
+              section: matchingProfile ? profile.section || "" : "",
+              ...(r.admin && profile?.role === "student" ? {
+                studentId: String(profile.studentId || ""), fullName: String(profile.fullName || ""),
+              } : {}),
+              signInCount: Math.max(0, Number(row.signInCount) || 0),
+              firstSignInAt: mTime(row.firstSignInAt),
+              lastSignInAt: mTime(row.lastSignInAt),
+              legacyBackfill: row.legacyBackfill === true,
+            };
+          }),
+          next: page.docs.length > 200 ? docs.at(-1).id : null,
+          nowMs: started,
+        };
+      }
       if (data.section === "catalog") {
         if (!["events", "programs"].includes(data.source))
           fail("invalid-argument", "Invalid event source.");
@@ -670,9 +713,12 @@ function createReportingHandlers({
           "complaints",
           "complaints-summary",
           "activities",
+          "students",
         ].includes(type)
       )
         fail("invalid-argument", "Invalid report type.");
+      if (type === "students" && !r.has("dashboard.view"))
+        fail("permission-denied", "Student analytics is not assigned to your role.");
       if (
         type.startsWith("complaints") &&
         (!r.complaints ||
@@ -762,6 +808,7 @@ function createReportingHandlers({
       return {
         authorized: true,
         generatedBy: r.profile.fullName || "",
+        generatedByPosition: r.profile.officePosition || (r.admin ? "System Administrator" : ""),
         atMs: clock(),
       };
     },
