@@ -67,6 +67,11 @@ function eventDate(v) {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
+function activityNotificationCutoff() {
+  const yesterdayManila = Date.now() + 8 * 3600000 - 86400000;
+  return new Date(yesterdayManila).toISOString().slice(0, 10);
+}
+
 function eventRegistrationHint(eventItem = {}) {
   const mode = clean(eventItem.registrationMode, "none").toLowerCase();
   if (!["internal", "external"].includes(mode)) return "";
@@ -97,9 +102,9 @@ function buildItems() {
   const p=profile();
   const list=[];
   feeds.announcements.forEach(a=>list.push(item(`announcement:${a.id}`,"announcement","New Announcement",clean(a.title,"A new USC announcement was posted."),a.createdAt||a.createdAtMs,"fa-bullhorn",dashboardHref("bulletin.html"))));
-  const now=Date.now();
-  feeds.events.filter(e=>e.reminderEnabled !== false && eventDate(e.eventDate)?.getTime() >= now-86400000).forEach(e=>list.push(item(`event:${e.id}`,"event","Event Reminder",`${clean(e.title,"USC event")} • ${clean(e.venue,"See event details")}${eventRegistrationHint(e)}`,e.registrationDeadline||e.eventDate,"fa-calendar-days",dashboardHref("events.html"))));
-  feeds.programs.filter(e=>e.reminderEnabled !== false && eventDate(e.eventDate)?.getTime() >= now-86400000).forEach(e=>list.push(item(`program:${e.id}`,"event","External Program Reminder",`${clean(e.title,"External program")} • ${clean(e.hostOrganization,"Partner organization")} • ${clean(e.venue,"See program details")}${eventRegistrationHint(e)}`,e.registrationDeadline||e.eventDate,"fa-earth-americas",dashboardHref("events.html"))));
+  const cutoff = activityNotificationCutoff();
+  feeds.events.filter(e=>e.reminderEnabled !== false && e.eventDate >= cutoff).forEach(e=>list.push(item(`event:${e.id}`,"event","Event Reminder",`${clean(e.title,"USC event")} • ${clean(e.venue,"See event details")}${eventRegistrationHint(e)}`,e.publishedAt||e.publishedAtMs||e.registrationDeadline||e.eventDate,"fa-calendar-days",dashboardHref("events.html"))));
+  feeds.programs.filter(e=>e.reminderEnabled !== false && e.eventDate >= cutoff).forEach(e=>list.push(item(`program:${e.id}`,"event","External Program Reminder",`${clean(e.title,"External program")} • ${clean(e.hostOrganization,"Partner organization")} • ${clean(e.venue,"See program details")}${eventRegistrationHint(e)}`,e.publishedAt||e.publishedAtMs||e.registrationDeadline||e.eventDate,"fa-earth-americas",dashboardHref("events.html"))));
   feeds.complaints.forEach(c=>{
     const classification=complaintClassification(c);
     const feedbackCount=Array.isArray(c.thread)?c.thread.filter(entry=>clean(entry?.by).toLowerCase()==="officer" && clean(entry?.kind).toLowerCase()!=="classification" && !/^status updated from/i.test(clean(entry?.message))).length:0;
@@ -142,8 +147,13 @@ function escapeHtml(v){return clean(v).replace(/[&<>'"]/g,c=>({"&":"&amp;","<":"
 function listen() {
   const p=profile();
   onSnapshot(query(collection(db,"announcements"),orderBy("createdAtMs","desc"),limit(5)),s=>{feeds.announcements=s.docs.map(d=>({...d.data(),id:d.id}));render();},()=>{});
-  onSnapshot(query(collection(db,"events"),orderBy("eventDate","asc"),limit(8)),s=>{feeds.events=s.docs.map(d=>({...d.data(),id:d.id}));render();},()=>{});
-  onSnapshot(query(collection(db,"programs"),orderBy("eventDate","asc"),limit(8)),s=>{feeds.programs=s.docs.map(d=>({...d.data(),id:d.id}));render();},()=>{});
+  const cutoff = activityNotificationCutoff();
+  for (const source of ["events", "programs"]) {
+    onSnapshot(query(collection(db, source), where("eventDate", ">=", cutoff)), snapshot => {
+      feeds[source] = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id }));
+      render();
+    }, () => {});
+  }
   const studentUid=clean(auth.currentUser?.uid || p?.uid);
   if (studentUid) onSnapshot(query(collection(db,"complaints"),where("studentUid","==",studentUid)),s=>{feeds.complaints=s.docs.map(d=>({...d.data(),id:d.id})).sort((a,b)=>(toDate(b.updatedAt||b.createdAt)?.getTime()||0)-(toDate(a.updatedAt||a.createdAt)?.getTime()||0));render();},error=>{console.warn("Complaint notification feed unavailable:",error);});
 

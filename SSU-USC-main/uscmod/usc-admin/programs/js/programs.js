@@ -2,7 +2,7 @@ import { mountActivityCardActions } from "../../shared/js/activity-card-actions.
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-records-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
-import {bindParticipationForm} from "../../../shared/participation-form.js?v=audience-1";
+import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
@@ -47,7 +47,6 @@ const eventEndTimeInput = document.getElementById("eventEndTime");
 const eventCategoryInput = document.getElementById("eventCategory");
 const eventDescriptionInput = document.getElementById("eventDescription");
 const eventAudienceInput = document.getElementById("eventAudience");
-const eventReminderEnabledInput = document.getElementById("eventReminderEnabled");
 const programHostOrganizationInput = document.getElementById("programHostOrganization");
 const eventBackgroundImageInput = document.getElementById("eventBackgroundImage");
 const eventImagePickerBtn = document.getElementById("eventImagePickerBtn");
@@ -210,7 +209,6 @@ function resetEventForm() {
   setEventImagePreview();
 
   if (eventAudienceInput) eventAudienceInput.value = "All Departments";
-  if (eventReminderEnabledInput) eventReminderEnabledInput.value = "true";
   if (eventCategoryInput) eventCategoryInput.value = "Community Outreach";
   if (programHostOrganizationInput) programHostOrganizationInput.value = "";
   setLoadingState(false);
@@ -569,7 +567,6 @@ eventForm?.addEventListener("submit", async (event) => {
   const endTime = safeText(eventEndTimeInput?.value);
   const category = safeText(eventCategoryInput?.value, "Community Outreach");
   const description = safeText(eventDescriptionInput?.value);
-  const reminderEnabled = safeText(eventReminderEnabledInput?.value, "true") === "true";
   const hostOrganization = safeText(programHostOrganizationInput?.value);
 
   if (!title || !eventDate || !venue || !description) {
@@ -610,7 +607,7 @@ eventForm?.addEventListener("submit", async (event) => {
       endTime,
       category,
       description,
-      reminderEnabled,
+      reminderEnabled: true,
       registrationMode,
       registrationDeadline,
       externalRegistrationUrl: participationConfig.externalRegistrationUrl,
@@ -661,7 +658,6 @@ recentEventsList?.addEventListener("click", async (event) => {
     const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput, hostOrganization: programHostOrganizationInput };
     for (const [key, input] of Object.entries(fields)) if (input) input.value = saved[key] || '';
     participationForm.fill(saved);
-    eventReminderEnabledInput.value = String(saved.reminderEnabled === true);
     const composer = document.getElementById('programFormCard');
     if (composer) composer.open = true;
     scrollToEventFormBtn?.setAttribute('aria-expanded', 'true');
