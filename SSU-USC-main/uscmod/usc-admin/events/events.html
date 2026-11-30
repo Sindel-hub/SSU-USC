@@ -22,7 +22,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../shared/css/published-compact.css?v=4" />
-<link rel="stylesheet" href="../../shared/participation.css" />
+<link rel="stylesheet" href="../../shared/participation.css?v=audience-1" />
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=2" />
 <script type="module" src="../shared/js/activity-workspace-glow.js"></script>
 <script src="../../vendor/qr/jsQR.js"></script>
@@ -237,9 +237,8 @@
                                     <div class="field">
                                         <label for="eventAudience"><i class="fa-solid fa-users" aria-hidden="true"></i> Audience</label>
                                         <select id="eventAudience" required>
-                                            <option value="All Students">All Students</option>
+                                            <option value="All Departments">All Departments</option>
                                             <option value="Selected Group">Selected Group</option>
-                                            <option value="Registered Group Only">Registered Group Only</option>
                                         </select>
                                     </div>
 
@@ -249,21 +248,6 @@
                                             <option value="true">Enable Reminder</option>
                                             <option value="false">Disable Reminder</option>
                                         </select>
-                                    </div>
-                                </div>
-
-                                <div class="event-registration-config">
-                                    <div class="event-registration-config-head">
-                                        <div>
-
-                                            <h4>Registration</h4>
-                                        </div>
-                                        <i class="fa-solid fa-ticket"></i>
-                                    </div>
-
-                                    <div class="field">
-                                        <label for="eventParticipationNotes"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Instructions</label>
-                                        <textarea id="eventParticipationNotes" placeholder="What should participants bring or prepare?"></textarea>
                                     </div>
                                 </div>
 
@@ -339,7 +323,7 @@
 </footer>
 
     <script src="../shared/js/nav-active.js?v=flash-fix-1"></script>
-    <script type="module" src="js/events.js?v=inline-actions-1"></script>
+    <script type="module" src="js/events.js?v=audience-1"></script>
     <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>

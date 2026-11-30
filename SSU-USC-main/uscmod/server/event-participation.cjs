@@ -240,6 +240,9 @@ function createEventParticipationHandlers({
             state: m.participationStatus(registration, event, clock()),
             nowMs: clock(),
           };
+        if (event.targetParticipants?.programsByCollege && !m.eligibleForEvent(event, profile)) {
+          return { state: "Not Eligible", nowMs: clock() };
+        }
         if (event.requiresEnrollmentVerification === true &&
             !await enrollmentVerified(path => db.doc(path).get(), uid)) {
           return { state: "Enrollment verification required", nowMs: clock() };
@@ -399,6 +402,9 @@ function createEventParticipationHandlers({
             alreadyRegistered: true,
           };
           return;
+        }
+        if (event.targetParticipants?.programsByCollege && !m.eligibleForEvent(event, profile)) {
+          fail("permission-denied", "Your department or program is outside this activity’s registration audience.");
         }
         if (event.requiresEnrollmentVerification === true &&
             !await enrollmentVerified(path => tx.get(db.doc(path)), uid)) {

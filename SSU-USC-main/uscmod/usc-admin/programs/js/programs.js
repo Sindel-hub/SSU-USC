@@ -2,7 +2,7 @@ import { mountActivityCardActions } from "../../shared/js/activity-card-actions.
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-records-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
-import {bindParticipationForm} from "../../../shared/participation-form.js";
+import {bindParticipationForm} from "../../../shared/participation-form.js?v=audience-1";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
@@ -35,7 +35,7 @@ let eventsFeedReady = false;
 const eventsCollection = collection(db, "programs");
 
 const eventForm = document.getElementById("eventForm");
-const participationForm = bindParticipationForm(eventForm,"programs");
+const participationForm = bindParticipationForm(eventForm);
 if (hasOfficerPermission("programs.manage")) {
   mountParticipationOfficer("programs");
 }
@@ -48,7 +48,6 @@ const eventCategoryInput = document.getElementById("eventCategory");
 const eventDescriptionInput = document.getElementById("eventDescription");
 const eventAudienceInput = document.getElementById("eventAudience");
 const eventReminderEnabledInput = document.getElementById("eventReminderEnabled");
-const eventParticipationNotesInput = document.getElementById("eventParticipationNotes");
 const programHostOrganizationInput = document.getElementById("programHostOrganization");
 const eventBackgroundImageInput = document.getElementById("eventBackgroundImage");
 const eventImagePickerBtn = document.getElementById("eventImagePickerBtn");
@@ -210,7 +209,7 @@ function resetEventForm() {
   setEventImageFileName();
   setEventImagePreview();
 
-  if (eventAudienceInput) eventAudienceInput.value = "All Students";
+  if (eventAudienceInput) eventAudienceInput.value = "All Departments";
   if (eventReminderEnabledInput) eventReminderEnabledInput.value = "true";
   if (eventCategoryInput) eventCategoryInput.value = "Community Outreach";
   if (programHostOrganizationInput) programHostOrganizationInput.value = "";
@@ -570,9 +569,7 @@ eventForm?.addEventListener("submit", async (event) => {
   const endTime = safeText(eventEndTimeInput?.value);
   const category = safeText(eventCategoryInput?.value, "Community Outreach");
   const description = safeText(eventDescriptionInput?.value);
-  const audience = safeText(eventAudienceInput?.value, "All Students");
   const reminderEnabled = safeText(eventReminderEnabledInput?.value, "true") === "true";
-  const participationNotes = safeText(eventParticipationNotesInput?.value);
   const hostOrganization = safeText(programHostOrganizationInput?.value);
 
   if (!title || !eventDate || !venue || !description) {
@@ -613,12 +610,11 @@ eventForm?.addEventListener("submit", async (event) => {
       endTime,
       category,
       description,
-      audience,
       reminderEnabled,
       registrationMode,
       registrationDeadline,
       externalRegistrationUrl: participationConfig.externalRegistrationUrl,
-      participationNotes,
+      participationNotes: existing?.participationNotes || "",
       hostOrganization,
       sourceType: "program",
       externalProgram: true,
@@ -662,7 +658,7 @@ recentEventsList?.addEventListener("click", async (event) => {
     const saved = lastEvents.find(row => row.id === editButton.dataset.editEvent);
     if (!saved || saved.officerArchived || savingRecord || !hasOfficerPermission('programs.manage')) return;
     resetEventForm(); editingEventId = saved.id;
-    const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput, audience: eventAudienceInput, participationNotes: eventParticipationNotesInput, hostOrganization: programHostOrganizationInput };
+    const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput, hostOrganization: programHostOrganizationInput };
     for (const [key, input] of Object.entries(fields)) if (input) input.value = saved[key] || '';
     participationForm.fill(saved);
     eventReminderEnabledInput.value = String(saved.reminderEnabled === true);
