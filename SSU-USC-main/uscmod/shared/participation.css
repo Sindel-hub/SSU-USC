@@ -529,20 +529,10 @@ body:has(.participation-dialog[open]) {
   font-size: 16px;
   padding: 0 8px;
 }
-fieldset.participation-card {
-  background: #f9fcff;
-  border-color: #dce7f2;
-  padding: 22px;
-}
-fieldset.participation-card > p {
-  font-size: 13px;
-  color: #60778d;
-  margin: 0 0 16px;
-}
-fieldset.participation-card .participation-grid {
+.activity-schedule .participation-grid {
   gap: 18px;
 }
-fieldset.participation-card label {
+.activity-schedule label {
   color: #536e88;
   font-weight: 600;
   font-size: 12px;
@@ -872,7 +862,7 @@ dialog.registration-success-dialog {
 .participation-schedule-group .participation-grid > div { min-width: 0; display: grid; gap: 8px; }
 .participation-schedule-group input { box-sizing: border-box; width: 100%; }
 @media (max-width: 560px) {
-  fieldset.participation-card .participation-schedule-group .participation-grid { grid-template-columns: minmax(0, 1fr); }
+  .activity-schedule .participation-schedule-group .participation-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 #eventForm .activity-schedule {
@@ -880,15 +870,6 @@ dialog.registration-success-dialog {
   gap: 12px;
 }
 
-.activity-schedule-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px 16px;
-}
-
-.activity-schedule-meta p,
 .activity-audience-groups > p,
 .activity-audience-legacy {
   margin: 0;
@@ -933,13 +914,21 @@ dialog.registration-success-dialog {
   accent-color: #245b91;
 }
 
+.activity-audience-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1.5rem;
+}
+
+@media (max-width: 600px) {
+  .activity-audience-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .activity-audience-department {
   padding: .75rem 0;
   border-bottom: 1px solid #dce8f2;
-}
-
-.activity-audience-department:last-child {
-  border-bottom: 0;
 }
 
 .activity-audience-programs {

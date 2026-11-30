@@ -16,5 +16,13 @@ await p.goto(base+'/complaint/complaint.html');await p.waitForFunction(()=>docum
 const fresh=await context('first'),fp=await fresh.newPage();await fp.goto(base+'/dashboard/dashboard.html');await fp.waitForFunction(()=>document.querySelectorAll('.notification-item.read').length===3);assert.equal(await fp.evaluate(()=>JSON.parse(localStorage.getItem('uscNotificationRead:first')).length),3);
 await fp.evaluate(()=>window.emitNotificationFeed('complaints',[{id:'case',status:'Resolved',updatedAt:3}]));assert.equal(await fp.locator('.notification-item:not(.read)').count(),1);assert.match(await fp.locator('#notificationDot').innerText(),/1/);
 offline=true;await fp.locator('#notificationButton').click();await fp.locator('#markNotificationsRead').click();await fp.locator('#notificationReadSync').getByText('Read marks are saved here.',{exact:false}).waitFor();assert.equal(await fp.locator('.notification-item:not(.read)').count(),0);offline=false;await fp.evaluate(()=>window.dispatchEvent(new Event('online')));await fp.waitForFunction(()=>document.querySelector('#notificationReadSync').hidden);
+await fp.evaluate(() => {
+  const eventDate = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  window.emitNotificationFeed('events', [{ id: 'posted', title: 'New Event', eventDate, publishedAtMs: Date.now(), reminderEnabled: true }]);
+  window.emitNotificationFeed('programs', [{ id: 'posted', title: 'New Program', eventDate, publishedAtMs: Date.now(), reminderEnabled: true }]);
+});
+await fp.waitForFunction(() => ['event:posted', 'program:posted'].every(id =>
+  document.querySelector(`[data-notification-id="${id}"]:not(.read)`)));
+assert.equal(await fp.locator('#notificationDot').innerText(), '2');
 const other=await context('other'),op=await other.newPage();await op.goto(base+'/dashboard/dashboard.html');await op.waitForFunction(()=>document.querySelectorAll('.notification-item:not(.read)').length===3);assert.deepEqual(errors,[]);await other.close();await fresh.close();await c.close();console.log('PASS: individual/read-all, reload, all seven notification modules, fresh browser/account sync, new complaint update unread, offline retry, separate user isolation.');
 }finally{await browser.close();server.close();}})().catch(e=>{console.error(e);server.close();process.exitCode=1;});

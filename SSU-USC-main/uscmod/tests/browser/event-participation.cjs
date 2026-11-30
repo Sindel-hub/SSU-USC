@@ -520,24 +520,18 @@ const server = http.createServer(async (req, res) => {
     .locator("#eventDescription")
     .fill("Synthetic full browser publication");
   const times = {
-    registrationOpensAtMs: -3600000,
-    registrationClosesAtMs: 3600000,
-    timeInOpensAtMs: 7200000,
-    timeInClosesAtMs: 10800000,
-    timeOutOpensAtMs: 10800000,
-    timeOutClosesAtMs: 14400000,
+    registrationOpensAtMs: new Date(f.now - 3600000 + 8 * 3600000).toISOString().slice(0, 16),
+    registrationClosesAtMs: new Date(f.now + 3600000 + 8 * 3600000).toISOString().slice(0, 16),
+    timeInOpensAtMs: "08:00",
+    timeInClosesAtMs: "09:00",
+    timeOutOpensAtMs: "17:00",
+    timeOutClosesAtMs: "18:00",
   };
-  for (const [field, offset] of Object.entries(times)) {
-    const local = new Date(f.now + offset + 8 * 3600000).toISOString().slice(0, 16);
-    const control = form.locator(`[data-participation-schedule="${field}"]`);
-    if (field.startsWith("time")) {
-      await form.locator(`[data-attendance-date="${field}"]`).fill(local.slice(0, 10));
-      await control.fill(local.slice(11));
-    } else await control.fill(local);
-  }
+  for (const [field, value] of Object.entries(times))
+    await form.locator(`[data-participation-schedule="${field}"]`).fill(value);
   assert.equal(await form.locator("[data-reporting-term]").count(), 0);
   await form
-    .locator("fieldset.participation-card")
+    .locator(".activity-schedule")
     .screenshot({ path: path.join(output, "event-form.png") });
   await form.locator('[type="submit"]').click();
   await officer.waitForFunction(
@@ -548,6 +542,7 @@ const server = http.createServer(async (req, res) => {
       ([key, value]) =>
         key.startsWith("events/") &&
         value.title === "Browser Published Assembly" &&
+        value.reminderEnabled === true &&
         value.participationVersion === 1,
     ),
   );

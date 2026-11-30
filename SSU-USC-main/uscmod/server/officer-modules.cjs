@@ -40,7 +40,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
     if (out.registrationMode !== "none" && (!Number.isSafeInteger(deadline) || (deadline <= clock() && !unchangedDeadline) || deadline > Date.parse(out.eventDate + "T23:59:59+08:00"))) fail("Choose a future registration deadline no later than the event date.");
     if (out.registrationMode === "external" && !out.externalRegistrationUrl) fail("External registration URL is required.");
     out.registrationDeadline = out.registrationMode === "none" ? null : Timestamp.fromMillis(deadline);
-    out.reminderEnabled = input.reminderEnabled === true;
+    out.reminderEnabled = true;
     if (module === "programs") { out.sourceType = "program"; out.externalProgram = true; }
     if (input.participationVersion === 1) {
       if (!out.startTime || !out.endTime) fail("Event start and end time are required.");
@@ -50,6 +50,13 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
       if (out.audience && !config.targetParticipants.programsByCollege &&
           !isDeepStrictEqual(previous?.targetParticipants, config.targetParticipants)) {
         fail("Choose All Departments or configure the selected departments and their programs.");
+      }
+      const activityDay = Date.parse(out.eventDate + "T00:00:00+08:00");
+      for (const key of ["timeInOpensAtMs", "timeInClosesAtMs", "timeOutOpensAtMs", "timeOutClosesAtMs"]) {
+        if (previous?.eventDate === out.eventDate && previous[key] === config[key]) continue;
+        if (config[key] < activityDay || config[key] >= activityDay + 86400000) {
+          fail("Attendance times must be on the activity date.");
+        }
       }
       const scheduleChanged = previous?.participationStarted && (
         ["eventDate", "startTime", "endTime", "academicYear", "semester"].some(key => out[key] !== (previous[key] ?? "")) ||

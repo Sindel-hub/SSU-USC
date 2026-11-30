@@ -1,19 +1,13 @@
 import { SSU_PROGRAMS } from "../usc-admin/student-registration/js/ssu-programs.js";
 import { validateParticipationSchedule } from "./event-participation-model.mjs?v=audience-1";
 export function bindParticipationForm(form) {
-  const panel = document.createElement("fieldset");
+  const panel = document.createElement("div");
   panel.className = "event-form-section participation-card activity-schedule";
-  panel.innerHTML =
-    "<legend>Registration and attendance</legend><p>Asia/Manila time</p>";
   const enrollment = document.createElement("label");
   const requireEnrollment = document.createElement("input");
   requireEnrollment.type = "checkbox";
   enrollment.append(requireEnrollment, " Require current enrollment verification");
   enrollment.className = "activity-enrollment-option";
-  const meta = document.createElement("div");
-  meta.className = "activity-schedule-meta";
-  meta.append(panel.querySelector("p"), enrollment);
-  panel.append(meta);
   const activityDate = form.querySelector("#eventDate");
   const schedules = new Map();
   for (const [title, prefix, attendance] of [
@@ -39,37 +33,21 @@ export function bindParticipationForm(form) {
       const input = document.createElement("input");
       input.type = attendance ? "time" : "datetime-local";
       input.dataset.participationSchedule = key;
-      const slot = { input, date: null, auto: true };
-      if (attendance) {
-        const dateLabel = document.createElement("label");
-        dateLabel.textContent = `${label} ${edge} date`;
-        slot.date = document.createElement("input");
-        slot.date.type = "date";
-        slot.date.dataset.attendanceDate = key;
-        slot.date.addEventListener("input", () => {
-          slot.auto = !slot.date.value;
-        });
-        dateLabel.append(slot.date);
-        field.append(dateLabel);
-      }
       controlLabel.append(input);
       field.append(controlLabel);
       columns.append(field);
-      schedules.set(key, slot);
+      schedules.set(key, { input, attendance });
     }
     panel.append(group);
   }
-  function applyAttendanceDate() {
-    for (const slot of schedules.values()) {
-      if (slot.date && slot.auto) slot.date.value = activityDate?.value || "";
-    }
-  }
-  activityDate?.addEventListener("input", applyAttendanceDate);
-  activityDate?.addEventListener("change", applyAttendanceDate);
+  panel.append(enrollment);
   const audience = form.querySelector("#eventAudience");
   const audienceGroups = document.createElement("fieldset");
   audienceGroups.className = "activity-audience-groups";
   audienceGroups.innerHTML = "<legend>Target departments</legend><p>Leave a department’s programs unchecked to include every program in that department.</p>";
+  const departmentGrid = document.createElement("div");
+  departmentGrid.className = "activity-audience-grid";
+  audienceGroups.append(departmentGrid);
   audience.closest(".grid-2").after(audienceGroups);
   const legacyNotice = document.createElement("p");
   legacyNotice.className = "activity-audience-legacy";
@@ -102,7 +80,7 @@ export function bindParticipationForm(form) {
       return [degree, choice.input];
     }));
     department.append(label, programs);
-    audienceGroups.append(department);
+    departmentGrid.append(department);
     departments.set(college, { input, programs, choices });
   }
   let audienceEdited = false;
@@ -151,13 +129,15 @@ export function bindParticipationForm(form) {
         ])),
       },
     };
-    for (const [key, { input: control, date }] of schedules) {
-      const value = date ? `${date.value}T${control.value}` : control.value;
+    for (const [key, { input: control, attendance }] of schedules) {
+      const value = attendance ? `${activityDate.value}T${control.value}` : control.value;
       const saved = savedParticipation?.[key];
-      input[key] =
-        saved && value === localValue(saved)
-          ? saved
-          : Date.parse(value + ":00+08:00");
+      const savedLocal = localValue(saved);
+      // Keep historical attendance dates when the activity date and time are untouched.
+      const unchanged = attendance
+        ? activityDate.value === savedParticipation?.eventDate && control.value === savedLocal.slice(11)
+        : value === savedLocal;
+      input[key] = saved && unchanged ? saved : Date.parse(value + ":00+08:00");
     }
     const result = validateParticipationSchedule(input);
     if (
@@ -184,19 +164,10 @@ export function bindParticipationForm(form) {
     requireEnrollment.disabled = saved.participationStarted === true;
     for (const control of activityTimes)
       if (control) control.required = requireSchedule;
-    for (const [key, slot] of schedules) {
-      slot.input.required = requireSchedule;
-      if (slot.date) slot.date.required = requireSchedule;
+    for (const [key, { input, attendance }] of schedules) {
+      input.required = requireSchedule;
       const value = localValue(saved[key]);
-      if (slot.date) {
-        slot.auto = !value;
-        slot.date.value = value
-          ? value.slice(0, 10)
-          : activityDate?.value || "";
-        slot.input.value = value.slice(11);
-      } else {
-        slot.input.value = value;
-      }
+      input.value = attendance ? value.slice(11) : value;
     }
     const target = saved.targetParticipants || {};
     const hasTarget = ["college", "program", "yearLevel", "section"].some(key => target[key]?.length);

@@ -118,9 +118,14 @@ test('events and programs publish with server attribution and preserve registrat
   const f = historyFixture(); await f.assign('first', 'Public Information Officer');
   for (const module of ['events', 'programs']) {
     const input = { title: 'Synthetic ' + module, description: 'Public activity', venue: 'SSU', eventDate: '2026-12-01', startTime:'08:00',endTime:'18:00',participationVersion:1,registrationMode:'internal',registrationOpensAtMs:f.now-1000,registrationClosesAtMs:Date.parse('2026-12-01T07:00:00+08:00'),timeInOpensAtMs:Date.parse('2026-12-01T08:00:00+08:00'),timeInClosesAtMs:Date.parse('2026-12-01T10:00:00+08:00'),timeOutOpensAtMs:Date.parse('2026-12-01T16:00:00+08:00'),timeOutClosesAtMs:Date.parse('2026-12-01T18:00:00+08:00'),targetParticipants:{} };
+    await assert.rejects(f.h.officerModuleAction(f.req('first', {
+      module, action: 'publish', operationId: 'off-date-' + module,
+      input: { ...input, timeOutClosesAtMs: Date.parse('2026-12-02T18:00:00+08:00') },
+    })), /Attendance times must be on the activity date/);
     await f.h.officerModuleAction(f.req('first', { module, action: 'publish', operationId: module, input }));
     await f.h.officerModuleAction(f.req('first', { module, action: 'update', operationId: 'update-' + module, recordId: module, input: { ...input, title: 'Updated ' + module } }));
     assert.equal(f.records.get(`${module}/${module}`).createdByUid, 'first');
+    assert.equal(f.records.get(`${module}/${module}`).reminderEnabled, true);
     const versions = f.reports().filter(r => r.recordId === module && r.snapshot);
     assert.equal(versions[0].snapshot.title, 'Synthetic ' + module);
     assert.equal(versions[1].snapshot.title, 'Updated ' + module);

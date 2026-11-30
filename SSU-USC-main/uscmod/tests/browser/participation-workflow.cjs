@@ -162,21 +162,14 @@ const server = http.createServer((req, res) => {
       const timeIn = form.locator(
         '[data-participation-schedule="timeInOpensAtMs"]',
       );
-      const manuallySet = form.locator(
-        '[data-attendance-date="timeOutClosesAtMs"]',
-      );
-      assert.deepEqual(
-        await form
-          .locator("[data-attendance-date]")
-          .evaluateAll((fields) => fields.map((field) => field.value)),
-        Array(4).fill("2026-12-05"),
-      );
+      assert.equal(await form.locator("[data-attendance-date], #eventReminderEnabled").count(), 0);
+      const schedule = form.locator(".activity-schedule");
+      assert.deepEqual(await schedule.locator("legend").allTextContents(), ["Registration", "Attendance time-in", "Attendance time-out"]);
+      assert.match(await schedule.locator(":scope > :last-child").textContent(), /Require current enrollment verification/);
       await timeIn.fill("07:00");
-      await manuallySet.fill("2026-12-07");
       await form.locator("#eventDate").fill("2026-12-06");
       assert.equal(await registration.inputValue(), "2026-11-29T09:00");
       assert.equal(await timeIn.inputValue(), "07:00");
-      assert.equal(await manuallySet.inputValue(), "2026-12-07");
       for (const [key, time] of [
         ["timeInClosesAtMs", "08:45"],
         ["timeOutOpensAtMs", "16:00"],
@@ -193,10 +186,12 @@ const server = http.createServer((req, res) => {
       await form.getByRole("checkbox", { name: "Bachelor of Science in Information Technology", exact: true }).check();
       assert.equal(await form.getByRole("group", { name: "Programs in College of Education" }).isVisible(), true);
       assert.equal(await form.getByRole("group", { name: "Programs in College of Engineering" }).count(), 0);
+      assert.equal(await form.locator(".activity-audience-grid").evaluate(grid =>
+        getComputedStyle(grid).gridTemplateColumns.split(" ").length), 2);
       const artifactDirectory = process.env.SSU_REVIEW_ARTIFACTS;
       if (artifactDirectory) {
-        await form.locator(".activity-audience-groups").screenshot({ path: path.join(artifactDirectory, `selected-audience-${source}.png`) });
-        await form.locator(".activity-schedule").screenshot({ path: path.join(artifactDirectory, `registration-attendance-${source}.png`) });
+        await form.locator(".activity-audience-groups").screenshot({ path: path.join(artifactDirectory, `two-column-audience-${source}.png`) });
+        await form.locator(".activity-schedule").screenshot({ path: path.join(artifactDirectory, `time-only-attendance-${source}.png`) });
       }
       const selected = await page.evaluate(() => formBinding.read());
       assert.deepEqual(selected.targetParticipants.programsByCollege, {
@@ -211,12 +206,13 @@ const server = http.createServer((req, res) => {
       assert.equal(saved.timeInOpensAtMs, Date.parse("2026-12-06T07:00+08:00"));
       assert.equal(
         saved.timeOutClosesAtMs,
-        Date.parse("2026-12-07T18:00+08:00"),
+        Date.parse("2026-12-06T18:00+08:00"),
       );
       await page.evaluate(
         (config) =>
           formBinding.fill({
             id: "saved",
+            eventDate: "2026-12-06",
             participationStarted: true,
             ...config,
           }),
