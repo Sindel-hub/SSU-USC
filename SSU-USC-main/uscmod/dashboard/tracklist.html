@@ -6,7 +6,7 @@
   <title>USC Student Tracklist</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
   <link rel="stylesheet" href="css/dashboard.css?v=active-navigation-3" />
-  <link rel="stylesheet" href="css/student-pages.css?v=student-layout-2" />
+  <link rel="stylesheet" href="css/student-pages.css?v=tracker-headings-1" />
 <link rel="stylesheet" href="../shared/profile-manager.css" />
   <script src="../shared/app-config.js"></script>
   <script type="module" src="../shared/auth-guard.js"></script>
@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../shared/participation.css" />
 <link rel="stylesheet" href="css/tracklist-qr.css" />
-<link rel="stylesheet" href="css/tracklist-participation.css" />
+<link rel="stylesheet" href="css/tracklist-participation.css?v=tracker-headings-1" />
 <script src="../vendor/qr/qrcode.js"></script></head>
 <body class="student-app-shell">
   <header class="dashboard-header">
@@ -41,7 +41,7 @@
 
         <a class="student-nav-link" href="events.html"><i class="fa-regular fa-calendar"></i><span>Events / Programs</span></a>
         <a class="student-nav-link" href="organizational-chart.html"><i class="fa-solid fa-users"></i><span>Organizational Chart</span></a>
-        <a class="student-nav-link" href="../complaint/complaint.html"><i class="fa-solid fa-hand-holding-heart"></i><span>Student Complaint/Feedbacks</span></a>
+        <a class="student-nav-link" href="../complaint/complaint.html"><i class="fa-solid fa-hand-holding-heart"></i><span>Complaints</span></a>
         <a class="student-nav-link" href="https://drive.google.com/file/d/1SFp-SHhVKCHcHlWLwMxSQe1bdbLRuLMG/preview" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i><span>Student Handbook</span></a>
         <a class="student-nav-link active" href="tracklist.html"><i class="fa-solid fa-clipboard-check"></i><span>Student Tracklist</span></a>
       </nav>
@@ -109,7 +109,7 @@
               <header class="track-card-head">
                 <div class="track-card-heading">
                   <span class="track-card-icon blue"><i class="fa-regular fa-file-lines"></i></span>
-                  <div><h2>Complaint Tracking</h2><p>Submit and track your campus concerns and suggestions.</p></div>
+                  <div><h2>Complaints &amp; Feedback Tracker</h2><p>Submit and track your campus concerns and suggestions.</p></div>
                 </div>
                 <button class="track-card-link" data-open-modal="trackComplaintsModal" type="button">View All <i class="fa-solid fa-arrow-right"></i></button>
               </header>
@@ -130,9 +130,12 @@
           </div>
         </section>
         <section class="track-card track-participation" aria-labelledby="participationHeading">
-          <header class="track-participation-header">
-            <div><h2 id="participationHeading">Event and Program Participation</h2>
-            <p>Track your registrations and attendance in events and programs.</p></div>
+          <header class="track-card-head track-participation-header">
+            <div class="track-card-heading">
+              <span class="track-card-icon blue" aria-hidden="true"><i class="fa-regular fa-calendar-check"></i></span>
+              <div><h2 id="participationHeading">Events and Programs Participation</h2>
+              <p>Track your registrations and attendance in events and programs.</p></div>
+            </div>
             <button type="button" id="studentParticipationHistory" class="modal-btn primary">View Participation History</button>
           </header>
           <div id="trackParticipationStats" class="track-participation-stats" role="status">Loading participation summary…</div>
@@ -153,7 +156,7 @@
     <div class="student-modal-backdrop" data-close-modal="trackComplaintsModal"></div>
     <div class="student-modal-panel wide">
       <button class="student-modal-close" data-close-modal="trackComplaintsModal" type="button">×</button>
-      <div class="student-modal-head"><div class="student-modal-icon blue"><i class="fa-regular fa-rectangle-list"></i></div><div><h3>Complaint Tracking Details</h3><p>Track each submitted complaint, its USC-assigned classification, status, and official feedback.</p></div></div>
+      <div class="student-modal-head"><div class="student-modal-icon blue"><i class="fa-regular fa-rectangle-list"></i></div><div><h3>Complaints &amp; Feedback Tracker</h3><p>Track each submitted complaint, its USC-assigned classification, status, and official feedback.</p></div></div>
       <div class="tracklist-table-wrap"><table class="student-data-table"><thead><tr><th>Complaint ID</th><th>Subject</th><th>Category</th><th>Classification</th><th>Date Submitted</th><th>Status</th><th>Last Update</th><th>Action</th></tr></thead><tbody id="complaintTableBody"></tbody></table></div>
       <div class="student-modal-footer"><div class="student-modal-note" id="complaintTableMeta">Showing 1 to 0 of 0 entries</div><button class="modal-btn outline" data-close-modal="trackComplaintsModal" type="button">Close</button></div>
     </div>
@@ -228,5 +231,5 @@
 <script type="module" src="../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
 <script src="../shared/student-sidebar-navigation.js"></script>
 <dialog id="expandedStudentQR" class="participation-dialog student-qr-modal" aria-labelledby="expandedQRTitle"><header><h2 id="expandedQRTitle">My Student QR Code</h2><button type="button" class="participation-close" aria-label="Close QR code">×</button></header><div class="student-qr-modal-grid"><section><h3>Student Information</h3><div id="studentQRIdentity"></div></section><section class="student-qr-modal-code"><div class="participation-qr"></div><button type="button" id="downloadStudentQR" disabled>Download QR Code</button><p>Present together with your physical school ID.</p></section></div></dialog>
-<script type="module" src="../shared/participation-student.js"></script></body>
+<script type="module" src="../shared/participation-student.js?v=tracker-headings-1"></script></body>
 </html>
