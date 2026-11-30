@@ -52,6 +52,61 @@
   color: white;
   border: 0;
 }
+
+/* Complaint reports keep the download at the bottom and bound long breakdowns. */
+[data-report-module="complaints"] .reporting-heading {
+  margin-bottom: 12px;
+}
+[data-report-module="complaints"] .report-stat {
+  padding: 12px 14px;
+}
+[data-report-module="complaints"] .report-charts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+[data-report-module="complaints"] .report-charts .report-card {
+  padding: 16px;
+}
+[data-report-module="complaints"] .report-charts h2 {
+  margin-bottom: 10px;
+}
+[data-report-module="complaints"] :is(.report-breakdown-list, .report-trend-table) {
+  max-block-size: 224px;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+[data-report-module="complaints"] .report-bar {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 10px;
+  margin: 4px 0;
+}
+[data-report-module="complaints"] .report-bar > span:first-child {
+  overflow-wrap: anywhere;
+}
+[data-report-module="complaints"] .report-bar-track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: 6px;
+}
+[data-report-module="complaints"] .report-line {
+  height: 110px;
+}
+.report-export-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 1px solid #dce6f0;
+  background: #fff;
+}
+@media (max-width: 680px) {
+  [data-report-module="complaints"] .report-charts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 .report-tabs {
   display: flex;
   gap: 8px;
