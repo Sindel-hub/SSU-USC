@@ -164,11 +164,15 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       const data = request.data || {};
       const upload = data.command === "recordSave" ? await readUpload(data.attachment) : null;
       return db.runTransaction(async tx => {
-        const who = await actor(tx, request);
         if (data.command === "personalQr") {
-          return { payload: await personalQr(tx, db, who.uid, clock), name: who.officerName,
-            position: who.position, term: who.term };
+          const officer = await history.context(tx, request, undefined, { includeLegacy: true });
+          allow(officer, "An active officer account is required.");
+          const uid = request.auth.uid;
+          return { payload: await personalQr(tx, db, uid, clock), name: officer.officerName,
+            position: officer.position, term: officer.administration,
+            meetingEligible: Boolean(officer.assignmentId && Object.values(ROLES).includes(officer.position)) };
         }
+        const who = await actor(tx, request);
         if (MEETING_COMMANDS.has(data.command)) return meetings.update(tx, who, data);
         if (RECORD_COMMANDS.has(data.command)) return records.update(tx, who, data, upload);
         if (["correctionApprove", "correctionReturn"].includes(data.command)) return meetings.correction(tx, who, data);

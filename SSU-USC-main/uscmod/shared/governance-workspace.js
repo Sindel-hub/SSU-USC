@@ -228,7 +228,8 @@ async function mount(host) {
       button("Upload governance document", () => editRecord("document", state, null, refresh))) : null;
     root.replaceChildren(el("div", "gov-bar", el("h2", "", "Governance Workspace"),
       president || pio ? el("span", "gov-badge", pending.length + (pio ? " ready to publish" : " pending approval")) : null),
-      empty([role, state.term].filter(Boolean).join(" · ")), prepare);
+      empty([role, state.term].filter(Boolean).join(" · ")));
+    if (prepare) root.append(prepare);
     if (summaries?.required) root.append(el("details", "gov-worklist",
       el("summary", "", "Finalized attendance totals"),
       el("div", "gov-metrics", metric(summaries.required, "Required finalized attendances"),

@@ -8,19 +8,20 @@
 .track-qr-trigger:hover {box-shadow:0 0 0 3px #e5eff8;}
 .track-qr-trigger:focus-visible {outline:3px solid #4b9cdb;outline-offset:3px;}
 .track-qr-trigger:disabled {cursor:wait;}
+.track-qr-trigger:disabled + .track-qr-hint {visibility:hidden;}
 .track-hero-qr .participation-qr {display:block;width:192px;max-width:100%;min-height:192px;}
 .track-qr-hint {display:block;font-size:11px;font-weight:400;color:#939da8;margin-top:3px;}
-.track-hero-qr #studentQRMessage {font-size:10px;line-height:1.4;color:#69809a;margin:5px 0 0;}
-#expandedStudentQR.student-qr-modal {position:fixed;inset:0;margin:auto;width:min(810px,94vw);max-width:94vw;max-height:92dvh;padding:22px;border:1px solid #d9e6f2;border-radius:20px;box-sizing:border-box;color:#173f78;background:#fff;overflow:auto;}
+.track-hero-qr :is(#studentQRMessage,[data-qr-message]) {font-size:10px;line-height:1.4;color:#69809a;margin:5px 0 0;}
+:is(#expandedStudentQR,#expandedOfficerQR).student-qr-modal {position:fixed;inset:0;margin:auto;width:min(810px,94vw);max-width:94vw;max-height:92dvh;padding:22px;border:1px solid #d9e6f2;border-radius:20px;box-sizing:border-box;color:#173f78;background:#fff;overflow:auto;}
 .student-qr-modal::backdrop {background:#132b4680;}
 .student-qr-modal header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dbe6f1;padding-bottom:12px;margin-bottom:16px;gap:12px;}
 .student-qr-modal h2 {font-size:22px;margin:0;}
 .student-qr-modal header button {border:0;border-radius:50%;width:34px;height:34px;background:#edf4f9;color:#245b91;font-size:24px;cursor:pointer;}
 .student-qr-modal-grid {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:center;}
 .student-qr-modal h3 {font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#6c89a7;margin:0 0 12px;}
-.student-qr-modal #studentQRIdentity {display:grid;grid-template-columns:1fr;gap:9px;}
-.student-qr-modal #studentQRIdentity p {font-size:13px;grid-column:auto;}
-.student-qr-modal #studentQRIdentity strong {font-size:11px;letter-spacing:0;text-transform:none;margin-bottom:2px;}
+.student-qr-modal :is(#studentQRIdentity,#officerQRIdentity) {display:grid;grid-template-columns:1fr;gap:9px;}
+.student-qr-modal :is(#studentQRIdentity,#officerQRIdentity) p {font-size:13px;grid-column:auto;}
+.student-qr-modal :is(#studentQRIdentity,#officerQRIdentity) strong {font-size:11px;letter-spacing:0;text-transform:none;margin-bottom:2px;}
 .student-qr-modal-code {border-left:1px solid #dbe6f1;padding-left:24px;text-align:center;min-width:0;}
 .student-qr-modal-code .participation-qr {width:min(300px,100%);margin:auto;background:#fff;}
 .student-qr-modal-code button {display:block;width:100%;max-width:300px;margin:10px auto 0;border:0;border-radius:8px;padding:11px;background:#245d97;color:white;font:600 14px Roboto,Arial,sans-serif;cursor:pointer;}
@@ -45,3 +46,5 @@
  .track-hero-copy .mini-overview-card .overview-copy span {font-size:11px;}
  .track-hero-copy .mini-overview-card > .overview-icon {width:32px;height:32px;font-size:16px;}
 }
+
+.track-hero-qr .participation-qr svg,.student-qr-modal-code svg {display:block;width:100%;height:auto;background:#fff;border-radius:8px;}

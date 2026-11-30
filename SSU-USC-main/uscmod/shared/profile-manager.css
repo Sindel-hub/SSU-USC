@@ -12,12 +12,12 @@
 .usc-top-profile-trigger .admin-headline span{font-weight:800}
 .usc-profile-overlay{position:fixed;inset:0;z-index:2990;background:rgba(8,24,40,.32);backdrop-filter:blur(1.5px);opacity:0;transition:opacity .2s ease}
 .usc-profile-overlay.is-open{opacity:1}
-.usc-profile-drawer{position:fixed;z-index:3000;top:0;right:0;width:min(420px,94vw);height:100dvh;background:#fff;box-shadow:-18px 0 48px rgba(15,36,58,.18);transform:translateX(104%);transition:transform .22s ease;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;color:#243d56;text-align:left}
-.usc-profile-drawer.is-open{transform:translateX(0)}
+.usc-profile-drawer{visibility:hidden;position:fixed;z-index:3000;top:0;right:0;width:min(420px,94vw);height:100dvh;background:#fff;box-shadow:-18px 0 48px rgba(15,36,58,.18);transform:translateX(104%);transition:transform .24s ease,visibility 0s linear .24s;display:flex;flex-direction:column;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;color:#243d56;text-align:left}
+.usc-profile-drawer.is-open{transform:translateX(0);visibility:visible;transition-delay:0s}
 .usc-profile-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 22px 16px;border-bottom:1px solid #e7eef4;background:linear-gradient(135deg,#f8fcff,#edf8fc)}
 .usc-profile-drawer-head span{display:block;color:#199ed7;font-size:10px;font-weight:900;letter-spacing:.14em;margin-bottom:3px}
 .usc-profile-drawer-head h2{margin:0;color:#174e91;font-size:22px;line-height:1.15}
-.usc-profile-drawer-head button{width:38px;height:38px;border:0;border-radius:12px;background:#fff;color:#31516f;box-shadow:0 4px 15px rgba(30,65,96,.09);cursor:pointer}
+.usc-profile-drawer-head button{width:38px;height:38px;border:0;border-radius:12px;background:#fff;color:#31516f;box-shadow:0 4px 15px rgba(30,65,96,.09);cursor:pointer;font-size:23px;line-height:1}
 .usc-profile-photo-section{display:grid;grid-template-columns:92px minmax(0,1fr);gap:16px;padding:20px 22px;border-bottom:1px solid #edf2f6}
 .usc-profile-photo-preview{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;overflow:hidden;background:linear-gradient(145deg,#1bb7ec,#2256ad);color:#fff;font-size:28px;font-weight:900;box-shadow:0 8px 24px rgba(33,86,173,.2);border:4px solid #fff;outline:1px solid #d8e7f0}
 .usc-profile-photo-preview img{width:100%;height:100%;object-fit:cover}
@@ -45,7 +45,6 @@
 .usc-profile-save{height:43px;border:0;border-radius:10px;background:linear-gradient(135deg,#1bb7ec,#2256ad);color:#fff;font:inherit;font-weight:900;cursor:pointer;box-shadow:0 8px 20px rgba(33,86,173,.16)}
 .usc-profile-save:disabled{opacity:.65;cursor:wait}
 .usc-profile-logout{margin:auto 22px 22px;height:42px;min-height:42px;border:1px solid #f0d3d3;border-radius:10px;background:#fff8f8;color:#b54242;font:inherit;font-weight:900;cursor:pointer}
-html.usc-profile-scroll-locked,body.usc-profile-scroll-locked,body.usc-profile-drawer-open{overflow:hidden!important;overscroll-behavior:none!important}
 .usc-profile-overlay{overscroll-behavior:none}
 .usc-profile-drawer{scrollbar-gutter:stable}
 @media(max-width:620px){
@@ -90,3 +89,6 @@ html.usc-profile-scroll-locked,body.usc-profile-scroll-locked,body.usc-profile-d
 
 /* Officer profiles intentionally use the same shared profile UI as students.
    Role-specific content remains in JavaScript, but dimensions and styling are shared. */
+
+.usc-profile-overlay {touch-action:none;}
+@media(prefers-reduced-motion:reduce) { .usc-profile-drawer,.usc-profile-overlay {transition:none;} }

@@ -1,3 +1,4 @@
+import { connectTracklistQr } from "./tracklist-qr.js";
 import { listenAttendanceChanges } from "./attendance-updates.js";
 import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
@@ -42,17 +43,11 @@ if (authorized === true && auth.currentUser) {
     if (auth.currentUser?.uid !== uid)
       throw Error("Your account changed. Refresh to continue.");
     if (host) {
-      const code = globalThis.qrcode(0, "M");
-      code.addData(result.payload);
-      code.make();
-      host.innerHTML = code.createSvgTag({
-        cellSize: 6,
-        margin: 24,
-        scalable: true,
-        alt: "Student QR code",
+      connectTracklistQr({
+        payload: result.payload, label: "Student QR code", filename: "my-student-qr.svg",
+        host, trigger: document.getElementById("expandStudentQR"),
+        dialog: document.getElementById("expandedStudentQR"), download: document.getElementById("downloadStudentQR"),
       });
-      document.getElementById("downloadStudentQR").disabled = false;
-      document.getElementById("expandStudentQR").disabled = false;
       const info = document.getElementById("studentQRIdentity");
       info.replaceChildren();
       for (const [key, label] of Object.entries({
@@ -72,24 +67,6 @@ if (authorized === true && auth.currentUser) {
         );
         info.append(item);
       }
-      document.getElementById("downloadStudentQR").onclick = () => {
-        const blob = new Blob([host.innerHTML], { type: "image/svg+xml" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = "my-student-qr.svg";
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-      };
-      document.getElementById("expandStudentQR").onclick = () => {
-        const dialog = document.getElementById("expandedStudentQR");
-        dialog.querySelector(".participation-qr").innerHTML = host.innerHTML;
-        dialog.showModal();
-        dialog.scrollTop = 0;
-      };
-      document.getElementById("expandedStudentQR").addEventListener("close", () => document.getElementById("expandStudentQR").focus());
-      document.querySelector("#expandedStudentQR .participation-close").onclick = () =>
-        document.getElementById("expandedStudentQR").close();
       message.textContent =
         "Present this code together with your physical school ID.";
     }

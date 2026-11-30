@@ -1,3 +1,4 @@
+import { lockDrawerScroll } from "./drawer-scroll.js";
 import { institutionalEmailForDisplay } from "./account-email.js";
 import { auth, db } from "../firebase/firebase-config.js";
 import { signOut, updatePassword } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -25,57 +26,7 @@ let currentProfile = null;
 let pendingPhoto = null;
 let drawerOpen = false;
 let saving = false;
-let backgroundScrollState = null;
-
-function lockBackgroundScroll() {
-  if (backgroundScrollState) return;
-  const body = document.body;
-  const root = document.documentElement;
-  const scrollY = window.scrollY || root.scrollTop || 0;
-  backgroundScrollState = {
-    scrollY,
-    bodyPosition: body.style.position,
-    bodyTop: body.style.top,
-    bodyLeft: body.style.left,
-    bodyRight: body.style.right,
-    bodyWidth: body.style.width,
-    bodyOverflow: body.style.overflow,
-    rootOverflow: root.style.overflow
-  };
-
-  root.classList.add("usc-profile-scroll-locked");
-  body.classList.add("usc-profile-scroll-locked", "usc-profile-drawer-open");
-  root.style.overflow = "hidden";
-  body.style.overflow = "hidden";
-  body.style.position = "fixed";
-  body.style.top = `-${scrollY}px`;
-  body.style.left = "0";
-  body.style.right = "0";
-  body.style.width = "100%";
-}
-
-function unlockBackgroundScroll() {
-  if (!backgroundScrollState) {
-    document.documentElement.classList.remove("usc-profile-scroll-locked");
-    document.body.classList.remove("usc-profile-scroll-locked", "usc-profile-drawer-open");
-    return;
-  }
-
-  const state = backgroundScrollState;
-  backgroundScrollState = null;
-  const body = document.body;
-  const root = document.documentElement;
-  root.classList.remove("usc-profile-scroll-locked");
-  body.classList.remove("usc-profile-scroll-locked", "usc-profile-drawer-open");
-  root.style.overflow = state.rootOverflow;
-  body.style.position = state.bodyPosition;
-  body.style.top = state.bodyTop;
-  body.style.left = state.bodyLeft;
-  body.style.right = state.bodyRight;
-  body.style.width = state.bodyWidth;
-  body.style.overflow = state.bodyOverflow;
-  window.scrollTo(0, state.scrollY);
-}
+let releaseDrawerScroll;
 
 function readStoredProfile() {
   try {
@@ -571,12 +522,13 @@ function createDrawer() {
   const drawer = document.createElement("aside");
   drawer.id = "uscProfileDrawer";
   drawer.className = "usc-profile-drawer";
+  drawer.inert = true;
   drawer.setAttribute("aria-hidden", "true");
   drawer.setAttribute("aria-label", "Profile settings");
   drawer.innerHTML = `
     <div class="usc-profile-drawer-head">
       <div><span>ACCOUNT</span><h2 id="uscProfileTitle">Profile</h2></div>
-      <button id="uscProfileClose" type="button" aria-label="Close profile"><i class="fa-solid fa-xmark"></i></button>
+      <button id="uscProfileClose" type="button" aria-label="Close profile">×</button>
     </div>
     <div class="usc-profile-photo-section">
       <div class="usc-profile-photo-preview" id="uscProfilePhotoPreview"><span>US</span></div>
@@ -692,7 +644,7 @@ function setMessage(message, kind = "") {
 }
 
 function openDrawer(trigger) {
-  if (!currentProfile) return;
+  if (!currentProfile || drawerOpen) return;
   const drawer = document.getElementById("uscProfileDrawer");
   const overlay = document.getElementById("uscProfileOverlay");
   if (!drawer || !overlay) return;
@@ -707,26 +659,33 @@ function openDrawer(trigger) {
         gmailSettings.innerHTML = '<div class="gmail-settings-head"><strong>Personal Gmail</strong><small>Supabase email</small></div><p role="alert">Email settings could not be loaded. Deploy the Supabase Edge Function and refresh this page.</p>';
       });
   }
+  drawerOpen = true;
+  releaseDrawerScroll = lockDrawerScroll();
+  drawer.inert = false;
   overlay.hidden = false;
   requestAnimationFrame(() => {
+    if (!drawerOpen) return;
     overlay.classList.add("is-open");
     drawer.classList.add("is-open");
+    drawer.querySelector("#uscProfileClose")?.focus({ preventScroll: true });
   });
   drawer.setAttribute("aria-hidden", "false");
   trigger?.setAttribute("aria-expanded", "true");
-  lockBackgroundScroll();
-  drawerOpen = true;
+
 }
 
 function closeDrawer(trigger) {
   const drawer = document.getElementById("uscProfileDrawer");
   const overlay = document.getElementById("uscProfileOverlay");
-  if (!drawer || !overlay) return;
+  if (!drawerOpen || !drawer || !overlay) return;
+  if (drawer.contains(document.activeElement)) trigger?.focus({ preventScroll: true });
+  drawer.inert = true;
   drawer.classList.remove("is-open");
   overlay.classList.remove("is-open");
   drawer.setAttribute("aria-hidden", "true");
   trigger?.setAttribute("aria-expanded", "false");
-  unlockBackgroundScroll();
+  releaseDrawerScroll?.();
+  releaseDrawerScroll = undefined;
   drawerOpen = false;
   window.setTimeout(() => {
     if (!drawerOpen) overlay.hidden = true;
@@ -978,8 +937,6 @@ function bindDrawer(trigger, overlay, drawer) {
   });
 }
 
-window.addEventListener("pagehide", unlockBackgroundScroll, { once: true });
-
 function initialize() {
   if (sessionStorage.getItem(SESSION_FLAG_KEY) !== "true") return;
   const stored = readStoredProfile();
@@ -990,11 +947,12 @@ function initialize() {
   if (!trigger) return;
   const { overlay, drawer } = createDrawer();
   bindDrawer(trigger, overlay, drawer);
+  document.addEventListener("usc:settings-open", () => closeDrawer(trigger));
   window.addEventListener('usc:open-profile-email',()=>{
     openDrawer(trigger);
     window.setTimeout(()=>document.getElementById('gmailSettings')?.scrollIntoView({block:'center',behavior:'auto'}),100);
   });
-  import("./settings-manager.js?v=button-activation-1")
+  import("./settings-manager.js?v=slide-drawer")
     .then(({ initializeSettingsManager }) => initializeSettingsManager({ role: currentProfile.role }))
     .catch((error) => console.warn("Settings manager load error:", error));
   refreshProfileFromFirestore();

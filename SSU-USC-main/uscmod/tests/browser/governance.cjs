@@ -223,10 +223,22 @@ async function main() {
     await click(topDialog(secretaryPage), "Submit for approval");
 
     const representativePage = await open(rep, personalPath);
-    await click(representativePage, "Show QR code");
-    await topDialog(representativePage).locator(".gov-qr svg").waitFor();
+    await representativePage.locator("#myOfficerQR svg").waitFor();
+    assert.equal(await representativePage.locator("[data-qr-retry]").isVisible(), false);
+    await capture(representativePage, "officer-tracklist.png");
+    await click(representativePage, "Expand QR Code");
+    await representativePage.locator("#expandedOfficerQR[open] .participation-qr svg").waitFor();
+    const qrDownload = representativePage.waitForEvent("download");
+    await click(representativePage.locator("#expandedOfficerQR"), "Download QR Code");
+    assert.equal((await qrDownload).suggestedFilename(), "my-officer-qr.svg");
     await capture(representativePage, "officer-personal-qr.png");
-    await close(representativePage);
+    await click(representativePage.locator("#expandedOfficerQR"), "Close QR code");
+    assert.equal(await representativePage.getByRole("button", { name: /Generate.*Report/ }).count(), 0);
+    const legacyPage = await open("operator", personalPath);
+    await legacyPage.locator("#myOfficerQR svg").waitFor();
+    await legacyPage.getByText(/A verified appointment is required/).waitFor();
+    assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).count(), 0);
+    await legacyPage.close();
     await click(representativePage, "Submit accomplishment");
     await fill(representativePage, { Title: "Department consultation", Date: "2026-11-21",
       "Individual contribution": "I gathered concerns from students in my department.", "Actual outcome": "The council received a summary." });
@@ -283,6 +295,8 @@ async function main() {
     await click(find(publisherPage, "November council meeting"), "Preview summary");
     await click(topDialog(publisherPage), "Publish summary");
     await publisherPage.getByText("0 ready to publish").waitFor();
+    await publisherPage.locator(".governance-module").evaluate(node => { node.scrollTop = 0; });
+    await capture(publisherPage, "governance-header.png");
     await publisherPage.locator("[data-governance-workspace]").scrollIntoViewIfNeeded();
     await capture(publisherPage, "pio-workspace.png");
 

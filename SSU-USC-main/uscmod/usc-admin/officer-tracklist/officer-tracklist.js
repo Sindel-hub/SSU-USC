@@ -1,4 +1,3 @@
-import { downloadReportExcel, previewNarrativeReport } from "../../shared/reporting-documents.js?v=centered-title-1";
 import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 
 const host = document.querySelector('[data-officer-activity]');
@@ -6,10 +5,6 @@ if (host && await globalThis.USC_AUTH_READY === true) initialize(host);
 
 function initialize(host) {
   host.innerHTML = `
-    <div class="track-overview-cards">
-      <article class="mini-overview-card total"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-rectangle-list"></i></span><div class="overview-copy"><small>Total recorded activities</small><strong data-total>—</strong></div></article>
-      <article class="mini-overview-card active"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span><div class="overview-copy"><small>Activities this month</small><strong data-month>—</strong></div></article>
-    </div>
     <div class="track-dashboard-grid">
       <section class="track-card">
         <header class="track-card-head"><div class="track-card-heading"><span class="track-card-icon blue" aria-hidden="true"><i class="fa-solid fa-layer-group"></i></span><h2>Activities by module</h2></div></header>
@@ -30,10 +25,6 @@ function initialize(host) {
             <button class="track-card-link" type="submit">Apply filters</button>
             <button class="track-card-link activity-clear" type="button" data-clear-filters hidden>Clear filters</button>
           </form>
-          <div class="report-export-footer" aria-label="Generate an activity report">
-            <button class="track-card-link" type="button" data-report="narrative" data-rbac-permission="reports.generate">Generate Narrative Report</button>
-            <button class="track-card-link" type="button" data-report="excel" data-rbac-permission="reports.generate">Generate Excel Report</button>
-          </div>
           <p class="activity-status" role="status"></p>
           <ol class="activity-list"></ol>
           <button class="track-card-link" type="button" data-more hidden>Load more</button>
@@ -57,8 +48,8 @@ function initialize(host) {
   }
 
   function renderSummary({ summary, officers, years, actions = [], statuses = [] }) {
-    $('[data-total]').textContent = summary.total;
-    $('[data-month]').textContent = summary.month;
+    document.querySelector('[data-total]').textContent = summary.total;
+    document.querySelector('[data-month]').textContent = summary.month;
     const modules = new Map();
     for (const [module, count] of Object.entries(summary.modules)) {
       const label = moduleLabel(module);
@@ -130,31 +121,6 @@ function initialize(host) {
     status.textContent = 'Searching activities…';
     if(delay) filterTimer = setTimeout(()=>void load(),delay); else void load();
   }
-  for (const button of host.querySelectorAll("[data-report]")) button.addEventListener("click", async () => {
-    button.disabled = true;
-    try {
-      const current = Object.fromEntries([...new FormData(form)].filter(([, value]) => value));
-      const auditRequest = {
-        type: "activities", operationId: crypto.randomUUID(),
-        filters: Object.fromEntries(Object.entries({
-          from: current.from, until: current.to, officer: current.officer,
-          search: current.search, status: current.status, academicYear: current.year,
-          activityType: current.action, module: current.module, recordId: record || undefined,
-        }).filter(([, value]) => value)),
-      };
-      const audit = await hostedManagementCall("reportingExportAudit", auditRequest);
-      const data = await hostedManagementCall("officerActivityList", { ...recordScope, ...current, report: true });
-      const report = { type: "activities", context: record ? "Selected officer activity record" : "Officer activity records",
-        rows: data.items, filters: auditRequest.filters, actor: audit.generatedBy, actorPosition: audit.generatedByPosition, atMs: audit.atMs };
-      if (button.dataset.report === "narrative") {
-        previewNarrativeReport(report, () => hostedManagementCall("reportingExportAudit", auditRequest));
-      } else await downloadReportExcel(report);
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
   form.addEventListener('submit', event => {event.preventDefault(); applyFilters();});
   form.elements.search.addEventListener('input',()=>applyFilters(250));
   clear.addEventListener('click',()=>{form.reset();applyFilters();form.elements.search.focus();});

@@ -16,7 +16,8 @@
 <link rel="stylesheet" href="../../shared/profile-manager.css" />
 <link rel="stylesheet" href="../../shared/engagement-analytics.css?v=4" />
 <link rel="stylesheet" href="../../dashboard/css/student-pages.css?v=student-layout-2" />
-<link rel="stylesheet" href="officer-tracklist.css?v=instant-search-1" />
+<link rel="stylesheet" href="../../dashboard/css/tracklist-qr.css?v=shared-2" />
+<link rel="stylesheet" href="officer-tracklist.css?v=inline-qr" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -143,6 +144,24 @@
         <span class="tracklist-toolbar-icon" aria-hidden="true"><i class="fa-solid fa-clipboard-check"></i></span>
         <h1 id="officerActivityTitle">My O-Tracklists</h1>
     </header>
+    <section class="track-overview-banner officer-tracklist-overview" aria-label="Tracklist overview">
+      <div class="track-hero-top">
+        <div class="track-hero-copy">
+          <h2>Activity Overview</h2>
+          <div class="track-overview-cards">
+            <article class="mini-overview-card total"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-rectangle-list"></i></span><div class="overview-copy"><small>Total recorded activities</small><strong data-total>—</strong></div></article>
+            <article class="mini-overview-card active"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span><div class="overview-copy"><small>Activities this month</small><strong data-month>—</strong></div></article>
+          </div>
+        </div>
+        <section class="track-hero-qr" id="officerQRCard" aria-labelledby="trackOfficerQRTitle">
+          <header><h3 id="trackOfficerQRTitle">My QR Code</h3></header>
+          <button type="button" id="expandOfficerQR" class="track-qr-trigger" aria-label="Expand QR Code" disabled><span id="myOfficerQR" class="participation-qr"></span></button>
+          <span class="track-qr-hint">Tap to expand</span>
+          <p data-qr-message role="status">Loading your QR code…</p>
+          <button class="gov-button" data-qr-retry type="button" hidden>Try again</button>
+        </section>
+      </div>
+    </section>
     <section class="gov-section" data-governance-personal aria-label="Personal officer accountability"></section>
     <div data-officer-activity></div>
 </section></main></div></div>
@@ -172,8 +191,16 @@
   </div>
 </footer>
 
+<dialog id="expandedOfficerQR" class="student-qr-modal" aria-labelledby="expandedOfficerQRTitle">
+  <header><h2 id="expandedOfficerQRTitle">My Officer QR Code</h2><button type="button" class="participation-close" aria-label="Close QR code">×</button></header>
+  <div class="student-qr-modal-grid">
+    <section><h3>Officer Information</h3><div id="officerQRIdentity"></div></section>
+    <section class="student-qr-modal-code"><div class="participation-qr"></div><button type="button" id="downloadOfficerQR" disabled>Download QR Code</button><p>Present together with your school ID.</p></section>
+  </div>
+</dialog>
+
     <script src="../shared/js/nav-active.js?v=flash-fix-1"></script>
-    <script type="module" src="officer-tracklist.js?v=centered-title-1"></script>
+    <script type="module" src="officer-tracklist.js?v=inline-qr"></script>
     <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>

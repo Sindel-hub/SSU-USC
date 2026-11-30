@@ -110,3 +110,11 @@ body.officer-tracklist-page .officer-activity .activity-filters>.activity-clear{
 body.officer-tracklist-page .officer-activity .activity-filters>[hidden]{display:none!important}
 body.officer-tracklist-page .activity-search-input input:focus-visible{outline:2px solid #00aef0!important;outline-offset:2px}
 @media(max-width:600px){body.officer-tracklist-page .officer-activity .activity-filters>.activity-search-wide{flex:1 1 100%}body.officer-tracklist-page .officer-activity .activity-filters>.activity-clear{flex:1 1 100%}}
+
+.officer-tracklist-overview { margin-bottom: 16px; }
+.officer-tracklist-overview .track-hero-top { display: grid; }
+.officer-tracklist-overview .track-hero-copy > h2 { margin: 0; color: #143a62; }
+.officer-activity .officer-tracklist-overview .track-overview-cards { margin: 16px 0 0; }
+.officer-tracklist-overview .track-hero-qr [data-qr-retry] { margin-top: 6px; }
+.officer-tracklist-overview .track-hero-qr [data-qr-retry][hidden] { display: none; }
+.officer-activity [data-governance-personal]:empty { display: none; }

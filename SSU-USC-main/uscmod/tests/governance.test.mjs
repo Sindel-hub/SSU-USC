@@ -56,6 +56,10 @@ test("officer QR reuses student identity and enforces live roster, role, confirm
     assert.ok(qr.name.startsWith("Synthetic "));
     if (studentQr[uid]) assert.equal(qr.payload, studentQr[uid]);
   }
+  const legacyQr = await act("operator", "personalQr");
+  assert.match(legacyQr.payload, /^ssu-qr:[A-Za-z0-9_-]+$/);
+  assert.equal(legacyQr.meetingEligible, false);
+  await assert.rejects(f.read("operator", "personal"), denied);
   await assert.rejects(act("student", "personalQr"), denied);
   const id = await meeting(f, [president, secretary, rep], { lateAfter: "08:00" });
   await assert.rejects(act(president, "meetingOpen", { id }), denied);
