@@ -53,17 +53,23 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   const width = 595;
   const height = 842;
   let page, cursor;
+  // PDF drawText does not apply the pair kerning included in the font width of a string.
+  const lineWidth = (text, font, size) => [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, size), 0);
+  function drawLine(text, font, size, y, centered = false) {
+    const x = centered ? (width - lineWidth(text, font, size)) / 2 : margin;
+    page.drawText(text, { x, y, font, size, color: ink });
+  }
   function addPage() {
     page = document.addPage([width, height]);
     cursor = height - margin;
-    page.drawText("SAMAR STATE UNIVERSITY", { x: margin, y: cursor, font: bold, size: 12, color: ink });
-    page.drawText("UNIVERSITY STUDENT COUNCIL", { x: margin, y: cursor - 16, font: bold, size: 10, color: ink });
+    drawLine("SAMAR STATE UNIVERSITY", bold, 12, cursor, true);
+    drawLine("UNIVERSITY STUDENT COUNCIL", bold, 10, cursor - 16, true);
     cursor -= 40;
   }
-  function block(text, font, size, color, reserved = 0) {
+  function block(text, font, size, { centered = false, reserved = 0 } = {}) {
     const lineHeight = size * 1.5;
     const lines = [];
-    const fits = value => font.widthOfTextAtSize(value, size) <= width - margin * 2;
+    const fits = value => lineWidth(value, font, size) <= width - margin * 2;
     let line = "";
     for (const word of supported(text).split(/\s+/).filter(Boolean)) {
       if (fits(line ? `${line} ${word}` : word)) {
@@ -81,27 +87,27 @@ export async function writeNarrativePdf(PDFLib, narrative) {
     if (cursor < margin + lineHeight + reserved) addPage();
     for (const item of lines) {
       if (cursor < margin + lineHeight) addPage();
-      page.drawText(item, { x: margin, y: cursor, font, size, color });
+      drawLine(item, font, size, cursor, centered);
       cursor -= lineHeight;
     }
   }
   addPage();
-  block(narrative.title, bold, 20, ink);
+  block(narrative.title, bold, 20, { centered: true });
   cursor -= 5;
-  for (const [label, value] of narrative.metadata) block(`${label}: ${value}`, regular, 10, ink);
+  for (const [label, value] of narrative.metadata) block(`${label}: ${value}`, regular, 10);
   cursor -= 12;
   for (const [heading, paragraphs] of narrative.sections) {
-    block(heading, bold, 12, ink, 28);
+    block(heading, bold, 12, { reserved: 28 });
     for (const paragraph of paragraphs) {
-      block(paragraph, regular, 11, ink);
+      block(paragraph, regular, 11);
       cursor -= 8;
     }
     cursor -= 5;
   }
-  block("Prepared by:", bold, 11, ink, 56);
-  block(narrative.preparedBy, regular, 11, ink);
-  block(narrative.position, regular, 11, ink);
-  block("Date Generated: " + narrative.generated, regular, 10, ink);
+  block("Prepared by:", bold, 11, { reserved: 56 });
+  block(narrative.preparedBy, regular, 11);
+  block(narrative.position, regular, 11);
+  block("Date Generated: " + narrative.generated, regular, 10);
   const pages = document.getPages();
   pages.forEach((item, index) => item.drawText(`Page ${index + 1} of ${pages.length}`, {
     x: margin, y: 34, font: regular, size: 9, color: ink,
@@ -121,7 +127,7 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
     const css = document.createElement("link");
     css.rel = "stylesheet";
     css.dataset.narrativeReport = "";
-    css.href = new URL("./reporting-narrative.css?v=times-roman-1", import.meta.url);
+    css.href = new URL("./reporting-narrative.css?v=centered-title-1", import.meta.url);
     document.head.append(css);
   }
   const dialog = element("dialog");

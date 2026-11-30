@@ -2,7 +2,7 @@ import { narrativeFilters } from "../../../shared/reporting-narrative.mjs?v=offi
 import { hostedManagementCall as call } from "../../../shared/hosted-management-client.js";
 import { allPages } from "../../../shared/reporting-data.mjs";
 import { day, matchesScope, REPORT_LEVELS } from "../../../shared/reporting-model.mjs";
-import { downloadReportExcel, previewNarrativeReport } from "../../../shared/reporting-documents.js?v=times-roman-1";
+import { downloadReportExcel, previewNarrativeReport } from "../../../shared/reporting-documents.js?v=centered-title-1";
 import { summarizeStudentSignIns } from "./student-signin-model.mjs";
 
 export function mountStudentAnalyticsReports(button) {

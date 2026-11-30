@@ -1,5 +1,5 @@
 import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
-import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=times-roman-1";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=centered-title-1";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import * as model from "./reporting-model.mjs";
 const participationWindow = (e) => ({
