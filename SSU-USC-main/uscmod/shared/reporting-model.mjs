@@ -239,6 +239,7 @@ export function complaintMatches(row, filters = {}) {
       (filters.college === "__missing__"
         ? !row.college
         : row.college === filters.college)) &&
+    (!filters.category || (row.category || "__missing__") === filters.category) &&
     (!filters.officer || row.assignedOfficer === filters.officer) &&
     (!filters.search ||
       `${row.reference || ""} ${row.subject || ""}`

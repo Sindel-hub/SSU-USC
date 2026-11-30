@@ -14,7 +14,7 @@ import {
   compareParticipationRecords,
 } from "./module-analytics-model.mjs";
 import { manilaTime, durationLabel } from "./event-participation-model.mjs";
-import { buildReportingWorkbook, reportFilename } from "./reporting-export.mjs";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js";
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -333,7 +333,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   function render() {
     dialog.innerHTML = `<div class="ma-charts"></div>
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
-      <footer><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
+      <footer><small>New reports use active participation record filters, or the chart scope when no record filters are set.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
     renderCharts();
   }
 
@@ -522,78 +522,55 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   });
 
   async function generate(mode, button) {
-    const reportEvent = event,
-      reportState = mode === "summary" ? {} : { ...recordScope },
-      reportNow = now,
-      reportDetails = mode === "attendees" && details,
-      reportSearch = search.trim().toLowerCase(),
-      reportSort = sort;
+    const reportEvent = event;
+    const custom = mode === "excel" || mode === "narrative";
+    const hasRecordFilters = Object.values(recordScope).some(Boolean) || Boolean(statusFilter || search.trim());
+    const selectedScope = details && (mode === "attendees" || hasRecordFilters) ? recordScope : chartScope;
+    const reportState = mode === "summary" ? {} : { ...selectedScope };
+    const reportDetails = (mode === "attendees" || mode === "excel") && details;
+    const reportSearch = mode !== "summary" && details ? search.trim().toLowerCase() : "";
+    const appliedStatus = mode === "attendees" ? "Completed" : custom && details ? statusFilter : "";
     const msg = dialog.querySelector("[data-message]");
     button.disabled = true;
     try {
-      const selected = scopeRows(rows, reportState),
-        filters = Object.fromEntries(
-          Object.entries({
-            college: reportState.college || "",
-            program: reportState.program || "",
-            yearLevel: reportState.year ? selected[0]?.yearLevel || "" : "",
-            section: reportState.section || "",
-          }).filter(([, v]) => v),
-        );
-      const audit = await call("reportingExportAudit", {
+      const selected = scopeRows(rows, reportState).filter(row =>
+        (!appliedStatus || row.status === appliedStatus) &&
+        (!reportSearch || `${row.fullName} ${row.studentId}`.toLowerCase().includes(reportSearch)));
+      const filters = Object.fromEntries(Object.entries({
+        college: reportState.college,
+        program: reportState.program,
+        yearLevel: reportState.year && (selected[0]?.yearLevel || reportState.year),
+        section: reportState.section,
+        search: reportSearch,
+        status: appliedStatus,
+      }).filter(([, value]) => value));
+      const auditRequest = {
         type: reportDetails ? "attendance" : "attendance-summary",
         filters,
         events: [{ source, eventId: reportEvent.id }],
         operationId: crypto.randomUUID(),
-      });
-      if (!globalThis.ExcelJS)
-        await new Promise((resolve, reject) => {
-          const s = document.createElement("script");
-          s.src = new URL(
-            "../vendor/exceljs/exceljs-4.4.0.min.js",
-            import.meta.url,
-          );
-          s.onload = resolve;
-          s.onerror = () => reject(Error("Excel library could not load."));
-          document.head.append(s);
-        });
-      const workbook = buildReportingWorkbook(globalThis.ExcelJS, {
-          type: "attendance",
-          rows: selected,
-          reportEvents: [reportEvent],
-          context: [
-            reportEvent.title,
-            reportState.college,
-            reportState.program,
-            reportState.year,
-            reportState.section,
-          ]
-            .filter(Boolean)
-            .join(" · "),
-          actor: audit.generatedBy,
-          atMs: audit.atMs,
-          complete: false,
-          closed: attendanceSummary(selected, reportEvent, reportNow).finalized,
-          details: reportDetails,
-          activityAttendance: { ...reportState, search: reportSearch, sort: reportSort },
-        }),
-        data = await workbook.xlsx.writeBuffer(),
-        url = URL.createObjectURL(
-          new Blob([data], {
-            type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-          }),
-        ),
-        a = document.createElement("a");
-      a.href = url;
-      a.download = reportFilename(
-        source,
-        reportEvent.title +
-          (mode === "summary" ? "_Overall_" : "_Attendees_") +
-          (reportState.section || reportState.college || "All"),
-      );
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      msg.textContent = "Report downloaded.";
+      };
+      const audit = await call("reportingExportAudit", auditRequest);
+      const report = {
+        type: "attendance",
+        rows: selected,
+        reportEvents: [reportEvent],
+        context: [reportEvent.title, reportEvent.eventDate || reportEvent.archivedEventDate].filter(Boolean).join(" · "),
+        filters,
+        actor: audit.generatedBy,
+        atMs: audit.atMs,
+        complete: false,
+        closed: attendanceSummary(selected, reportEvent, now).finalized,
+        details: reportDetails,
+        recordsMode: mode === "excel" ? "all" : "completed",
+        activityAttendance: { ...reportState, search: reportSearch, sort },
+      };
+      if (mode === "narrative") {
+        previewNarrativeReport(report, () => call("reportingExportAudit", auditRequest));
+      } else {
+        await downloadReportExcel(report);
+        msg.textContent = "Report downloaded.";
+      }
     } catch (e) {
       msg.textContent = e.message;
     } finally {

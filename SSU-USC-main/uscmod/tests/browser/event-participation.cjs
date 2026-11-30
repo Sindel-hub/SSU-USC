@@ -119,6 +119,7 @@ const server = http.createServer(async (req, res) => {
       settings: { allowedOrigins: new Set([base]), enforceAppCheck: false },
       handlers: {
         ...f.h,
+        ...f.history.handlers,
         ...published,
         ...require("../../server/reporting.cjs").createReportingHandlers({
           db: f.db,
@@ -636,7 +637,7 @@ const server = http.createServer(async (req, res) => {
   await downloaded.saveAs(reportPath);
   const reportingBook = new ExcelJS.Workbook();
   await reportingBook.xlsx.load(fs.readFileSync(reportPath));
-  assert.ok(reportingBook.getWorksheet("Attendance Summary"));
+  assert.ok(reportingBook.getWorksheet("Summary"));
   assert.ok(reportingBook.getWorksheet("Individual Attendance Records"));
   const eventDetails = reportingBook.getWorksheet("Event Details");
   assert.equal(eventDetails.getCell("C7").value, "Synthetic hall");
@@ -1031,6 +1032,16 @@ const server = http.createServer(async (req, res) => {
   await reportFrame.locator("#reportCharts").evaluate((node) => node.scrollIntoView({ block: "start" }));
   await checkReportPosition();
   await officer.screenshot({ path: path.join(output, "complaint-reports-charts.png") });
+  await reportFrame.getByRole("button", { name: "Generate Narrative Report" }).click();
+  const narrative = reportFrame.getByRole("dialog", { name: "Complaints and Feedback Narrative Report" });
+  await narrative.getByRole("heading", { name: "Significant observations" }).waitFor();
+  await officer.screenshot({ path: path.join(output, "complaint-narrative-preview.png") });
+  const pdfDownload = officer.waitForEvent("download");
+  await narrative.getByRole("button", { name: "Download PDF" }).click();
+  const pdf = await pdfDownload;
+  assert.match(pdf.suggestedFilename(), /\.pdf$/);
+  assert.equal(fs.readFileSync(await pdf.path()).subarray(0, 5).toString(), "%PDF-");
+  await narrative.getByRole("button", { name: "Close", exact: true }).click();
   const complaintDownload = officer.waitForEvent("download");
   await downloadButton.click();
   assert.match((await complaintDownload).suggestedFilename(), /\.xlsx$/);
@@ -1060,6 +1071,33 @@ const server = http.createServer(async (req, res) => {
     await dialog.waitFor({ state: "hidden" });
   }
   assert.match(await officer.locator('[data-summary="student"]').getAttribute("href"), /student-analytics\.html/);
+  f.db.getAll = async (...args) => Promise.all(args.slice(0, -1).map(async ref => ({
+    id: ref.path.split("/").at(-1), data: (await ref.get()).data,
+  })));
+  const studentAccount = f.records.get("users/first");
+  f.records.set("student_signin_stats/first", {
+    department: studentAccount.college, program: studentAccount.program,
+    signInCount: 3, firstSignInAt: f.now - 3600000, lastSignInAt: f.now,
+  });
+  await officer.goto(base + "/usc-admin/overview/student-analytics.html");
+  await officer.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+  await officer.getByRole("button", { name: "Generate Student Analytics Reports" }).click();
+  const studentReports = officer.getByRole("dialog", { name: "Student Analytics reports" });
+  await studentReports.getByText("1 accounts · 1 signed-in students · 3 lifetime sign-ins").waitFor();
+  await studentReports.getByLabel("Department").selectOption(studentAccount.college);
+  const studentReportDownload = officer.waitForEvent("download");
+  await studentReports.getByRole("button", { name: "Generate Excel Report" }).click();
+  const studentReportBook = new ExcelJS.Workbook();
+  await studentReportBook.xlsx.load(fs.readFileSync(await (await studentReportDownload).path()));
+  assert.equal(studentReportBook.getWorksheet("Student Activity Records").getCell("A7").value, "Restricted");
+  await studentReports.getByRole("button", { name: "Close", exact: true }).click();
+  await officer.goto(base + "/usc-admin/officer-tracklist/officer-tracklist.html");
+  await officer.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+  const activityReportDownload = officer.waitForEvent("download");
+  await officer.getByRole("button", { name: "Generate Excel Report" }).click();
+  const officerBook = new ExcelJS.Workbook();
+  await officerBook.xlsx.load(fs.readFileSync(await (await activityReportDownload).path()));
+  assert.ok(officerBook.getWorksheet("Activity Records").rowCount > 6);
   console.log('PASS: dedicated analytics modal, accordion state restoration, actual department colors/labels, Events and Programs navigation, scoped export, responsive layouts and module-owned complaint reports.');
   console.log("Browser errors:", errors);
   assert.deepEqual(errors, []);

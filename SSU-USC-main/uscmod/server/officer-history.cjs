@@ -257,12 +257,15 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
         const permissions = effectiveOfficerPermissions(profile, { legacyFullAccess: !profile.officerAssignmentId });
         const authorizedModules = Object.keys(ACTIVITY_MODULES).filter(module => profile.role === "admin" || ACTIVITY_MODULES[module].some(p => permissions.includes(p)));
         const allOfficers = profile.role === "admin" || (profile.officePosition === "President" && permissions.includes("dashboard.view"));
-        const { recordModule, recordId, search = "", module = "", officer = "", year = "", from = "", to = "", after } = request.data || {};
+        const { recordModule, recordId, search = "", module = "", officer = "", year = "", from = "", to = "", action = "", status = "", after, report = false } = request.data || {};
         const onRecord = Boolean(recordModule || recordId);
         if (onRecord && (!authorizedModules.includes(recordModule) || !recordId)) fail("permission-denied", "This office cannot view this record's activity.");
         const modules = onRecord ? [recordModule] : allOfficers ? authorizedModules :
           Object.keys(ACTIVITY_MODULES).filter(name => name !== "Complaints" || authorizedModules.includes(name));
-        const filters = { search, module, officer, year, from, to };
+        if (report === true && profile.role !== "admin" && !permissions.includes("reports.generate")) {
+          fail("permission-denied", "Activity reports are not assigned to your role.");
+        }
+        const filters = { search, module, officer, year, from, to, action, status };
         for (const [key, value] of Object.entries(filters)) if (typeof value !== "string" || value.length > 160) fail("invalid-argument", `Invalid ${key} filter.`);
         if ([from, to].some(date => date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) || (from && to && from > to)) fail("invalid-argument", "Choose a valid date range.");
         let query = records;
@@ -284,16 +287,23 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
         })).sort((a, b) => b.createdAtMs - a.createdAtMs || a.id.localeCompare(b.id));
         const month = activityDate(clock()).slice(0, 7);
         const summary = { total: entries.length, month: 0, modules: Object.fromEntries(modules.map(name => [name, 0])) };
-        const officers = new Map(), years = new Set(), matches = [], term = search.trim().toLowerCase();
+        const officers = new Map(), years = new Set(), actions = new Set(), statuses = new Set(), matches = [], term = search.trim().toLowerCase();
         for (const row of entries) {
           const day = activityDate(row.createdAtMs);
           if (day.startsWith(month)) summary.month++;
           summary.modules[row.module]++;
           if (!officers.has(row.officerUid)) officers.set(row.officerUid, row.officerName || row.officerUid);
           if (row.administration) years.add(row.administration);
+          if (row.action) actions.add(row.action);
+          if (row.status) statuses.add(row.status);
+          if (action && row.action !== action || status && row.status !== status) continue;
           if (module && row.module !== module && ACTIVITY_LABELS[row.module] !== module || officer && row.officerUid !== officer || year && row.administration !== year || from && day < from || to && day > to) continue;
           if (term && ![row.action, row.recordId, row.recordTitle, row.officerName, row.position].some(value => value?.toLowerCase().includes(term))) continue;
           matches.push(row);
+        }
+        if (report === true) {
+          if (matches.length > 10000) fail("invalid-argument", "Narrow your filters to 10,000 activities or fewer.");
+          return { items: matches, next: null };
         }
         const cursorId = after && id(after);
         const cursorIndex = cursorId ? matches.findIndex(row => row.id === cursorId) : -1;
@@ -301,7 +311,7 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
         const start = cursorIndex + 1;
         const items = matches.slice(start, start + 30);
         return { items, next: matches.length > start + items.length ? items.at(-1).id : null, summary,
-          officers: allOfficers || onRecord ? [...officers].map(([value, label]) => ({ value, label })) : [], years: [...years].sort().reverse() };
+          officers: allOfficers || onRecord ? [...officers].map(([value, label]) => ({ value, label })) : [], years: [...years].sort().reverse(), actions: [...actions].sort(), statuses: [...statuses].sort() };
       },
       async officerTracklist(request) {
         await access(request, request.data?.assignmentId);

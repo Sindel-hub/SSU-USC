@@ -1,12 +1,12 @@
 import { mountActivityCardActions } from "../../shared/js/activity-card-actions.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
-import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=activity-records-1";
+import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=report-documents-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
-import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=activity-records-1";
+import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=report-documents-1";
 import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=programs-1";
 import { db, auth } from "../../../firebase/firebase-config.js";
 import { secureUpload, hydrateMediaImages } from "../../../shared/security-client.js?v=program-media-1";

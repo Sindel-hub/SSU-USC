@@ -1,4 +1,4 @@
-import {openActivityAnalytics} from './module-analytics.js?v=activity-records-1';
+import {openActivityAnalytics} from './module-analytics.js?v=report-documents-1';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
 export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false }) {

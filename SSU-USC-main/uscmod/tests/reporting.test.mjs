@@ -189,7 +189,7 @@ test("genuine Excel workbook round-trips IDs, literal formula-like names, actual
   assert.ok(first.getCell(14).value instanceof Date);
   assert.equal(first.getCell(14).numFmt, "[h]:mm");
   assert.equal(
-    read.getWorksheet("Attendance Summary").getCell("B14").value,
+    read.getWorksheet("Summary").getCell("B14").value,
     0.6,
   );
   assert.equal(ws.views[0].ySplit, 6);
