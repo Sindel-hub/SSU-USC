@@ -1,0 +1,165 @@
+import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
+import { act, button, dateAndTerm, dateLabel, dialog, el, empty, field, labelStatus, listItem, metric, mutate,
+  options, percent, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
+import { editRecord, recordDetails } from "./governance-record-ui.js";
+
+const labels = [
+  ["council", "fa-trophy", "Reports on completed council events and programs."],
+  ["attendance", "fa-calendar-check", "Published attendance summaries for official meetings."],
+  ["officer", "fa-users", "Verified accomplishments and contributions by USC officers."],
+  ["document", "fa-file-lines", "Official council minutes, resolutions, and other records."],
+];
+
+function attendanceDetails(terms) {
+  const { body } = dialog(RECORD_LABELS.attendance);
+  const filter = field("Council term", "term", { options: [["", "All terms"], ...options(terms)] });
+  const select = filter.querySelector("select");
+  select.value = terms[0] || "";
+  const results = el("div", "gov-disclosure-list");
+  const message = status();
+  body.append(filter, message, results);
+  async function load() {
+    const { attendance: data } = await read("public", { term: select.value });
+    results.replaceChildren(data.required ? el("div", "gov-metrics",
+      metric(data.required, "Required attendances"), metric(data.attended, "Attendances recorded"), metric(percent(data.rate), "Attendance rate"))
+      : empty("No published attendance for this term."));
+    if (data.officers.length) results.append(table(["Officer", "Position", "Term", "Required", "Attended", "Rate"],
+      data.officers.map(row => [row.name, row.position, row.term, row.required, row.attended, percent(row.rate)])));
+    if (data.meetings.length) results.append(el("h3", "", "Published meetings"),
+      ...data.meetings.map(row => listItem(row.title, [dateLabel(row.date), row.meetingType, row.venue,
+        row.attended + " of " + row.required + " attended"].filter(Boolean).join(" · "), [])));
+  }
+  select.addEventListener("change", () => void run(select, message, load));
+  void run(select, message, load);
+}
+
+function recordList(kind, records) {
+  const { body } = dialog(RECORD_LABELS[kind]);
+  const search = field("Search by title or reference", "search", { type: "search" });
+  const category = field("Document category", "category", { options: [["", "All categories"], ...options(DOCUMENT_CATEGORIES)] });
+  const query = search.querySelector("input");
+  const select = category.querySelector("select");
+  if (kind === "document") body.append(el("div", "gov-filter", search, category));
+  const list = el("div", "gov-disclosure-list");
+  body.append(list);
+  function update() {
+    const scope = records.filter(row => (!select.value || row.category === select.value) &&
+      [row.title, row.reference].filter(Boolean).join(" ").toLowerCase().includes(query.value.trim().toLowerCase()));
+    list.replaceChildren(...(scope.length ? scope.map(row => listItem(row.title,
+      [dateAndTerm(row), row.category, row.officerPosition].filter(Boolean).join(" · "),
+      [button("View details", () => recordDetails(row))])) : [empty("No published records match this view.")]));
+  }
+  select.addEventListener("change", update);
+  query.addEventListener("input", update);
+  update();
+}
+
+async function mountDisclosures(profile, host) {
+  const logo = el("img", "gov-logo");
+  logo.src = profile.dataset.logo;
+  logo.alt = "Samar State University Student Council seal";
+  const headline = el("div", "gov-profile-copy", el("h2", "", "SSU-USC Organization Profile"),
+    el("p", "", "The University Student Council represents the students of Samar State University and leads council programs, services, and campus initiatives."));
+  const content = el("div", "gov-metrics");
+  profile.replaceChildren(el("div", "gov-profile-lead", logo, headline), content);
+  const message = status();
+  const heading = el("h2", "", "Transparency & Accountability");
+  const grid = el("div", "gov-cards");
+  host.replaceChildren(heading, message, grid);
+  async function load() {
+    message.textContent = "Loading published records…";
+    try {
+      const data = await read("public");
+      headline.querySelector(".gov-badge")?.remove();
+      if (data.profile.terms.length) headline.prepend(el("span", "gov-badge", data.profile.terms.join(" · ")));
+      content.replaceChildren(metric(data.profile.officers, "Appointed officers"),
+        metric(data.profile.councilAccomplishments, "Council accomplishments"),
+        metric(percent(data.attendance.rate), "Published attendance rate"), metric(data.profile.documents, "Published documents"));
+      grid.replaceChildren(...labels.map(([kind, icon, summary]) => {
+        const rows = data.records.filter(row => row.kind === kind);
+        const count = kind === "attendance" ? data.attendance.meetings.length : rows.length;
+        const symbol = el("i", "fa-solid " + icon);
+        symbol.setAttribute("aria-hidden", "true");
+        return el("article", "gov-card", el("span", "gov-card-icon", symbol), el("h3", "", RECORD_LABELS[kind]), empty(summary),
+          el("div", "gov-card-bottom", el("span", "gov-count", count + " published"),
+            button("View " + RECORD_LABELS[kind].toLowerCase(), () => kind === "attendance"
+              ? attendanceDetails(data.attendanceTerms) : recordList(kind, rows), "gov-link")));
+      }));
+      message.textContent = "";
+    } catch (error) {
+      message.replaceChildren(error.message, " ", button("Try again", load));
+    }
+  }
+  document.addEventListener("governance-published", load);
+  await load();
+}
+
+async function mountPersonal(host) {
+  const message = status();
+  const qr = button("Show QR code", event => void run(event.currentTarget, message, async () => {
+    const data = await act("personalQr");
+    const { body } = dialog("My Personal QR Code");
+    const generator = globalThis.qrcode(0, "M");
+    generator.addData(data.payload);
+    generator.make();
+    const image = el("div", "gov-qr");
+    image.innerHTML = generator.createSvgTag({ cellSize: 6, margin: 24, scalable: true, alt: "Personal officer attendance QR code" });
+    body.append(el("div", "gov-qr-layout", image,
+      el("div", "", el("h3", "", data.name), el("p", "", data.position), empty(data.term))));
+  }));
+  const profile = el("div", "gov-personal-qr", el("div", "", el("h2", "", "My Personal QR Code"),
+    empty("Present your code to the officer scanning attendance at a council meeting.")), qr);
+  const overview = el("div", "gov-metrics");
+  const attendance = el("div", "gov-disclosure-list");
+  const records = el("div", "gov-disclosure-list");
+  const requests = el("div", "gov-disclosure-list");
+  host.replaceChildren(profile, message);
+  async function load() {
+    const state = await read("personal");
+    qr.disabled = false;
+    const tally = state.totals;
+    const current = state.accomplishments.filter(row => row.term === state.term);
+    overview.replaceChildren(metric(tally?.required ?? 0, "Required finalized meetings"), metric(tally?.attended ?? 0, "Meetings attended"),
+      metric(percent(tally?.rate), "Attendance rate"), metric(current.filter(row => ["approved", "published"].includes(row.status)).length, "Verified accomplishments"),
+      metric(current.filter(row => ["consolidation", "review"].includes(row.status)).length, "Pending submissions"));
+    const openRequests = new Set(state.corrections.filter(row => row.status === "review").map(row => row.meetingId));
+    attendance.replaceChildren(...(state.meetings.length ? state.meetings.map(row => listItem(
+      row.title, [dateAndTerm(row), labelStatus(row.status), timeLabel(row.recordedAtMs)].filter(Boolean).join(" · "),
+      row.finalized && row.term === state.term && !openRequests.has(row.id)
+        ? [button("Request correction", () => requestReason("Request attendance correction", "meetingCorrectionRequest",
+          { id: row.id, operationId: crypto.randomUUID() }, load))] : [])) : [empty("No required meetings have been recorded for your appointment.")]));
+    records.replaceChildren(...(state.accomplishments.length ? state.accomplishments.map(row => {
+      const actions = [button("View details", () => recordDetails(row))];
+      if (row.term === state.term && ["draft", "returned"].includes(row.status)) {
+        actions.push(button("Edit draft", () => editRecord("officer", state, row, load)),
+          mutate("recordSubmit", { id: row.id }, load, message, "Submit for review"));
+      }
+      return listItem(row.title, dateAndTerm(row), actions, row.status);
+    }) : [empty("You have no accomplishment records yet.")]));
+    const submission = button("Submit accomplishment", () => editRecord("officer", state, null, load), "gov-primary");
+    requests.replaceChildren(...(state.corrections.length ? state.corrections.map(row => listItem(row.title,
+      [timeLabel(row.requestedAtMs), row.reason, row.reviewReason].filter(Boolean).join(" · "), [], row.status))
+      : [empty("You have no attendance correction requests.")]));
+    host.replaceChildren(profile, message,
+      el("div", "gov-section", el("h3", "", "Personal Accountability Overview · " + state.term), overview),
+      el("div", "gov-section", el("h3", "", "My Attendance Records"), attendance),
+      el("div", "gov-section", el("div", "gov-bar", el("h3", "", "My Accomplishments"), submission), records),
+      el("div", "gov-section", el("h3", "", "Attendance Correction Requests"), requests));
+  }
+  qr.disabled = true;
+  message.textContent = "Loading personal accountability…";
+  try {
+    await load();
+    message.textContent = "";
+  } catch (error) {
+    if (error.code === "permission-denied") host.hidden = true;
+    else message.textContent = error.message;
+  }
+}
+
+const profile = document.querySelector("[data-governance-profile]");
+const personal = document.querySelector("[data-governance-personal]");
+if (await globalThis.USC_AUTH_READY === true) {
+  if (profile) void mountDisclosures(profile, document.querySelector("[data-governance-public]"));
+  if (personal) void mountPersonal(personal);
+}

@@ -95,17 +95,26 @@ function editing(active) {
   controls();
   if (active) input.focus(); else update.focus();
 }
+function watchChart() {
+  const unsubscribe = onSnapshot(doc(db, "organization_chart", "current"), snap => {
+    published = snap.exists() ? String(snap.data().imageData || "") : "";
+    if (!selected) show(published);
+  }, () => announce("The published chart is temporarily unavailable.", true));
+  window.addEventListener("pagehide", event => { if (!event.persisted) unsubscribe(); });
+  image.addEventListener("error", () => { show(""); announce("The chart image could not be displayed.", true); });
+}
 async function start() {
-  if (!image) return;
+  if (!image || (editor && await globalThis.USC_AUTH_READY !== true)) return;
+  watchChart();
   if (editor) {
-    if (await (globalThis.USC_AUTH_READY || Promise.resolve(false)) !== true) return;
     const user = auth.currentUser;
     if (!user) return;
     const snap = await getDoc(doc(db, "users", user.uid));
     const profile = snap.data() || {};
-    if (!["officer", "admin"].includes(profile.role) || profile.isActive === false || profile.accountStatus !== "approved" || (profile.role === "officer" && profile.studentStanding && profile.studentStanding !== "active")) {
-      announce("Only active, approved officers can publish the chart.", true); return;
-    }
+    const pio = profile.role === "officer" && profile.officePosition === "Public Information Officer" &&
+      profile.officerAssignmentId && (!profile.studentStanding || profile.studentStanding === "active");
+    if ((!pio && profile.role !== "admin") || profile.isActive === false || profile.accountStatus !== "approved" ||
+      profile.accountRemoved || profile.accountRemovalPending) return;
     document.querySelector("[data-org-controls]").hidden = false;
     update.hidden = false;
     update.addEventListener("click", () => { if (!busy) editing(true); });
@@ -174,11 +183,5 @@ async function start() {
       } finally { busy = false; controls(); }
     });
   }
-  const unsubscribe = onSnapshot(doc(db, "organization_chart", "current"), snap => {
-    published = snap.exists() ? String(snap.data().imageData || "") : "";
-    if (!selected) show(published);
-  }, () => announce("The published chart is temporarily unavailable.", true));
-  window.addEventListener("pagehide", event => { if (!event.persisted) unsubscribe(); });
-  image.addEventListener("error", () => { show(""); announce("The chart image could not be displayed.", true); });
 }
 start().catch(() => { if (status) announce("Unable to load the organizational chart. Please refresh and try again.", true); });

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>USC Officer Organizational Chart</title>
+  <title>Organizations Transparency &amp; Accountability | SSU-USC</title>
   <link rel="stylesheet" href="../shared/css/usc-theme.css?v=officer-readable-1" />
   <link rel="stylesheet" href="../shared/css/officer-ui.css?v=instant-shell-2" />
   <link
@@ -18,6 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../../shared/organization-chart-image.css?v=5">
+<link rel="stylesheet" href="../../shared/governance.css">
 </head>
 <body class="officer-app-shell org-management-page">
 <div class="page"><div class="app-shell">
@@ -121,13 +122,20 @@
                         <a class="nav-btn" href="../needs-assessment/needs-assessment.html"><span class="icon"><i class="fa-solid fa-clipboard-list"></i></span><span>Needs Assessment</span></a>
                         <a class="nav-btn" href="../events/events.html"><span class="icon"><i class="fa-regular fa-calendar"></i></span><span>Events</span></a>
                         <a class="nav-btn" href="../programs/programs.html"><span class="icon"><i class="fa-solid fa-earth-americas"></i></span><span>Programs</span></a>
-        <a class="nav-btn" href="../organizational-chart/organizational-chart.html"><span class="icon"><i class="fa-solid fa-users"></i></span><span>Organizational Chart</span></a>
+        <a class="nav-btn" href="../organizational-chart/organizational-chart.html"><span class="icon"><i class="fa-solid fa-users"></i></span><span>Organizations Transparency &amp; Accountability</span></a>
         <a class="nav-btn" href="../complaints/complaints.html"><span class="icon"><i class="fa-solid fa-message"></i></span><span>Complaints Management</span></a>
         <a class="nav-btn" href="../officer-tracklist/officer-tracklist.html"><span class="icon"><i class="fa-solid fa-clipboard-check"></i></span><span>My O-Tracklists</span></a>
       </nav>
       <button class="nav-btn logout-btn" type="button" onclick="logoutOfficer()"><span class="icon"><i class="fa-solid fa-right-from-bracket"></i></span><span>Logout</span></button>
     </aside>
 
+    <section class="main governance-module" data-governance-officer>
+    <header class="gov-title">
+      <h1>Organizations Transparency &amp; Accountability</h1>
+    </header>
+    <section data-governance-profile data-logo="../../dashboard/assets/USClogo.webp" aria-label="SSU-USC organization profile"></section>
+    <section class="gov-section" aria-label="Organizational Chart">
+      <h2>Organizational Chart</h2>
     <section class="main officer-org-main org-image-main" data-org-editor>
   <button type="button" class="org-chart-update" data-org-update hidden>Update chart</button>
   <header class="org-image-toolbar"><h1>Update organizational chart</h1><button type="button" class="org-chart-back" data-org-back>Back to chart</button><div class="org-image-controls" data-org-controls hidden>
@@ -148,12 +156,16 @@
   <canvas data-org-crop hidden role="img" aria-label="Image framing preview. Drag to reposition, or use the zoom and position controls."></canvas>
 </figure><p class="org-image-status" data-org-status role="status" aria-live="polite"></p>
 </section>
+    </section>
+    <section class="gov-section" data-governance-public aria-label="Published governance records"></section>
+    <section class="gov-section" data-governance-workspace aria-label="Governance workspace"></section>
+    </section>
   </main>
 </div></div>
 
 <footer class="officer-shared-footer">
   <div class="officer-footer-main">
-    <div class="officer-footer-col"><h3>ABOUT US</h3><a href="../overview/overview.html">USC Officer Portal</a><a href="../organizational-chart/organizational-chart.html">University Student Council</a><a href="../organizational-chart/organizational-chart.html">Organizational Chart</a></div>
+    <div class="officer-footer-col"><h3>ABOUT US</h3><a href="../overview/overview.html">USC Officer Portal</a><a href="../organizational-chart/organizational-chart.html">University Student Council</a><a href="../organizational-chart/organizational-chart.html">Organizations Transparency &amp; Accountability</a></div>
     <div class="officer-footer-col"><h3>CONTACT US</h3><p><strong>Samar State University</strong></p><p>Arteche Boulevard</p><p>Catbalogan, Samar 6700</p></div>
     <div class="officer-footer-col officer-footer-links"><a href="https://ssu.edu.ph" target="_blank" rel="noopener"><i class="fa-brands fa-square-facebook"></i> ssu.edu.ph</a><a href="mailto:ssuuniversitystudentcouncil@gmail.com"><i class="fa-regular fa-envelope"></i> ssuuniversitystudentcouncil@gmail.com</a></div>
   </div>
@@ -165,5 +177,7 @@
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
 <script type="module" src="../../shared/organization-chart-image.js?v=5"></script>
+<script src="../../vendor/qr/jsQR.js"></script>
+<script type="module" src="../../shared/governance-workspace.js"></script>
 </body>
 </html>
