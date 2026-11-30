@@ -1,4 +1,4 @@
-import { buildReportNarrative } from "./reporting-narrative.mjs";
+import { buildReportNarrative } from "./reporting-narrative.mjs?v=official-template-1";
 import { buildReportingWorkbook, reportFilename } from "./reporting-export.mjs";
 
 const libraries = new Map();
@@ -57,10 +57,9 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   function addPage() {
     page = document.addPage([width, height]);
     cursor = height - margin;
-    page.drawText("SAMAR STATE UNIVERSITY  /  UNIVERSITY STUDENT COUNCIL", {
-      x: margin, y: cursor, font: bold, size: 9, color: muted,
-    });
-    cursor -= 28;
+    page.drawText("SAMAR STATE UNIVERSITY", { x: margin, y: cursor, font: bold, size: 12, color: ink });
+    page.drawText("UNIVERSITY STUDENT COUNCIL", { x: margin, y: cursor - 16, font: bold, size: 10, color: muted });
+    cursor -= 40;
   }
   function block(text, font, size, color, reserved = 0) {
     const lineHeight = size * 1.5;
@@ -89,15 +88,21 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   }
   addPage();
   block(narrative.title, bold, 20, ink);
-  block(narrative.context, bold, 11, ink);
-  block("Filters: " + narrative.filters, regular, 10, muted);
-  block(narrative.prepared, regular, 10, muted);
+  cursor -= 5;
+  for (const [label, value] of narrative.metadata) block(`${label}: ${value}`, regular, 10, muted);
   cursor -= 12;
-  for (const [heading, text] of narrative.sections) {
+  for (const [heading, paragraphs] of narrative.sections) {
     block(heading, bold, 12, ink, 28);
-    block(text, regular, 11, ink);
-    cursor -= 12;
+    for (const paragraph of paragraphs) {
+      block(paragraph, regular, 11, ink);
+      cursor -= 8;
+    }
+    cursor -= 5;
   }
+  block("Prepared by:", bold, 11, ink, 56);
+  block(narrative.preparedBy, regular, 11, ink);
+  block(narrative.position, regular, 11, ink);
+  block("Date Generated: " + narrative.generated, regular, 10, muted);
   const pages = document.getPages();
   pages.forEach((item, index) => item.drawText(`Page ${index + 1} of ${pages.length}`, {
     x: margin, y: 34, font: regular, size: 9, color: muted,
@@ -124,13 +129,22 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
   dialog.className = "narrative-report-dialog";
   dialog.setAttribute("aria-label", narrative.title);
   const header = element("header");
-  header.append(element("p", "Samar State University · University Student Council"),
+  header.append(element("p", "SAMAR STATE UNIVERSITY"), element("p", "UNIVERSITY STUDENT COUNCIL"),
     element("h2", narrative.title));
   const body = element("div");
   body.className = "narrative-report-body";
-  body.append(element("p", narrative.context),
-    element("p", "Filters: " + narrative.filters), element("p", narrative.prepared));
-  for (const [heading, text] of narrative.sections) body.append(element("h3", heading), element("p", text));
+  for (const [label, value] of narrative.metadata) {
+    const line = element("p");
+    line.append(element("strong", label + ": "), document.createTextNode(value));
+    body.append(line);
+  }
+  for (const [heading, paragraphs] of narrative.sections) {
+    body.append(element("h3", heading), ...paragraphs.map(paragraph => element("p", paragraph)));
+  }
+  const signature = element("p");
+  signature.append(element("strong", "Prepared by:"), element("br"),
+    document.createTextNode(narrative.preparedBy), element("br"), document.createTextNode(narrative.position));
+  body.append(signature, element("p", "Date Generated: " + narrative.generated));
   const footer = element("footer");
   const message = element("p");
   message.setAttribute("role", "status");
@@ -147,7 +161,7 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
         authorizeDownload?.(),
       ]);
       const bytes = await writeNarrativePdf(PDFLib, narrative);
-      download(bytes, "application/pdf", reportFilename(report.type, report.context).replace(/\.xlsx$/, ".pdf"));
+      download(bytes, "application/pdf", reportFilename(report.type, report.type === "attendance" ? narrative.metadata[0][1] : report.context).replace(/\.xlsx$/, ".pdf"));
       message.textContent = "PDF downloaded.";
     } catch (error) {
       message.textContent = error.message;

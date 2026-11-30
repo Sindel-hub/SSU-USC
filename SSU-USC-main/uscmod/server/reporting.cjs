@@ -808,6 +808,7 @@ function createReportingHandlers({
       return {
         authorized: true,
         generatedBy: r.profile.fullName || "",
+        generatedByPosition: r.profile.officePosition || (r.admin ? "System Administrator" : ""),
         atMs: clock(),
       };
     },

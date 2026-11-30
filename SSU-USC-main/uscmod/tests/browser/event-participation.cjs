@@ -919,6 +919,13 @@ const server = http.createServer(async (req, res) => {
   await phaseAnalytics.locator("[data-program]").first().click();
   await phaseAnalytics.locator('[data-year="4"]').click();
   await phaseAnalytics.locator("[data-section]").first().click();
+  await phaseAnalytics.getByRole("button", { name: "Generate Narrative Report" }).click();
+  const officialAttendance = officer.getByRole("dialog", { name: "EVENT AND PROGRAM PARTICIPATION NARRATIVE REPORT" });
+  await officialAttendance.getByRole("heading", { name: "V. Year-Level Participation Analysis" }).waitFor();
+  assert.doesNotMatch(await officialAttendance.innerText(), /Section|\[\[[^\]]+\]\]/i);
+  assert.match(await officialAttendance.innerText(), /Prepared by:/);
+  await officialAttendance.screenshot({ path: path.join(output, "official-attendance-narrative-preview.png") });
+  await officialAttendance.getByRole("button", { name: "Close", exact: true }).click();
   const records = phaseAnalytics.locator(".ma-records");
   assert.equal(await records.locator('[data-academic-filter="college"]').inputValue(), "");
   await records.locator('[data-academic-filter="college"]').selectOption("College of Arts and Sciences");
@@ -1034,7 +1041,7 @@ const server = http.createServer(async (req, res) => {
   await officer.screenshot({ path: path.join(output, "complaint-reports-charts.png") });
   await reportFrame.getByRole("button", { name: "Generate Narrative Report" }).click();
   const narrative = reportFrame.getByRole("dialog", { name: "Complaints and Feedback Narrative Report" });
-  await narrative.getByRole("heading", { name: "Significant observations" }).waitFor();
+  await narrative.getByRole("heading", { name: "V. Summary of Findings" }).waitFor();
   await officer.screenshot({ path: path.join(output, "complaint-narrative-preview.png") });
   const pdfDownload = officer.waitForEvent("download");
   await narrative.getByRole("button", { name: "Download PDF" }).click();

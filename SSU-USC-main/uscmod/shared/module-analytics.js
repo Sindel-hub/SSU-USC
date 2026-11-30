@@ -1,3 +1,4 @@
+import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
 import { listenAttendanceChanges } from "./attendance-updates.js";
 import { studentStatus } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
@@ -14,7 +15,7 @@ import {
   compareParticipationRecords,
 } from "./module-analytics-model.mjs";
 import { manilaTime, durationLabel } from "./event-participation-model.mjs";
-import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=official-template-1";
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,
@@ -333,7 +334,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   function render() {
     dialog.innerHTML = `<div class="ma-charts"></div>
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
-      <footer><small>New reports use active participation record filters, or the chart scope when no record filters are set.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
+      <footer><small>Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
     renderCharts();
   }
 
@@ -524,9 +525,10 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   async function generate(mode, button) {
     const reportEvent = event;
     const custom = mode === "excel" || mode === "narrative";
-    const hasRecordFilters = Object.values(recordScope).some(Boolean) || Boolean(statusFilter || search.trim());
+    const activeRecordScope = mode === "narrative" ? narrativeFilters(recordScope) : recordScope;
+    const hasRecordFilters = Object.values(activeRecordScope).some(Boolean) || Boolean(statusFilter || search.trim());
     const selectedScope = details && (mode === "attendees" || hasRecordFilters) ? recordScope : chartScope;
-    const reportState = mode === "summary" ? {} : { ...selectedScope };
+    const reportState = mode === "summary" ? {} : mode === "narrative" ? narrativeFilters(selectedScope) : { ...selectedScope };
     const reportDetails = (mode === "attendees" || mode === "excel") && details;
     const reportSearch = mode !== "summary" && details ? search.trim().toLowerCase() : "";
     const appliedStatus = mode === "attendees" ? "Completed" : custom && details ? statusFilter : "";
@@ -557,7 +559,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         reportEvents: [reportEvent],
         context: [reportEvent.title, reportEvent.eventDate || reportEvent.archivedEventDate].filter(Boolean).join(" · "),
         filters,
-        actor: audit.generatedBy,
+        actor: audit.generatedBy, actorPosition: audit.generatedByPosition,
         atMs: audit.atMs,
         complete: false,
         closed: attendanceSummary(selected, reportEvent, now).finalized,

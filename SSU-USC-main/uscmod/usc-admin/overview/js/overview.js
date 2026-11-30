@@ -1,5 +1,5 @@
 import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
-import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=report-documents-1";
+import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=official-template-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
 import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
 import { registerAnnouncementMedia } from '../../../shared/announcement-media.mjs';

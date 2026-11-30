@@ -1,4 +1,5 @@
-import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js";
+import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=official-template-1";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import * as model from "./reporting-model.mjs";
 const participationWindow = (e) => ({
@@ -61,6 +62,7 @@ let caps,
   exportRows = [],
   context = "",
   reportOptions = {},
+  narrativeAttendanceRows = [],
   initial = true,
   dataReady = false,
   exporting = false;
@@ -284,6 +286,7 @@ function attendance() {
     reportEvents: chosen,
   };
   exportRows = rows;
+  narrativeAttendanceRows = state.section ? model.attendanceView(all, narrativeFilters(state), { complete, closed }).rows : rows;
   document.querySelector("#reportScope").textContent = !chosen.length
     ? "Select an event or program."
     : `${context}. ${complete ? "Historical eligible population saved during publication preparation." : "Legacy eligibility unavailable: eligible counts and eligibility-based rates are N/A."} ${chosen.length > 1 ? "Counts represent student-event opportunities; unique attendees are shown separately." : ""} ${state.status ? "Statistics and denominators use records matching the selected status; clear Status for overall event rates." : ""} ${closed ? "Attendance windows closed." : "Absence and incomplete rates remain pending until all selected attendance windows close."}`;
@@ -1169,17 +1172,17 @@ async function generateDocument(narrative) {
               : "complaints-summary"
             : "activities",
       auditRequest = {
-        type, filters: { ...state },
+        type, filters: narrative ? narrativeFilters(state) : { ...state },
         events: selectedEvents().map(e => ({ source: e.source, eventId: e.id })),
         operationId: crypto.randomUUID(),
       };
     const audit = await call("reportingExportAudit", auditRequest);
     const report = {
       type: tab,
-      rows: exportRows,
+      rows: narrative && tab === "attendance" ? narrativeAttendanceRows : exportRows,
       context,
       filters: auditRequest.filters,
-      actor: audit.generatedBy,
+      actor: audit.generatedBy, actorPosition: audit.generatedByPosition,
       atMs: audit.atMs,
       ...reportOptions,
     };

@@ -1,7 +1,8 @@
+import { narrativeFilters } from "../../../shared/reporting-narrative.mjs?v=official-template-1";
 import { hostedManagementCall as call } from "../../../shared/hosted-management-client.js";
 import { allPages } from "../../../shared/reporting-data.mjs";
 import { day, matchesScope, REPORT_LEVELS } from "../../../shared/reporting-model.mjs";
-import { downloadReportExcel, previewNarrativeReport } from "../../../shared/reporting-documents.js";
+import { downloadReportExcel, previewNarrativeReport } from "../../../shared/reporting-documents.js?v=official-template-1";
 import { summarizeStudentSignIns } from "./student-signin-model.mjs";
 
 export function mountStudentAnalyticsReports(button) {
@@ -16,7 +17,7 @@ export function mountStudentAnalyticsReports(button) {
           <label>Department<select name="college"></select></label>
           <label>Program<select name="program"></select></label>
           <label>Year level<select name="yearLevel"></select></label>
-          <label>Section<select name="section"></select></label>
+          <label>Section (Excel only)<select name="section"></select></label>
           <label>Last sign-in from<input type="date" name="from"></label>
           <label>Last sign-in until<input type="date" name="until"></label>
         </form>
@@ -31,8 +32,9 @@ export function mountStudentAnalyticsReports(button) {
     let busy = false, rows;
     const showError = error => { message.textContent = error.message; };
     const filters = () => Object.fromEntries([...new FormData(form)].filter(([, value]) => value));
-    function scope() {
-      const applied = filters();
+    function scope(narrative = false) {
+      const current = filters();
+      const applied = narrative ? narrativeFilters(current) : current;
       if (applied.from && applied.until && applied.from > applied.until) throw Error("The date range is reversed.");
       const records = rows.filter(row => {
         const last = day(row.lastSignInAt);
@@ -70,13 +72,13 @@ export function mountStudentAnalyticsReports(button) {
       busy = true;
       for (const control of actions) control.disabled = true;
       try {
-        const { records, summary, applied } = scope();
+        const { records, summary, applied } = scope(action.dataset.report === "narrative");
         const request = { type: "students", filters: applied, operationId: crypto.randomUUID() };
         const audit = await call("reportingExportAudit", request);
         if (!dialog.open) return;
         const report = {
           type: "students", context: "Student website sign-in history", rows: records,
-          studentSummary: summary, actor: audit.generatedBy, atMs: audit.atMs, filters: applied,
+          studentSummary: summary, actor: audit.generatedBy, actorPosition: audit.generatedByPosition, atMs: audit.atMs, filters: applied,
         };
         if (action.dataset.report === "narrative") {
           previewNarrativeReport(report, () => call("reportingExportAudit", request));

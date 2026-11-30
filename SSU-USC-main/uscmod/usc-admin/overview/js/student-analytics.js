@@ -1,4 +1,4 @@
-import { mountStudentAnalyticsReports } from "./student-analytics-reports.js";
+import { mountStudentAnalyticsReports } from "./student-analytics-reports.js?v=official-template-1";
 import { summarizeStudentSignIns, buildDonutGradient } from "./student-signin-model.mjs";
 import { db } from "../../../firebase/firebase-config.js";
 import { collection, onSnapshot } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";

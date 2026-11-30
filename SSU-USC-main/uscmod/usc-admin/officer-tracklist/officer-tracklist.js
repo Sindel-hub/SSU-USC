@@ -1,4 +1,4 @@
-import { downloadReportExcel, previewNarrativeReport } from "../../shared/reporting-documents.js";
+import { downloadReportExcel, previewNarrativeReport } from "../../shared/reporting-documents.js?v=official-template-1";
 import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 
 const host = document.querySelector('[data-officer-activity]');
@@ -145,7 +145,7 @@ function initialize(host) {
       const audit = await hostedManagementCall("reportingExportAudit", auditRequest);
       const data = await hostedManagementCall("officerActivityList", { ...recordScope, ...current, report: true });
       const report = { type: "activities", context: record ? "Selected officer activity record" : "Officer activity records",
-        rows: data.items, filters: auditRequest.filters, actor: audit.generatedBy, atMs: audit.atMs };
+        rows: data.items, filters: auditRequest.filters, actor: audit.generatedBy, actorPosition: audit.generatedByPosition, atMs: audit.atMs };
       if (button.dataset.report === "narrative") {
         previewNarrativeReport(report, () => hostedManagementCall("reportingExportAudit", auditRequest));
       } else await downloadReportExcel(report);

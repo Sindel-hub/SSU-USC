@@ -12,7 +12,8 @@ const require = createRequire(import.meta.url);
 const ExcelJS = require("../vendor/exceljs/exceljs-4.4.0.min.js");
 const PDFLib = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
 const atMs = Date.parse("2026-11-30T08:00+08:00");
-const metadata = { atMs, actor: "Synthetic officer", context: "Synthetic report scope" };
+const metadata = { atMs, actor: "Synthetic officer", actorPosition: "President", context: "Synthetic report scope" };
+const paragraphs = (report, index) => report.sections[index][1].join(" ");
 
 test("narrative and workbook apply complaint metrics, metadata, and privacy consistently", async () => {
   const rows = [
@@ -21,7 +22,7 @@ test("narrative and workbook apply complaint metrics, metadata, and privacy cons
   ];
   const options = { type: "complaints", filters: { from: "2026-11-01" }, rows, ...metadata };
   const narrative = buildReportNarrative(options);
-  assert.match(narrative.sections[1][1], /1 has a verified resolution \(50.00%\)/);
+  assert.match(paragraphs(narrative, 1), /1 has a verified resolution \(50.00%\)/);
   assert.match(narrative.filters, /From: 2026-11-01/);
   assert.doesNotMatch(JSON.stringify(narrative), /Protected record owner/);
 
@@ -48,8 +49,48 @@ test("attendance narrative uses recorded completion and labels ongoing reports p
     { uid: "s3", registered: true, status: "Checked In", timeInAtMs: atMs },
   ];
   const report = buildReportNarrative({ type: "attendance", rows, closed: false, ...metadata });
-  assert.match(report.sections[1][1], /1 of 3 registrations completed attendance \(33.33%\)/);
-  assert.match(report.sections[3][1], /preliminary.*1 check-in and 1 registration awaiting/);
+  assert.match(paragraphs(report, 1), /3 students successfully registered.*1 fulfilled.*33.33%/);
+  assert.match(paragraphs(report, 1), /preliminary.*1 open check-in and 1 registration awaiting/);
+});
+
+test("attendance template retains its institutional structure, true ties, and incomplete classifications", () => {
+  const students = [
+    { college: "College of Education", program: "Bachelor of Elementary Education", yearLevel: "First Year", section: "PRIVATE-SECTION", status: "Completed", timeInAtMs: atMs },
+    { college: "College of Engineering", program: "Bachelor of Science in Civil Engineering", yearLevel: "Second Year", status: "Completed", timeInAtMs: atMs },
+    { college: "College of Nursing", program: "Bachelor of Science in Nursing", yearLevel: "Second Year", status: "Incomplete", timeInAtMs: atMs },
+    { status: "Absent" },
+  ];
+  const options = {
+    type: "attendance", closed: true, filters: { section: "PRIVATE-SECTION" },
+    reportEvents: [{ title: "University Assembly", eventDate: "2026-11-30", venue: "USC Hall" }],
+    rows: students.map((row, index) => ({ ...row, registered: true, uid: String(index) })),
+    ...metadata,
+  };
+  const narrative = buildReportNarrative(options);
+  assert.equal(narrative.title, "EVENT AND PROGRAM PARTICIPATION NARRATIVE REPORT");
+  assert.deepEqual(narrative.metadata, [
+    ["Activity", "University Assembly"], ["Date", "November 30, 2026"], ["Venue", "USC Hall"], ["Report Scope", "University-wide"],
+  ]);
+  assert.equal(narrative.preparedBy, "Synthetic officer");
+  assert.equal(narrative.position, "President");
+  assert.deepEqual(narrative.sections.map(([heading]) => heading), [
+    "I. Introduction", "II. General Participation Overview", "III. Departmental Participation Analysis",
+    "IV. Academic Program Participation Analysis", "V. Year-Level Participation Analysis",
+    "VI. Summary of Findings", "VII. Conclusion and Recommendations",
+  ]);
+  assert.match(paragraphs(narrative, 2), /College of Education and College of Engineering tied for the highest number of verified attendees/);
+  assert.match(paragraphs(narrative, 2), /academic department was not recorded for 1 registration/);
+  assert.match(paragraphs(narrative, 3), /Under the College of Education, the Bachelor of Elementary Education/);
+  assert.match(paragraphs(narrative, 4), /Records without a recorded year level/);
+  assert.match(paragraphs(narrative, 5), /2 out of 4.*50.00%/);
+  assert.doesNotMatch(narrative.sections.flat(2).join(" ") + narrative.filters, /PRIVATE-SECTION|\[\[[^\]]+\]\]/);
+
+  const zero = buildReportNarrative({ ...options, rows: options.rows.map(row => ({ ...row, status: "Registered" })), closed: false });
+  assert.match(paragraphs(zero, 1), /0.00%/);
+  assert.match(paragraphs(zero, 2), /attendance leader cannot be identified/);
+  const empty = buildReportNarrative({ ...options, rows: [] });
+  assert.match(paragraphs(empty, 1), /attendance percentage cannot be calculated/);
+  assert.doesNotMatch(JSON.stringify(empty), /NaN/);
 });
 
 test("student website exports preserve IDs and split program records by year", () => {
@@ -61,7 +102,7 @@ test("student website exports preserve IDs and split program records by year", (
   const book = buildReportingWorkbook(ExcelJS, options);
   assert.equal(book.getWorksheet("Student Activity Records").getCell("A7").value, "00073");
   assert.equal(book.worksheets.length, 5);
-  assert.match(buildReportNarrative(options).sections[1][1], /1 distinct student signed in, with 3 recorded lifetime sign-ins/);
+  assert.match(paragraphs(buildReportNarrative(options), 1), /1 distinct student signed in, with 3 recorded lifetime sign-ins/);
 });
 
 test("student report endpoint grants academic groups without identities to officers", async () => {
@@ -107,5 +148,5 @@ test("officer activity reports cover every matching row while preserving assignm
   assert.ok(report.items.every(item => item.officerUid === "first"));
   assert.equal((await list(f.req("first", {}))).items.length, 30);
   await assert.rejects(list(f.req("second", { report: true })), { code: "permission-denied" });
-  assert.match(buildReportNarrative({ ...metadata, type: "activities", rows: report.items }).sections[1][1], /40 recorded activities/);
+  assert.match(paragraphs(buildReportNarrative({ ...metadata, type: "activities", rows: report.items }), 1), /40 recorded activities/);
 });
