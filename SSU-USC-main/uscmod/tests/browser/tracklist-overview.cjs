@@ -12,6 +12,11 @@ if(/auth-guard|profile-manager\.js|notifications\.js|student-shell\.js|dashboard
 const page=await context.newPage();
 for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 5');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';});
 assert.equal(await page.locator('.track-hero-copy .mini-overview-card').count(),3);const cards=await page.locator('.mini-overview-card').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect();return {top:r.top,right:r.right,left:r.left}}));assert(cards.every(c=>Math.abs(c.top-cards[0].top)<2));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(width>680){const qr=await page.locator('#studentQRCard').boundingBox();assert(qr.x>=cards[2].right);}
+const trackerHeading = page.getByRole('heading', { name: 'Complaints & Feedback Tracker', level: 2 });
+const participationHeading = page.locator('#participationHeading');
+assert.equal(await participationHeading.evaluate(el => getComputedStyle(el).fontSize), await trackerHeading.evaluate(el => getComputedStyle(el).fontSize));
+assert.equal(await page.locator('.track-participation-header .fa-calendar-check').count(), 1);
+assert.equal(await page.getByRole('link', { name: 'Complaints', exact: true }).count(), 1);
 await page.screenshot({path:'/tmp/tracklist-after-'+width+'.png',fullPage:true});
 const buttonStyles = await page.evaluate(() => {
   const history = document.querySelector('#studentParticipationHistory');
@@ -29,9 +34,12 @@ const buttonStyles = await page.evaluate(() => {
 });
 assert.deepEqual(buttonStyles[0], buttonStyles[1]);
 const previewStats = page.locator('#trackParticipationStats strong');
-assert.deepEqual(await previewStats.allTextContents(), ['5', '3', '1', '60%']);
+assert.deepEqual(await previewStats.allTextContents(), ['5', '1', '1', '20%']);
 await page.locator('#studentParticipationHistory').click();
 const history = page.getByRole('dialog', { name: 'Events and Programs Participation' });
+assert.equal(await history.locator('h2 .fa-calendar-check').count(), 1);
+assert.equal(await history.locator('h2').evaluate(el => getComputedStyle(el).fontSize),
+  await page.locator('#trackComplaintsModal .student-modal-head h3').evaluate(el => getComputedStyle(el).fontSize));
 const records = history.locator('tbody tr');
 await history.getByText('Campus Assembly').waitFor();
 

@@ -59,7 +59,9 @@ export async function showParticipationHistory(studentUid, source, { tracklist =
   styleParticipationDialog(dialog);
   if (tracklist) {
     dialog.classList.add("track-participation-history");
-    dialog.querySelector("h2").id = "trackParticipationHistoryTitle";
+    const title = dialog.querySelector("h2");
+    title.id = "trackParticipationHistoryTitle";
+    title.insertAdjacentHTML("afterbegin", '<i class="fa-regular fa-calendar-check" aria-hidden="true"></i> ');
     dialog.setAttribute("aria-labelledby", "trackParticipationHistoryTitle");
   }
   const scroll = dialog.querySelector(".participation-scroll");

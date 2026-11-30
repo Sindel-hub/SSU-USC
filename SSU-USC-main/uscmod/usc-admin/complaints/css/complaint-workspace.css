@@ -23,6 +23,9 @@ body.officer-app-shell .main > .grid-2 { display: block !important; }
 .complaint-inbox-table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: left; }
 .complaint-inbox-table th { color: #52657a; background: #f3f7fb; font-weight: 600; padding: 14px 16px; white-space: nowrap; }
 .complaint-inbox-table td { padding: 14px 16px; border-bottom: 1px solid #e5edf5; color: #30465f; line-height: 1.5; vertical-align: top; }
+.complaint-inbox-table tr > :is(th, td) + :is(th, td) {
+  border-inline-start: 1px solid #dfe8f0;
+}
 .complaint-inbox-table tbody tr[data-complaint-row] { cursor: pointer; }
 .complaint-inbox-table tbody tr:hover, .complaint-inbox-table tr.is-selected { background: #f1f7fd; }
 .complaint-case-link { color: #235b96; border: 0; background: transparent; padding: 0; text-align: left; font: inherit; font-weight: 600; cursor: pointer; }
@@ -202,21 +205,4 @@ body.officer-app-shell.complaint-management-page #complaintReferenceSearch .comp
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls {gap:10px;}
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > button[type=submit] {grid-column:1/-1;}
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > #clearComplaintReference {grid-column:1/-1;}
-}
-
-.complaint-academic-breakdown {
-  padding: 1rem 0;
-  border-bottom: 1px solid #d9e6f2;
-}
-
-.complaint-academic-breakdown summary {
-  width: fit-content;
-  color: #23496d;
-  cursor: pointer;
-  font-weight: 700;
-}
-
-#programAnalyticsList {
-  max-height: 18rem;
-  overflow: auto;
 }
