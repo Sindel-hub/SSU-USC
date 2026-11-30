@@ -170,7 +170,7 @@ function card(label, value, action = "", hint = "") {
 }
 function bars(title, rows, action = "group") {
   const max = Math.max(1, ...rows.map((r) => r.percentage ?? r.count ?? 0));
-  return `<section class="report-card"><h2>${esc(title)}</h2>${rows.length ? rows.map((r) => `<button class="report-bar" data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, ((r.percentage ?? r.count ?? 0) / max) * 100)}%"></span></span><strong>${r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</section>`;
+  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-breakdown-list">${rows.length ? rows.map((r) => `<button class="report-bar" data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, ((r.percentage ?? r.count ?? 0) / max) * 100)}%"></span></span><strong>${r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
 }
 const colors = [
   "#245e96",
@@ -197,7 +197,7 @@ function trend(title, series) {
       ...new Set(series.flatMap((s) => s.rows.map((r) => r.label))),
     ].sort(),
     max = Math.max(1, ...series.flatMap((s) => s.rows.map((r) => r.count)));
-  return `<section class="report-card"><h2>${esc(title)}</h2><svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${series.map((s, i) => `<polyline fill="none" stroke="${colors[i]}" stroke-width="3" points="${labels.map((label, j) => `${20 + (j * 360) / Math.max(1, labels.length - 1)},${125 - ((s.rows.find((r) => r.label === label)?.count || 0) / max) * 105}`).join(" ")}"/>`).join("")}</svg>${table(
+  return `<section class="report-card"><h2>${esc(title)}</h2><svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${series.map((s, i) => `<polyline fill="none" stroke="${colors[i]}" stroke-width="3" points="${labels.map((label, j) => `${20 + (j * 360) / Math.max(1, labels.length - 1)},${125 - ((s.rows.find((r) => r.label === label)?.count || 0) / max) * 105}`).join(" ")}"/>`).join("")}</svg><div class="report-trend-table">${table(
     ["Month", ...series.map((s) => s.label)],
     labels.map((label) => [
       esc(label),
@@ -205,7 +205,7 @@ function trend(title, series) {
         num(s.rows.find((r) => r.label === label)?.count || 0),
       ),
     ]),
-  )}</section>`;
+  )}</div></section>`;
 }
 function attendance() {
   const chosen = selectedEvents(),
@@ -447,6 +447,11 @@ function complaintReport() {
       model.complaintBreakdown(statusRows, "college"),
       "department",
     ) +
+    bars(
+      "Recurring categories",
+      model.complaintBreakdown(rows, "category"),
+      "category",
+    ) +
     trend("Complaints submitted and verified resolved", [
       { label: "Submitted", rows: model.monthlyTrend(rows, "createdAtMs") },
       {
@@ -456,12 +461,7 @@ function complaintReport() {
           "resolvedAtMs",
         ),
       },
-    ]) +
-    bars(
-      "Recurring categories",
-      model.complaintBreakdown(rows, "category"),
-      "category",
-    );
+    ]);
   document.querySelector("#reportBreadcrumb").innerHTML =
     `<button data-complaint-reset>Overall complaints</button>${state.status ? ` › <button data-complaint-status>${esc(state.status)}</button>` : ""}${state.college ? ` › <span>${esc(state.college)}</span>` : ""}`;
   document.querySelector("#reportTableTitle").textContent =

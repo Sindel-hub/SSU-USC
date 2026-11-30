@@ -971,12 +971,53 @@ const server = http.createServer(async (req, res) => {
   assert.equal(await officer.getByRole("dialog").count(), 1);
   await phaseAnalytics.getByRole("button", { name: "Back to Detailed Report" }).click();
   await officer.locator(".engagement-close").click();
+  for (let i = 0; i < 12; i++) {
+    f.records.set("complaints/chart-fixture-" + i, {
+      ...f.records.get("complaints/report-case"),
+      college: "Synthetic department with a long name " + i,
+      studentDepartment: "Synthetic department with a long name " + i,
+    });
+  }
+  await officer.setViewportSize({ width: 1440, height: 1000 });
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
   await officer.getByRole('button',{name:'Complaint Reports',exact:true}).click();
   const reportFrame=officer.frameLocator('.complaint-report-dialog iframe');
+  const complaintDialog = officer.getByRole("dialog", { name: "Complaint reports" });
   await reportFrame.locator('#reportMessage').filter({hasText:'Updated'}).waitFor();
   assert.equal(await reportFrame.locator('[data-tab="attendance"]').count(),0);assert.ok((await reportFrame.locator('#reportTable').innerText()).includes('Synthetic reporting concern'));
   assert.equal(await reportFrame.locator('#reportEvents option').count(),0);
+  const downloadButton = reportFrame.locator(".report-export-footer #reportExport");
+  const complaintCharts = reportFrame.locator("#reportCharts > .report-card");
+  const departmentList = complaintCharts.nth(1).locator(".report-breakdown-list");
+  assert.ok(await departmentList.evaluate((node) => node.clientHeight <= 224 && node.scrollHeight > node.clientHeight));
+  const checkReportPosition = async () => {
+    const { width, height } = officer.viewportSize();
+    const dialogBox = await complaintDialog.boundingBox();
+    assert.ok(Math.abs(dialogBox.x + dialogBox.width / 2 - width / 2) < 2);
+    assert.ok(Math.abs(dialogBox.y + dialogBox.height / 2 - height / 2) < 2);
+    const downloadBox = await downloadButton.boundingBox();
+    const frameBox = await complaintDialog.locator("iframe").boundingBox();
+    assert.ok(frameBox.y + frameBox.height - downloadBox.y - downloadBox.height <= 26);
+    assert.ok(downloadBox.y + downloadBox.height <= frameBox.y + frameBox.height);
+  };
+  await checkReportPosition();
+  const boundsByChart = await Promise.all([0, 1, 2, 3].map((index) => complaintCharts.nth(index).boundingBox()));
+  assert.equal(boundsByChart[0].y, boundsByChart[1].y);
+  assert.equal(boundsByChart[2].y, boundsByChart[3].y);
+  assert.ok(boundsByChart[1].x > boundsByChart[0].x);
+  await officer.screenshot({ path: path.join(output, "complaint-reports-centered.png") });
+  await reportFrame.locator("#reportCharts").evaluate((node) => node.scrollIntoView({ block: "start" }));
+  await checkReportPosition();
+  await officer.screenshot({ path: path.join(output, "complaint-reports-charts.png") });
+  const complaintDownload = officer.waitForEvent("download");
+  await downloadButton.click();
+  assert.match((await complaintDownload).suggestedFilename(), /\.xlsx$/);
+  await officer.setViewportSize({ width: 390, height: 844 });
+  await checkReportPosition();
+  const [firstChart, secondChart] = await Promise.all([complaintCharts.first().boundingBox(), complaintCharts.nth(1).boundingBox()]);
+  assert.equal(firstChart.x, secondChart.x);
+  assert.ok(secondChart.y > firstChart.y);
+  await officer.screenshot({ path: path.join(output, "complaint-reports-mobile.png") });
   console.log('PASS: dedicated analytics modal, accordion state restoration, actual department colors/labels, Events and Programs navigation, scoped export, responsive layouts and module-owned complaint reports.');
   console.log("Browser errors:", errors);
   assert.deepEqual(errors, []);
