@@ -1,5 +1,6 @@
 "use strict";
 const { randomBytes, createHash } = require("node:crypto");
+const { personalQr } = require("./qr-identity.cjs");
 const { ServiceError } = require("./settings.cjs");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (code, message) => {
@@ -344,31 +345,13 @@ function createEventParticipationHandlers({
     },
     async participationQR(request) {
       await student(request);
-      const uid = request.auth.uid,
-        ref = db.doc(`student_qr/${uid}`);
-      const token = randomToken();
-      let saved;
-      await db.runTransaction(async (tx) => {
-        const [profile, snapshot] = await Promise.all([
-          tx.get(db.doc(`users/${uid}`)),
-          tx.get(ref),
-        ]);
-        activeStudent(profile.data());
-        saved = snapshot.data();
-        if (!saved) {
-          const index = db.doc(`student_qr_tokens/${hash(token)}`);
-          if ((await tx.get(index)).exists)
-            fail("aborted", "QR assignment conflict. Retry.");
-          saved = { uid, token, createdAtMs: clock() };
-          tx.create(ref, saved);
-          tx.create(index, { uid });
-        }
+      const uid = request.auth.uid;
+      return db.runTransaction(async (tx) => {
+        const profile = (await tx.get(db.doc(`users/${uid}`))).data();
+        activeStudent(profile);
+        const payload = await personalQr(tx, db, uid, clock, randomToken);
+        return { payload, student: (await model()).academicSnapshot(profile) };
       });
-      const profile = (await db.doc(`users/${uid}`).get()).data();
-      return {
-        payload: `ssu-qr:${saved.token}`,
-        student: (await model()).academicSnapshot(profile),
-      };
     },
     async participationRegister(request) {
       await student(request);

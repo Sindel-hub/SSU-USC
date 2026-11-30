@@ -1,0 +1,180 @@
+"use strict";
+const { personalQr } = require("./qr-identity.cjs");
+const { active } = require("./officer-term.cjs");
+const { allow, fail, queryRows, publicAttendance, common } = require("./governance-common.cjs");
+const { meetingMutations } = require("./governance-meetings.cjs");
+const { recordMutations, readUpload, activityChoices, attributableActivity, publicRecord } = require("./governance-records.cjs");
+
+const MEETING_COMMANDS = new Set([
+  "meetingCreate", "meetingOpen", "meetingLookup", "meetingScan", "meetingClose", "meetingAbsence",
+  "meetingSubmit", "meetingReturn", "meetingApprove", "meetingPublish", "meetingCorrectionRequest",
+]);
+const RECORD_COMMANDS = new Set(["recordSave", "recordSubmit", "recordConsolidate", "recordReturn", "recordApprove", "recordPublish"]);
+
+function createGovernanceHandlers(dependencies) {
+  let loaded;
+  const load = () => loaded ||= import("../shared/governance-model.mjs").then(model => governance(dependencies, model));
+  return {
+    governanceRead: async request => (await load()).governanceRead(request),
+    governanceAction: async request => (await load()).governanceAction(request),
+  };
+}
+
+function governance({ db, requireActiveRole, history, clock = Date.now }, model) {
+  const { ROLES, ATTENDED, absenceAlerts, attendanceTotals } = model;
+  const helpers = common({ db, history, clock }, model);
+  const { actor, ref } = helpers;
+  const meetings = meetingMutations({ db, clock }, helpers, model);
+  const records = recordMutations({ db, clock }, helpers, model);
+  const list = name => db.collection(`governance_${name}`);
+  const listTerm = (name, term) => queryRows(list(name).where("term", "==", term));
+
+  async function currentAppointments() {
+    const assigned = await queryRows(db.collection("officer_assignments").where("status", "==", "active"), 250);
+    const current = assigned.filter(a => active(a, clock()) && Object.values(ROLES).includes(a.position));
+    const profiles = await Promise.all(current.map(a => ref("users", a.officerUid).get()));
+    return current.filter((a, index) => {
+      const p = profiles[index].data();
+      return p?.officerAssignmentId === a.id && p.officePosition === a.position &&
+        p.accountStatus === "approved" && p.role === "officer" && p.isActive !== false &&
+        !p.accountRemoved && !p.accountRemovalPending && (!p.studentStanding || p.studentStanding === "active");
+    });
+  }
+  async function disclosures() {
+    const [posts, sessions, assignments] = await Promise.all([
+      queryRows(list("records").where("status", "==", "published")),
+      queryRows(list("meetings").where("hasDisclosure", "==", true)),
+      currentAppointments(),
+    ]);
+    const records = posts.map(row => row.disclosure).filter(Boolean)
+      .sort((a, b) => b.publicationDateMs - a.publicationDateMs);
+    const publishedMeetings = sessions.map(row => row.disclosure).filter(Boolean)
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const terms = [...new Set(assignments.map(a => a.administration).filter(Boolean))].sort().reverse();
+    return { records, publishedMeetings, profile: {
+      terms, officers: assignments.length, councilAccomplishments: records.filter(r => r.kind === "council").length,
+      documents: records.filter(r => r.kind === "document").length,
+    } };
+  }
+
+  async function delegatedTasks(who) {
+    const grants = await queryRows(list("reviewer_authorizations").where("reviewerAssignmentId", "==", who.assignmentId), 100);
+    const relevant = grants.filter(grant => grant.active === true && grant.term === who.term && grant.councilAuthorization);
+    const authorized = await Promise.all(relevant.map(async grant => {
+      const collection = grant.scope === "officer-accomplishment" ? "records" : grant.scope === "attendance-correction" ? "corrections" : null;
+      if (!collection) return null;
+      const snapshot = await ref(`governance_${collection}`, grant.id).get();
+      const record = snapshot.data();
+      return record?.term === who.term && record.status === "review" &&
+        record.ownerUid !== who.uid && record.ownerPosition === ROLES.president
+        ? { ...record, id: grant.id, delegated: true, scope: grant.scope } : null;
+    }));
+    return authorized.filter(Boolean);
+  }
+
+  async function workspace(who) {
+    const role = who.position;
+    const manage = [ROLES.secretary, ROLES.president].includes(role);
+    const [termRecords, termMeetings, delegates, corrections, activities, appointments] = await Promise.all([
+      role === ROLES.representative ? [] : listTerm("records", who.term),
+      role === ROLES.representative ? [] : listTerm("meetings", who.term),
+      delegatedTasks(who),
+      role === ROLES.president ? listTerm("corrections", who.term) : [],
+      role === ROLES.secretary ? activityChoices(db, clock) : [],
+      role === ROLES.secretary ? currentAppointments() : [],
+    ]);
+    const sort = (a, b) => b.date?.localeCompare(a.date || "") || 0;
+    const workingRecords = role === ROLES.pio
+      ? termRecords.filter(row => ["approved", "published"].includes(row.status))
+        .map(row => ({ ...publicRecord(row), status: row.status, attachmentName: row.kind === "document" ? row.attachmentName : "" }))
+      : termRecords;
+    const workingMeetings = manage
+      ? termMeetings
+      : termMeetings.filter(row => ["approved", "published"].includes(row.status)).map(row => ({
+        id: row.id, title: row.title, date: row.date, time: row.time, venue: row.venue, status: row.status,
+        term: row.term, meetingType: row.meetingType,
+        preview: publicAttendance([{
+          id: row.id, term: row.term, roster: row.roster.map(({ assignmentId, name, position, status }) =>
+            ({ assignmentId, name, position, status })),
+        }], model).officers,
+      }));
+    return {
+      role, term: who.term, records: workingRecords.sort(sort), meetings: workingMeetings.sort(sort),
+      summaries: manage ? attendanceTotals(termMeetings.filter(row => row.approvedAtMs)) : null,
+      corrections: corrections.filter(row => row.status === "review" && row.ownerPosition !== ROLES.president),
+      alerts: role === ROLES.president ? absenceAlerts(termMeetings) : [],
+      delegated: delegates, activities,
+      appointments: appointments.filter(row => row.administration === who.term)
+        .map(row => ({ id: row.id, name: row.officerName, position: row.position, department: row.department })),
+    };
+  }
+
+  async function personal(who) {
+    const [sessions, accomplishments, corrections, activity, activities] = await Promise.all([
+      queryRows(list("meetings").where("requiredUids", "array-contains", who.uid)),
+      queryRows(list("records").where("ownerUid", "==", who.uid)),
+      queryRows(list("corrections").where("ownerUid", "==", who.uid)),
+      attributableActivity(db, who),
+      activityChoices(db, clock),
+    ]);
+    const own = sessions.flatMap(meeting => {
+      const entry = meeting.roster.find(row => row.uid === who.uid);
+      if (!entry) return [];
+      return [{ id: meeting.id, term: meeting.term, title: meeting.title, date: meeting.date,
+        meetingType: meeting.meetingType, finalized: Boolean(meeting.approvedAtMs), roster: [entry] }];
+    }).sort((a, b) => b.date.localeCompare(a.date));
+    const currentFinalized = own.filter(row => row.finalized && row.term === who.term);
+    return {
+      term: who.term, totals: attendanceTotals(currentFinalized),
+      meetings: own.map(({ roster: [entry], ...meeting }) => ({ ...meeting, status: entry.status, recordedAtMs: entry.recordedAtMs || null })),
+      accomplishments: accomplishments.filter(row => row.kind === "officer"), corrections,
+      activity, activities,
+      evidenceMeetings: currentFinalized.filter(row => row.roster[0].assignmentId === who.assignmentId && ATTENDED.includes(row.roster[0].status))
+        .map(({ id, title, date }) => ({ id, title, date })),
+    };
+  }
+
+  return {
+    async governanceRead(request) {
+      const profile = await requireActiveRole(request, ["student", "officer", "admin"], { useOfficerProfile: true });
+      const data = request.data || {};
+      if (data.view === "public") {
+        const feed = await disclosures();
+        return {
+          profile: feed.profile, records: feed.records,
+          attendance: publicAttendance(feed.publishedMeetings.filter(row => !data.term || row.term === data.term), model),
+          attendanceTerms: [...new Set(feed.publishedMeetings.map(row => row.term))].sort().reverse(),
+        };
+      }
+      if (data.view === "attachment") {
+        return db.runTransaction(async tx => {
+          let who = null;
+          if (profile.role === "officer" && profile.officerAssignmentId) who = await actor(tx, request);
+          return records.readAttachment(tx, who, data);
+        });
+      }
+      allow(profile.role === "officer" && profile.officerAssignmentId, "An active, verified USC appointment is required.");
+      const who = await db.runTransaction(tx => actor(tx, request));
+      if (data.view === "workspace") return workspace(who);
+      if (data.view === "personal") return personal(who);
+      fail("invalid-argument", "Unknown governance view.");
+    },
+    async governanceAction(request) {
+      await requireActiveRole(request, ["officer"], { useOfficerProfile: true });
+      const data = request.data || {};
+      const upload = data.command === "recordSave" ? await readUpload(data.attachment) : null;
+      return db.runTransaction(async tx => {
+        const who = await actor(tx, request);
+        if (data.command === "personalQr") {
+          return { payload: await personalQr(tx, db, who.uid, clock), name: who.officerName,
+            position: who.position, term: who.term };
+        }
+        if (MEETING_COMMANDS.has(data.command)) return meetings.update(tx, who, data);
+        if (RECORD_COMMANDS.has(data.command)) return records.update(tx, who, data, upload);
+        if (["correctionApprove", "correctionReturn"].includes(data.command)) return meetings.correction(tx, who, data);
+        fail("invalid-argument", "Unknown governance action.");
+      });
+    },
+  };
+}
+module.exports = { createGovernanceHandlers };

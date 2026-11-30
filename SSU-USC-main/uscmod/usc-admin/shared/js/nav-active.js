@@ -36,8 +36,8 @@ const OFFICER_MODULES = [
   },
 
   {
-    name: "Organizational Chart",
-    detail: "View the USC council structure",
+    name: "Organizations Transparency & Accountability",
+    detail: "View the council structure and published governance records",
     href: "../organizational-chart/organizational-chart.html",
     icon: "fa-users",
     keywords:

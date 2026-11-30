@@ -1,0 +1,330 @@
+// Real governance pages and HTTP handlers with local synthetic users and records.
+const { chromium } = require(process.env.USC_PLAYWRIGHT_MODULE || "playwright");
+const { createServer } = require("node:http");
+const { readFile, mkdir } = require("node:fs/promises");
+const path = require("node:path");
+const assert = require("node:assert/strict");
+const { createManagementHTTPHandler } = require("../../server/http.cjs");
+const { governanceFixture } = require("../helpers/governance-fixture.cjs");
+const { PDFDocument } = require("../../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
+
+const root = path.resolve(__dirname, "../..");
+const chartPath = "/usc-admin/organizational-chart/organizational-chart.html";
+const personalPath = "/usc-admin/officer-tracklist/officer-tracklist.html";
+const studentPath = "/dashboard/organizational-chart.html";
+const contentTypes = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+  ".png": "image/png", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2" };
+const firebase = 'export const auth={currentUser:{uid:globalThis.TEST_UID,getIdToken:async()=>globalThis.TEST_UID}},db={},appCheck=null,functions={};';
+const firestore = `
+  const get = async path => (await fetch('/__fixture?path='+encodeURIComponent(path))).json();
+  const snap = data => ({exists:()=>Boolean(data),data:()=>data});
+  export const doc = (_, ...parts) => parts.join('/');
+  export const getDoc = async ref => snap(await get(ref));
+  export const onSnapshot = (ref, next) => { getDoc(ref).then(next); return ()=>{}; };
+  export const setDoc = async () => {};
+  export const serverTimestamp = () => new Date();
+`;
+
+async function main() {
+  const f = await governanceFixture();
+  const { president, secretary, pio, rep } = f;
+  f.records.set("events/assembly", { status: "Completed", title: "Student Leadership Summit",
+    venue: "Training Hall", description: "Council leadership workshops and student consultations.",
+    eventDate: "2026-11-21", startTime: "08:00", endTime: "11:30" });
+  f.records.set("events/assembly/registrations/synthetic-registration", {
+    status: "Completed", timeInAtMs: f.now - 60000, timeOutAtMs: f.now,
+  });
+
+  let base;
+  const api = createManagementHTTPHandler({
+    hosted: false, log: () => {},
+    getRuntime: () => ({
+      settings: { allowedOrigins: new Set([base]), enforceAppCheck: false },
+      handlers: { ...f.governance, ...f.history.handlers },
+      verifyIdToken: async uid => {
+        const profile = f.records.get("users/" + uid);
+        if (!profile) throw Error("Unknown fixture user");
+        return { uid, role: profile.role, email_verified: true, auth_time: f.now / 1000 };
+      },
+    }),
+  });
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, base);
+    if (url.pathname === "/api/management") return api(req, res);
+    function send(type, value) { res.setHeader("Content-Type", type); res.end(value); }
+    if (url.pathname === "/__fixture") {
+      const target = url.searchParams.get("path");
+      const data = /^(users\/|organization_chart\/current$)/.test(target) ? f.records.get(target) : null;
+      return send("application/json", JSON.stringify(data || null));
+    }
+    if (url.pathname === "/firebase/firebase-config.js") return send("text/javascript", firebase);
+    const file = path.resolve(root, "." + url.pathname);
+    if (!file.startsWith(root + path.sep)) return res.writeHead(404).end();
+    try {
+      let data = await readFile(file);
+      const extension = path.extname(file);
+      if (extension === ".html") data = data.toString()
+        .replace(/<script[^>]*src="[^"]*(?:auth-guard|app-config|nav-active|admin-auth|officer-rbac|profile-manager|notifications|student-shell|student-sidebar)[^"]*"[^>]*><\/script>/g, "")
+        .replaceAll("usc-officer-access-pending", "usc-officer-access-ready");
+      return send(contentTypes[extension] || "application/octet-stream", data);
+    } catch (error) {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  base = "http://127.0.0.1:" + server.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.USC_CHROMIUM_PATH || "/usr/bin/chromium",
+      args: ["--no-sandbox"] });
+    const errors = [];
+    async function open(uid, url, width = 1440) {
+      const page = await browser.newPage({ viewport: { width, height: 1050 }, acceptDownloads: true });
+      page.setDefaultTimeout(9000);
+      page.on("pageerror", error => errors.push(error.message));
+      await page.addInitScript(uid => { window.TEST_UID = uid; window.USC_AUTH_READY = Promise.resolve(true); }, uid);
+      await page.route("**/*", route => {
+        const url = route.request().url();
+        if (url.startsWith("https://www.gstatic.com/")) return route.fulfill({ contentType: "text/javascript", body: firestore });
+        if (!url.startsWith(base + "/")) return route.abort();
+        return route.continue();
+      });
+      await page.goto(base + url);
+      return page;
+    }
+    const topDialog = page => page.locator(".gov-dialog[open]").last();
+    const click = (container, name) => container.getByRole("button", { name, exact: true }).click();
+    const close = page => click(topDialog(page), "Close");
+    const fill = async (page, values) => {
+      for (const [name, value] of Object.entries(values)) await topDialog(page).getByLabel(name, { exact: true }).fill(value);
+    };
+    const find = (page, title) => page.locator(".gov-row").filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+    const resultDir = process.env.USC_GOVERNANCE_ARTIFACTS;
+    if (resultDir) await mkdir(resultDir, { recursive: true });
+    const capture = async (page, filename) => {
+      if (resultDir) await page.screenshot({ path: path.join(resultDir, filename) });
+    };
+
+    const secretaryPage = await open(secretary, chartPath);
+    const syntheticChart = await secretaryPage.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 1280;
+      canvas.height = 550;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#f2f8ff";
+      ctx.fillRect(0, 0, 1280, 550);
+      ctx.textAlign = "center";
+      ctx.font = "22px sans-serif";
+      ctx.fillStyle = "#56738e";
+      ctx.fillText("ILLUSTRATIVE REVIEW DATA", 640, 100);
+      ctx.strokeStyle = "#a6c2df";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(640, 250);
+      ctx.lineTo(640, 330);
+      ctx.moveTo(280, 330);
+      ctx.lineTo(1000, 330);
+      for (const x of [280, 640, 1000]) { ctx.moveTo(x, 330); ctx.lineTo(x, 375); }
+      ctx.stroke();
+      for (const [x, y, title] of [[640, 163, "President"], [280, 375, "Executive Secretary"],
+        [640, 375, "Public Information Officer"], [1000, 375, "USC Representative"]]) {
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.roundRect(x - 155, y, 310, 85, 14);
+        ctx.fill();
+        ctx.stroke();
+        ctx.font = "bold 22px sans-serif";
+        ctx.fillStyle = "#215d96";
+        ctx.fillText(title, x, y + 49);
+      }
+      return canvas.toDataURL("image/webp");
+    });
+    f.records.set("organization_chart/current", { imageData: syntheticChart });
+    await secretaryPage.reload();
+    await secretaryPage.locator("[data-org-image]").waitFor({ state: "visible" });
+    assert.ok(await secretaryPage.locator("[data-org-update]").isHidden());
+    await click(secretaryPage, "Create meeting");
+    await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
+    await topDialog(secretaryPage).getByLabel("Synthetic other · Public Information Officer").uncheck();
+    await topDialog(secretaryPage).getByLabel("Synthetic another-rep · USC Representative").uncheck();
+    await click(topDialog(secretaryPage), "Create meeting");
+    await topDialog(secretaryPage).waitFor({ state: "hidden" });
+    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await click(topDialog(secretaryPage), "Open session");
+    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await click(topDialog(secretaryPage), "Open QR scanner");
+    await topDialog(secretaryPage).getByLabel("QR scanner input").fill("invalid-code");
+    await click(topDialog(secretaryPage), "Verify officer");
+    await topDialog(secretaryPage).getByText("Invalid or unrecognized QR code.").waitFor();
+    await secretaryPage.addScriptTag({ url: base + "/vendor/qr/qrcode.js" });
+    await secretaryPage.evaluate(payload => {
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", { configurable: true, value: async () => {
+        const qr = globalThis.qrcode(0, "M");
+        qr.addData(payload);
+        qr.make();
+        const canvas = document.createElement("canvas");
+        const offset = 4, pixel = 12, count = qr.getModuleCount();
+        canvas.width = canvas.height = (count + 2 * offset) * pixel;
+        const ctx = canvas.getContext("2d");
+        const stream = canvas.captureStream(10);
+        const paint = () => {
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = "#000";
+          for (let row = 0; row < count; row++) for (let col = 0; col < count; col++)
+            if (qr.isDark(row, col)) ctx.fillRect((col + offset) * pixel, (row + offset) * pixel, pixel, pixel);
+        };
+        paint();
+        const timer = setInterval(() => {
+          if (stream.getTracks().every(track => track.readyState === "ended")) clearInterval(timer);
+          else paint();
+        }, 100);
+        return stream;
+      } });
+    }, f.studentQr[president]);
+    await click(topDialog(secretaryPage), "Start camera");
+    await topDialog(secretaryPage).getByText("Synthetic first", { exact: true }).waitFor({ state: "visible" });
+    await click(topDialog(secretaryPage), "Confirm attendance");
+    await topDialog(secretaryPage).getByText(/Attendance recorded/).waitFor({ state: "visible" });
+    await capture(secretaryPage, "officer-scanner.png");
+    await close(secretaryPage);
+    await click(topDialog(secretaryPage), "Close session");
+
+    for (const officer of ["Synthetic second", "Synthetic representative"]) {
+      await click(find(secretaryPage, "November council meeting"), "View meeting");
+      const rosterRow = topDialog(secretaryPage).getByRole("row").filter({ hasText: officer });
+      await click(rosterRow, "Verify absence");
+      await fill(secretaryPage, { "Private verification note": "Confidential test note." });
+      await click(topDialog(secretaryPage), "Save verification");
+      await secretaryPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
+    }
+    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await click(topDialog(secretaryPage), "Submit for approval");
+
+    await click(secretaryPage, "Prepare council report");
+    await topDialog(secretaryPage).getByLabel("Completed event or program").selectOption("events/assembly");
+    await fill(secretaryPage, { "Actual outcome": "The council delivered three leadership workshops." });
+    await click(topDialog(secretaryPage), "Save draft");
+    await click(find(secretaryPage, "Student Leadership Summit"), "Review details");
+    await click(topDialog(secretaryPage), "Submit for approval");
+
+    await click(secretaryPage, "Upload governance document");
+    await fill(secretaryPage, { Title: "November Council Minutes", Date: "2026-11-21",
+      "Description for publication": "The approved minutes record the council agenda.", "Reference number": "USC-MIN-11" });
+    await topDialog(secretaryPage).getByLabel("Document category").selectOption("Meeting Minutes");
+    const file = await PDFDocument.create();
+    file.addPage();
+    const pdf = Buffer.from(await file.save());
+    await topDialog(secretaryPage).getByLabel("Official PDF").setInputFiles({
+      name: "council-minutes.pdf", mimeType: "application/pdf", buffer: pdf,
+    });
+    await click(topDialog(secretaryPage), "Save draft");
+    await click(find(secretaryPage, "November Council Minutes"), "Review details");
+    await click(topDialog(secretaryPage), "Submit for approval");
+
+    const representativePage = await open(rep, personalPath);
+    await click(representativePage, "Show QR code");
+    await topDialog(representativePage).locator(".gov-qr svg").waitFor();
+    await capture(representativePage, "officer-personal-qr.png");
+    await close(representativePage);
+    await click(representativePage, "Submit accomplishment");
+    await fill(representativePage, { Title: "Department consultation", Date: "2026-11-21",
+      "Individual contribution": "I gathered concerns from students in my department.", "Actual outcome": "The council received a summary." });
+    await topDialog(representativePage).getByLabel("Supporting PDF (private)").setInputFiles({
+      name: "consultation.pdf", mimeType: "application/pdf", buffer: pdf,
+    });
+    await click(topDialog(representativePage), "Save draft");
+    await click(find(representativePage, "Department consultation"), "Submit for review");
+
+    await secretaryPage.reload();
+    await click(find(secretaryPage, "Department consultation"), "Review details");
+    await click(topDialog(secretaryPage), "Consolidate and submit");
+    await secretaryPage.getByText("Pending approval", { exact: true }).last().waitFor({ state: "visible" });
+
+    const presidentPage = await open(president, chartPath);
+    await presidentPage.locator("[data-org-image]").waitFor();
+    assert.ok(await presidentPage.locator("[data-org-update]").isHidden());
+    await click(find(presidentPage, "November council meeting"), "View meeting");
+    await click(topDialog(presidentPage), "Approve summary");
+    for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+      await click(find(presidentPage, title), "Review details");
+      await click(topDialog(presidentPage), "Approve");
+    }
+    const studentPage = await open("student", studentPath);
+    await click(studentPage, "View governance documents");
+    await topDialog(studentPage).getByText("No published records match this view.").waitFor();
+    await close(studentPage);
+
+    const publisherPage = await open(pio, chartPath);
+    await publisherPage.locator("[data-org-update]").waitFor({ state: "visible" });
+    await click(find(publisherPage, "November council meeting"), "Preview summary");
+    assert.doesNotMatch(await topDialog(publisherPage).innerText(), /Confidential test note/);
+    await click(topDialog(publisherPage), "Publish summary");
+    for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+      await click(find(publisherPage, title), "Preview record");
+      await click(topDialog(publisherPage), "Publish record");
+    }
+    await publisherPage.getByText("0 ready to publish").waitFor();
+
+    await representativePage.reload();
+    await click(find(representativePage, "November council meeting"), "Request correction");
+    await fill(representativePage, { Reason: "A correction was requested in the browser fixture." });
+    await click(topDialog(representativePage), "Save");
+    await representativePage.getByText(/A correction was requested in the browser fixture/).waitFor();
+    await presidentPage.reload();
+    await presidentPage.locator("summary").filter({ hasText: "Attendance correction requests" }).click();
+    await click(presidentPage, "Review correction");
+    await click(topDialog(presidentPage), "Approve correction");
+    await topDialog(presidentPage).getByLabel("Corrected status").selectOption("Present");
+    await fill(presidentPage, { Reason: "Verified in the fixture." });
+    await click(topDialog(presidentPage), "Save");
+    await presidentPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
+    await publisherPage.reload();
+    await click(find(publisherPage, "November council meeting"), "Preview summary");
+    await click(topDialog(publisherPage), "Publish summary");
+    await publisherPage.getByText("0 ready to publish").waitFor();
+    await publisherPage.locator("[data-governance-workspace]").scrollIntoViewIfNeeded();
+    await capture(publisherPage, "pio-workspace.png");
+
+    await studentPage.reload();
+    await click(studentPage, "View governance documents");
+    await topDialog(studentPage).getByLabel("Search by title or reference").fill("USC-MIN-11");
+    await topDialog(studentPage).getByLabel("Document category").selectOption("Council Resolutions");
+    await topDialog(studentPage).getByText("No published records match this view.").waitFor();
+    await topDialog(studentPage).getByLabel("Document category").selectOption("Meeting Minutes");
+    await click(topDialog(studentPage), "View details");
+    await click(topDialog(studentPage), "Load PDF");
+    const download = studentPage.waitForEvent("download");
+    await topDialog(studentPage).getByRole("link", { name: "Download PDF" }).click();
+    const saved = await download;
+    assert.equal(saved.suggestedFilename(), "council-minutes.pdf");
+    assert.deepEqual(await readFile(await saved.path()), pdf);
+    assert.match(await topDialog(studentPage).getByRole("link", { name: "View PDF" }).getAttribute("href"), /^blob:/);
+    await capture(studentPage, "student-document.png");
+    await close(studentPage);
+    await close(studentPage);
+    await click(studentPage, "View officer attendance");
+    await topDialog(studentPage).getByRole("cell", { name: "Synthetic first" }).waitFor();
+    assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|Unnotified|Notified/);
+    await close(studentPage);
+    await studentPage.locator(".governance-module").evaluate(node => { node.scrollTop = 0; });
+    await studentPage.locator("[data-governance-profile]").scrollIntoViewIfNeeded();
+    await capture(studentPage, "student-organization.png");
+    await studentPage.locator("[data-governance-public]").scrollIntoViewIfNeeded();
+    await capture(studentPage, "student-transparency.png");
+
+    const repChart = await open(rep, chartPath, 390);
+    await repChart.getByRole("button", { name: "View governance documents" }).waitFor();
+    await repChart.locator("[data-governance-workspace]").waitFor({ state: "hidden" });
+    assert.ok(await repChart.locator("[data-org-update]").isHidden());
+    assert.ok(await repChart.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await repChart.locator("[data-governance-public]").scrollIntoViewIfNeeded();
+    await capture(repChart, "representative-mobile.png");
+    assert.deepEqual(errors, []);
+    console.log("Secretary, President, PIO, Representative and student governance flows passed with isolated synthetic accounts.");
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
