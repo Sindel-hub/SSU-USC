@@ -980,6 +980,26 @@ const server = http.createServer(async (req, res) => {
   }
   await officer.setViewportSize({ width: 1440, height: 1000 });
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
+  const inbox = officer.getByRole("table", { name: "Complaint Inbox" });
+  await inbox.locator("tbody tr[data-complaint-row]").first().waitFor();
+  const borders = await inbox.evaluate(table => {
+    const header = [...table.tHead.rows[0].cells].map(cell => getComputedStyle(cell));
+    const rows = [...table.tBodies[0].rows].map(row => [...row.cells].map(cell => getComputedStyle(cell)));
+    return {
+      insideColumns: [header, ...rows].every(row => row.slice(1).every(cell => cell.borderInlineStartWidth === "1px")),
+      insideRows: [header, ...rows.slice(0, -1)].every(row => row.every(cell => cell.borderBottomWidth === "1px")),
+      outerEdges: [header, ...rows].every(row => row[0].borderInlineStartWidth === "0px" && row.at(-1).borderInlineEndWidth === "0px")
+        && header.every(cell => cell.borderTopWidth === "0px")
+        && rows.at(-1).every(cell => cell.borderBottomWidth === "0px"),
+    };
+  });
+  assert.deepEqual(borders, { insideColumns: true, insideRows: true, outerEdges: true });
+  await inbox.locator("thead").scrollIntoViewIfNeeded();
+  const inboxBounds = await inbox.boundingBox();
+  await officer.screenshot({
+    path: path.join(output, "complaint-inbox-gridlines.png"),
+    clip: { ...inboxBounds, height: Math.min(330, inboxBounds.height) },
+  });
   const statusChart = officer.locator("#complaintStatusChart");
   await statusChart.getByText("Submitted", { exact: true }).waitFor();
   assert.equal(await officer.locator("#academicBreakdownDialog").count(), 0);
