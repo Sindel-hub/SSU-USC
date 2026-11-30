@@ -1,4 +1,4 @@
-import { downloadReportExcel, previewNarrativeReport } from "../../shared/reporting-documents.js?v=official-template-1";
+import { downloadReportExcel, previewNarrativeReport } from "../../shared/reporting-documents.js?v=times-roman-1";
 import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 
 const host = document.querySelector('[data-officer-activity]');

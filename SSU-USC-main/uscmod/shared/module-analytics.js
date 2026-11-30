@@ -15,7 +15,7 @@ import {
   compareParticipationRecords,
 } from "./module-analytics-model.mjs";
 import { manilaTime, durationLabel } from "./event-participation-model.mjs";
-import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=official-template-1";
+import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=times-roman-1";
 const esc = (s) =>
   String(s ?? "").replace(
     /[&<>"']/g,

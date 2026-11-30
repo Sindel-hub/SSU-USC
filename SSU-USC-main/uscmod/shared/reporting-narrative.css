@@ -8,12 +8,14 @@
   border: 1px solid #d7e5f1;
   border-radius: 18px;
   background: #fff;
-  color: #203c5b;
+  color: #000;
+  font-family: "Times New Roman", Times, serif;
 }
 .narrative-report-dialog[open] { display: flex; flex-direction: column; }
 .narrative-report-dialog::backdrop { background: #162e47a0; }
 .narrative-report-dialog :is(header, footer, .narrative-report-body) { padding: 16px clamp(16px, 4vw, 32px); }
 .narrative-report-dialog header { background: #f0f6fc; border-bottom: 1px solid #d7e5f1; }
+.narrative-report-dialog :is(h2, h3, p, button) { color: inherit; font-family: inherit; }
 .narrative-report-dialog h2 { margin: .3rem 0 0; font-size: clamp(1.2rem, 3vw, 1.65rem); }
 .narrative-report-dialog h3 { margin: 1.2rem 0 .3rem; font-size: 1rem; }
 .narrative-report-dialog p { margin: 0 0 .55rem; line-height: 1.55; overflow-wrap: anywhere; }
@@ -25,8 +27,8 @@
   border: 1px solid #b9cde1;
   border-radius: 9px;
   background: #f3f8fc;
-  color: #214f7d;
+  color: #000;
   padding: 7px 14px;
   cursor: pointer;
 }
-.narrative-report-dialog footer button:last-child { background: #245b91; color: #fff; }
+.narrative-report-dialog footer button:last-child { background: #e2eef9; border-color: #94b4d3; }

@@ -43,13 +43,12 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   const document = await PDFDocument.create();
   document.setTitle(narrative.title);
   document.setAuthor("Samar State University · University Student Council");
-  const regular = await document.embedFont(StandardFonts.Helvetica);
-  const bold = await document.embedFont(StandardFonts.HelveticaBold);
+  const regular = await document.embedFont(StandardFonts.TimesRoman);
+  const bold = await document.embedFont(StandardFonts.TimesRomanBold);
   const charset = new Set(regular.getCharacterSet());
   const supported = value => [...String(value || "")].map(char =>
     charset.has(char.codePointAt(0)) ? char : " ").join("");
-  const ink = rgb(.10, .22, .36);
-  const muted = rgb(.29, .38, .48);
+  const ink = rgb(0, 0, 0);
   const margin = 54;
   const width = 595;
   const height = 842;
@@ -58,7 +57,7 @@ export async function writeNarrativePdf(PDFLib, narrative) {
     page = document.addPage([width, height]);
     cursor = height - margin;
     page.drawText("SAMAR STATE UNIVERSITY", { x: margin, y: cursor, font: bold, size: 12, color: ink });
-    page.drawText("UNIVERSITY STUDENT COUNCIL", { x: margin, y: cursor - 16, font: bold, size: 10, color: muted });
+    page.drawText("UNIVERSITY STUDENT COUNCIL", { x: margin, y: cursor - 16, font: bold, size: 10, color: ink });
     cursor -= 40;
   }
   function block(text, font, size, color, reserved = 0) {
@@ -89,7 +88,7 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   addPage();
   block(narrative.title, bold, 20, ink);
   cursor -= 5;
-  for (const [label, value] of narrative.metadata) block(`${label}: ${value}`, regular, 10, muted);
+  for (const [label, value] of narrative.metadata) block(`${label}: ${value}`, regular, 10, ink);
   cursor -= 12;
   for (const [heading, paragraphs] of narrative.sections) {
     block(heading, bold, 12, ink, 28);
@@ -102,10 +101,10 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   block("Prepared by:", bold, 11, ink, 56);
   block(narrative.preparedBy, regular, 11, ink);
   block(narrative.position, regular, 11, ink);
-  block("Date Generated: " + narrative.generated, regular, 10, muted);
+  block("Date Generated: " + narrative.generated, regular, 10, ink);
   const pages = document.getPages();
   pages.forEach((item, index) => item.drawText(`Page ${index + 1} of ${pages.length}`, {
-    x: margin, y: 34, font: regular, size: 9, color: muted,
+    x: margin, y: 34, font: regular, size: 9, color: ink,
   }));
   return document.save();
 }
@@ -122,7 +121,7 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
     const css = document.createElement("link");
     css.rel = "stylesheet";
     css.dataset.narrativeReport = "";
-    css.href = new URL("./reporting-narrative.css", import.meta.url);
+    css.href = new URL("./reporting-narrative.css?v=times-roman-1", import.meta.url);
     document.head.append(css);
   }
   const dialog = element("dialog");
