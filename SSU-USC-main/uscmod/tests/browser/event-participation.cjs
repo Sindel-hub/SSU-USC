@@ -775,6 +775,7 @@ const server = http.createServer(async (req, res) => {
     fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
   });
   const landscapeImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dceefa"/><text x="40" y="220" fill="#245b91" font-size="32">Synthetic event poster</text></svg>');
+  await officer.unroute('**/shared/engagement-analytics.js*');
   for(const [source,id] of [['events','assembly'],['programs','service']]) {
     f.records.get(source+'/'+id).imageUrl=landscapeImage;
     f.records.set(source + '/layout-peer', {
@@ -790,6 +791,57 @@ const server = http.createServer(async (req, res) => {
     const peer = officer.locator('[data-record-id="layout-peer"]');
     await card.waitFor();
     await peer.waitFor();
+    const workspace = officer.locator('.main');
+    const workspaceStyles = await workspace.evaluate((main) => {
+      const wrappers = [main, ...main.querySelectorAll(
+        '.hero, .engagement-chart-panel, .event-composer, .event-library, .module-card-head, .event-list-toolbar',
+      )];
+      const boxes = () => wrappers.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height];
+      });
+      const flattened = wrappers.every((node) => {
+        const style = getComputedStyle(node);
+        const divider = node.matches('.hero, .engagement-chart-panel, .event-composer, .event-library, .event-list-toolbar');
+        return style.borderTopColor === 'rgba(0, 0, 0, 0)'
+          && (divider ? style.boxShadow.includes('0px -1px 0px 0px inset') : style.boxShadow === 'none')
+          && (node === main || style.backgroundColor === 'rgba(0, 0, 0, 0)')
+          && style.backgroundImage === 'none';
+      });
+      const after = boxes();
+      const sheet = document.querySelector('link[href*="activity-workspace.css"]').sheet;
+      sheet.disabled = true;
+      const before = boxes();
+      sheet.disabled = false;
+      return { flattened, before, after };
+    });
+    assert.ok(workspaceStyles.flattened);
+    assert.deepEqual(workspaceStyles.before, workspaceStyles.after);
+    assert.notEqual(await card.evaluate((node) => getComputedStyle(node).borderTopColor), 'rgba(0, 0, 0, 0)');
+    await workspace.evaluate((node) => { node.scrollTop = 0; });
+    const library = workspace.locator(".event-library");
+    const libraryHeading = library.locator(".module-card-head");
+    await libraryHeading.hover({ position: { x: 180, y: 25 } });
+    const glow = () => library.evaluate((node) => getComputedStyle(node).backgroundImage);
+    const firstGlow = await glow();
+    assert.match(firstGlow, /radial-gradient/);
+    await libraryHeading.hover({ position: { x: 260, y: 25 } });
+    assert.notEqual(await glow(), firstGlow);
+    await workspace.screenshot({ path: path.join(output, source + "-workspace-glow.png") });
+    await officer.emulateMedia({ reducedMotion: "reduce" });
+    assert.equal(await glow(), "none");
+    await officer.emulateMedia({ reducedMotion: "no-preference" });
+    await libraryHeading.hover({ position: { x: 280, y: 25 } });
+    assert.match(await glow(), /radial-gradient/);
+    await officer.mouse.move(1, 1);
+    assert.equal(await glow(), "none");
+    const composer = workspace.locator(".event-composer > summary");
+    await composer.click();
+    assert.equal(await workspace.locator(".event-composer").getAttribute("open"), "");
+    const formSurface = await workspace.locator(".participation-schedule-group").first()
+      .evaluate((node) => getComputedStyle(node).borderTopColor);
+    assert.equal(formSurface, 'rgba(0, 0, 0, 0)');
+    await composer.click();
     assert.equal(await card.getByRole("button", { name: "View Details", exact: true }).count(), 0);
     assert.equal(await card.getByRole("link", { name: "Activity history" }).count(), 0);
     const cardSize = await card.boundingBox();
@@ -837,7 +889,6 @@ const server = http.createServer(async (req, res) => {
     f.records.delete(source + '/layout-peer');
   }
   await officer.setViewportSize({width:1440,height:1000});
-  await officer.unroute('**/shared/engagement-analytics.js*');
   await officer.goto(base+'/usc-admin/events/events.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
   await officer.locator('#engagementAnalytics .engagement-open').click();
   const analyticsModal=officer.locator('.engagement-report-dialog');

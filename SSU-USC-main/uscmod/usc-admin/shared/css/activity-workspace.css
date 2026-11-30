@@ -1,0 +1,42 @@
+/* Keep the workspace layout while visually joining its sections. */
+body.officer-app-shell:is(.event-management-page, .program-management-page) .main {
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.officer-app-shell:is(.event-management-page, .program-management-page)
+  .main :is(.hero:has(#engagementAnalytics), .engagement-chart-panel,
+  .module-management-grid > .card, .module-card-head, .event-list-toolbar,
+  .event-registration-config, .participation-schedule-group,
+  .event-library .empty-state) {
+  background: transparent !important;
+  border-color: transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+
+body.officer-app-shell:is(.event-management-page, .program-management-page)
+  #eventForm > .event-form-section {
+  background: transparent;
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Bottom rules separate sections without adding to their dimensions. */
+body.officer-app-shell:is(.event-management-page, .program-management-page)
+  .main :is(.hero:has(#engagementAnalytics), .engagement-chart-panel,
+  .module-management-grid > .card, .event-list-toolbar, .event-registration-config,
+  .participation-schedule-group, #eventForm > .event-form-section) {
+  box-shadow: inset 0 -1px 0 #d9e6f2 !important;
+
+  @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
+    &.workspace-pointer-glow {
+      background-image: radial-gradient(
+        circle 112px at var(--workspace-pointer-x) var(--workspace-pointer-y),
+        rgb(36 169 216 / 22%), rgb(34 92 168 / 8%) 58%, transparent
+      ) !important;
+    }
+  }
+}
