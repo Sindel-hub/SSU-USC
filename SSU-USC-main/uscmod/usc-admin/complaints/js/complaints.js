@@ -5,7 +5,7 @@ import { openComplaintReports } from "../../../shared/complaint-report-dialog.js
 import { activityHistoryHref } from '../../../shared/officer-activity-client.js';
 import { hostedManagementCall } from '../../../shared/hosted-management-client.js';
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
-import { departmentName, departmentSummary, sortComplaints } from "./complaint-inbox-model.mjs";
+import { departmentName, sortComplaints } from "./complaint-inbox-model.mjs";
 import { db } from "../../../firebase/firebase-config.js";
 import { callSecure } from "../../../shared/security-client.js?v=complaint-review-compat-3";
 import { complaintAttachmentMeta, downloadBlob, isImageAttachment, loadComplaintAttachmentBlob } from "../../../shared/complaint-attachments.js";
@@ -288,14 +288,6 @@ function renderComplaintAnalytics() {
   document.getElementById("complaintStatusChart").innerHTML =
     `<span class="complaint-pie" aria-hidden="true" style="background:${pieGradient(slices)}"></span>
     <span class="complaint-pie-legend">${slices.map(({label, value, color}) => `<span><i aria-hidden="true" style="background:${color}"></i><span>${label}</span><strong>${value}</strong></span>`).join("")}</span>`;
-
-  const departments = departmentSummary(normalized);
-  document.getElementById("complaintAnalyticsSummary").textContent =
-    `${allStudents.size} unique students · ${normalized.length} complaints · ${normalized.filter(item => !complaintClassificationForRecord(item)).length} pending classification`;
-  document.getElementById("programAnalyticsList").innerHTML =
-    departments.length
-      ? `<table class="complaint-inbox-table"><thead><tr><th scope="col">Department</th><th scope="col">Students</th><th scope="col">Complaints</th></tr></thead><tbody>${departments.map(row => `<tr><td>${escapeHtml(row.name)}</td><td>${row.students}</td><td>${row.complaints}</td></tr>`).join("")}</tbody></table>`
-      : "<p>No complaints yet</p>";
 }
 
 function bindComplaintAnalytics() {

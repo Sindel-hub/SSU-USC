@@ -203,20 +203,3 @@ body.officer-app-shell.complaint-management-page #complaintReferenceSearch .comp
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > button[type=submit] {grid-column:1/-1;}
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > #clearComplaintReference {grid-column:1/-1;}
 }
-
-.complaint-academic-breakdown {
-  padding: 1rem 0;
-  border-bottom: 1px solid #d9e6f2;
-}
-
-.complaint-academic-breakdown summary {
-  width: fit-content;
-  color: #23496d;
-  cursor: pointer;
-  font-weight: 700;
-}
-
-#programAnalyticsList {
-  max-height: 18rem;
-  overflow: auto;
-}

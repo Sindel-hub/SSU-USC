@@ -983,8 +983,7 @@ const server = http.createServer(async (req, res) => {
   const statusChart = officer.locator("#complaintStatusChart");
   await statusChart.getByText("Submitted", { exact: true }).waitFor();
   assert.equal(await officer.locator("#academicBreakdownDialog").count(), 0);
-  await officer.getByText("Academic Breakdown", { exact: true }).click();
-  await officer.locator("#programAnalyticsList table").waitFor();
+  assert.equal(await officer.getByText("Academic Breakdown", { exact: true }).count(), 0);
   await officer.getByRole('button',{name:'Complaint Reports',exact:true}).click();
   const reportFrame=officer.frameLocator('.complaint-report-dialog iframe');
   const complaintDialog = officer.getByRole("dialog", { name: "Complaint reports" });
