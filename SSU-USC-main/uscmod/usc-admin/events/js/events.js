@@ -292,7 +292,7 @@ recentEventsList?.addEventListener('click', event => {
   const analytics = event.target.closest('[data-open-analytics]');
   if (analytics) {
     const canGenerate = () => hasOfficerPermission("reports.generate");
-    if (canGenerate()) openActivityAnalytics(null, analytics, "events", card.dataset.recordId, canGenerate);
+    openActivityAnalytics(null, analytics, "events", card.dataset.recordId, canGenerate);
     return;
   }
   if (event.target.closest('[data-view-details]')) { openPublishedDetails(card); return; }
@@ -384,7 +384,7 @@ function renderEvents(events) {
             ${mode === "external" && isValidExternalUrl(eventItem.externalRegistrationUrl) ? `<a href="${escapeHtml(eventItem.externalRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Open registration link</a>` : ""}
           </template>
           <div class="event-card-actions">
-            ${hasOfficerPermission("reports.generate") ? '<button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>' : ''}
+            <button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>
             ${participantButton}
             ${hasOfficerPermission("events.manage") ? `<div class="event-card-menu">
               <button class="mini-btn light" type="button" data-toggle-card-actions aria-expanded="false" aria-controls="activity-actions-${escapeHtml(eventItem.id)}">More actions</button>

@@ -56,10 +56,11 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
     const openIds=new Set([...host.querySelectorAll("details.engagement-record[open]")].map(card=>card.dataset.reportId));
     host.innerHTML=error?'<p class="engagement-no-records">Reload this page to reconnect.</p>':!ready?'<p class="engagement-no-records">Loading records…</p>':report.items.map(item=>`<details class="engagement-record" name="engagement-${kind}" data-report-id="${e(item.id)}"${openIds.has(item.id)?' open':''}><summary><span><strong>${e(item.title)}</strong><small>${e(item.eventDate || 'Date not set')} · ${e(registrationSummary(item))}</small></span><span class="engagement-record-status">${e(item.status)}</span></summary>
       <div class="engagement-record-body"><h3>${kind==='programs'?'Program':'Event'} Details</h3><dl>${Object.entries({Schedule:`${item.eventDate || 'Not set'} ${item.startTime || 'All day'}${item.endTime?' – '+item.endTime:''}`,Venue:item.venue || 'Not set',...(kind==='programs'?{Host:item.hostOrganization || 'Not recorded'}:{}),Category:item.category || 'Not recorded',Audience:item.audience || 'Not recorded','Status basis':item.statusBasis,'Schedule elapsed':item.scheduleElapsedPercent==null?'Not available':`${item.scheduleElapsedPercent}% of scheduled window`,'Registration deadline':date(item.registrationDeadline),Published:date(item.publishedAt),Updated:date(item.updatedAt)}).map(([k,v])=>`<div><dt>${e(k)}</dt><dd>${e(v)}</dd></div>`).join('')}</dl><p>${e(item.description)}</p>${item.participationNotes?`<h3>Participation instructions</h3><p>${e(item.participationNotes)}</p>`:''}${item.completion?`<p class="engagement-data-note">${e(item.completion)}</p>`:''}
-      <div class="engagement-record-actions"><button class="engagement-individual-report" data-view-analytics="${e(item.id)}" type="button" aria-haspopup="dialog"${canGenerate()?'':' disabled'}>View Analytics</button></div></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
+      <div class="engagement-record-actions"><button class="engagement-individual-report" data-view-analytics="${e(item.id)}" type="button" aria-haspopup="dialog">View Analytics</button></div></div></details>`).join('') || '<p class="engagement-no-records">No matching records.</p>';
     host.parentElement.scrollTop=previousScroll;
     if(focusedRecord){const record=[...host.querySelectorAll('[data-report-id]')].find(el=>el.dataset.reportId===focusedRecord);record?.querySelector(focusedPart)?.focus({preventScroll:true});}
     const allowed=canGenerate();
+    dialog.querySelector('.engagement-report-footer').hidden=!allowed;
     dialog.querySelector('.engagement-generate').disabled=!ready || !!error || !allowed;
     if(!allowed)exportMessage.textContent='Report generation is not included in your assigned permissions.';
   }
@@ -108,7 +109,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
   dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
   dialog.addEventListener('click', event => {
     const trigger = event.target.closest('[data-view-analytics]');
-    if (trigger && !analyticsOpen && canGenerate()) {
+    if (trigger && !analyticsOpen) {
       analyticsOpen = true;
       openActivityAnalytics(dialog, trigger, kind, trigger.dataset.viewAnalytics, canGenerate, () => {
         analyticsOpen = false;

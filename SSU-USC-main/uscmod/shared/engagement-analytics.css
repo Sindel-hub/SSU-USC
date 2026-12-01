@@ -174,3 +174,5 @@ body.officer-app-shell:is(.event-management-page,.program-management-page) .hero
 .engagement-report-body { background: #f6f9fd; scrollbar-gutter: stable; }
 .engagement-record { background: #fff; border-radius: 14px; }
 .engagement-record[open] > summary { background: #f0f6ff; }
+
+.engagement-report-footer[hidden] { display:none !important; }

@@ -12,12 +12,30 @@ async function pageFor(uid){const c=await browser.newContext({viewport:{width:14
  const rows=${JSON.stringify([...f.records].filter(([key])=>key.startsWith('announcements/')).map(([key,data])=>[key.split('/')[1],data]))};
  next({docs:q.flat().includes('announcements')?rows.map(([id,data])=>({id,data:()=>data})):[]});return ()=>{};
 };`});if(u.origin!==base)return route.abort();if(/auth-guard\.js|admin-auth\.js|profile-manager\.js/.test(u.pathname))return route.fulfill({contentType:'text/javascript',body:''});if(u.pathname==='/firebase/firebase-config.js')return route.fulfill({contentType:'text/javascript',body:`export const auth={currentUser:{uid:'${uid}',getIdToken:async()=>'${uid}'}};export const db={};export const appCheck=null;export const functions={};`});if(u.pathname.endsWith('/shared/security-client.js'))return route.fulfill({contentType:'text/javascript',body:'export const secureUpload=async()=>{throw Error("Draft must stay private")};export const hydrateMediaImages=async()=>{};export const resolveMediaUrl=async x=>x;'});if(u.pathname.endsWith('/shared/officer-activity-client.js'))return route.fulfill({contentType:'text/javascript',body:'export const trackedOfficerAction=async()=>null;export const activityAttributionText=()=>"";export const activityHistoryHref=()=>"#";'});if(u.pathname.endsWith('/facebook-publishing.js'))return route.fulfill({contentType:'text/javascript',body:'export const initializeFacebookPublishing=()=>{};export const hydrateFacebookDeliveries=async()=>{};export const facebookRequest=async()=>({});'});return route.continue();});const p=await c.newPage();p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());await p.goto(base+'/usc-admin/announcements/announcements.html');await p.waitForFunction(()=>document.querySelector('#announcementReviewList').textContent.length>0);return p;}
-const author=await pageFor('first');await author.locator('#announcementTitle').fill('Reviewed council notice');await author.locator('#announcementContent').fill('The council agreed in person.\n\nThe post is checked for accuracy. https://example.invalid/survey');assert.equal(await author.locator('#announcementSurveyLink').count(),0);
+const author = await pageFor('first');
+const composer = author.locator('#announcementComposeDialog');
+await author.locator('#announcementTitle').focus();
+await composer.waitFor();
+const panelSizes = () => composer.locator('.announcement-workspace > .card').evaluateAll(cards =>
+  cards.map(panel => ({ width: panel.offsetWidth, height: panel.offsetHeight })));
+const beforeTyping = await panelSizes();
+assert.ok(beforeTyping[0].height > 500);
+assert.equal(beforeTyping[0].height, beforeTyping[1].height);
+assert.ok(Math.abs(beforeTyping[0].width - beforeTyping[1].width) <= 1);
+assert.deepEqual(await composer.locator('#alsoPostFacebook').evaluate(input => [input.offsetWidth, input.offsetHeight]), [16, 16]);
+await author.screenshot({path:path.join(out,'announcement-composer.png')});
+await author.locator('#announcementTitle').fill('Reviewed council notice');
+await author.locator('#announcementContent').fill('A longer notice for the campus community. '.repeat(80));
+assert.deepEqual(await panelSizes(), beforeTyping);
+assert.ok(await composer.locator('.preview-copy').evaluate(copy => copy.scrollHeight > copy.clientHeight));
+await author.locator('#announcementContent').fill('The council agreed in person.\n\nThe post is checked for accuracy. https://example.invalid/survey');
+assert.equal(await author.locator('#announcementSurveyLink').count(), 0);
 const asset=await author.context().newPage();await asset.setViewportSize({width:640,height:400});await asset.setContent('<body style="margin:0;background:linear-gradient(135deg,#164782,#39bde0);color:white;display:grid;place-items:center;height:100vh;font:700 36px Arial">SSU · USC</body>');const png=await asset.screenshot();await asset.close();
 await author.locator('#announcementImage').setInputFiles(Array.from({length:6},(_,i)=>({name:`image-${i}.png`,mimeType:'image/png',buffer:png})));
 await author.waitForFunction(()=>document.querySelectorAll('#selectedAnnouncementImages img').length===6);
 await author.getByRole('button',{name:'Remove image 2',exact:true}).click();assert.equal(await author.locator('#selectedAnnouncementImages img').count(),5);
 await author.locator('#announcementImage').setInputFiles({name:'additional.png',mimeType:'image/png',buffer:png});await author.waitForFunction(()=>document.querySelectorAll('#selectedAnnouncementImages img').length===6);
+assert.deepEqual(await panelSizes(), beforeTyping);
 await author.screenshot({path:path.join(out,'multi-image-composer.png'),fullPage:true});
 await author.locator('#sendAnnouncementReviewBtn').click();const mainHeight=await author.locator('.main').evaluate(el=>el.scrollHeight);await author.locator('#openAnnouncementReview').click();assert.equal(await author.locator('.main').evaluate(el=>el.scrollHeight),mainHeight);await author.getByText('In review',{exact:true}).waitFor();assert.equal([...f.records.keys()].some(k=>k.startsWith('announcements/')),false);
 const reviewer=await pageFor('second').catch(async e=>{throw e;});await reviewer.locator('#openAnnouncementReview').click();assert.equal(await reviewer.locator('#announcementReviewBadge').innerText(),'1');

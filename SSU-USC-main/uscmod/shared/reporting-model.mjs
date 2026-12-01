@@ -277,6 +277,21 @@ export function monthlyTrend(rows, dateKey) {
     .map(([label, count]) => ({ label, count }));
 }
 
+export function complaintAnalytics(records, filters, now) {
+  const statusRows = records.filter(row => complaintMatches(row, { ...filters, college: "" }));
+  const rows = statusRows.filter(row => matchesScope(row, { college: filters.college }));
+  return {
+    metrics: complaintMetrics(rows, now),
+    denominator: statusRows.length,
+    departments: complaintBreakdown(statusRows, "college"),
+    categories: complaintBreakdown(rows, "category"),
+    availableCategories: [...new Set(records.map(row => row.category || "__missing__"))],
+    breakdown: complaintBreakdown(rows, "college", statusRows.length),
+    submitted: monthlyTrend(rows, "createdAtMs"),
+    resolved: monthlyTrend(rows.filter(complaintResolved), "resolvedAtMs"),
+  };
+}
+
 export function activityTypeMatches(row, type = "") {
   if (!type) return true;
   if (type === "kind:attendance")
