@@ -10,13 +10,14 @@ async function governanceFixture() {
     });
   }
   const studentQr = {};
-  for (const uid of ["first", "second", "student", "representative", "another-rep"])
+  for (const uid of ["first", "second", "other", "student", "representative", "another-rep"])
     studentQr[uid] = (await fixture.h.participationQR(fixture.req(uid))).payload;
-  await fixture.assign("first", "President");
-  await fixture.assign("second", "Executive Secretary");
-  await fixture.assign("other", "Public Information Officer");
-  await fixture.assign("representative", "USC Representative");
-  await fixture.assign("another-rep", "USC Representative", { department: "College of Arts and Sciences" });
+  const startsAtMs = Date.parse("2026-06-01T00:00:00+08:00");
+  await fixture.assign("first", "President", { startsAtMs });
+  await fixture.assign("second", "Executive Secretary", { startsAtMs });
+  await fixture.assign("other", "Public Information Officer", { startsAtMs });
+  await fixture.assign("representative", "USC Representative", { startsAtMs });
+  await fixture.assign("another-rep", "USC Representative", { startsAtMs, department: "College of Arts and Sciences" });
   const governance = createGovernanceHandlers({
     db: fixture.db, ...fixture.authorization, history: fixture.history, clock: () => fixture.now,
   });

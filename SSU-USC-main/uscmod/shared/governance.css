@@ -113,6 +113,10 @@ body.officer-app-shell .gov-form .gov-check input:focus-visible {
 .gov-table { width: 100%; border-collapse: collapse; text-align: left; font-size: .9rem; }
 .gov-table :is(th,td) { padding: 8px 9px; border-bottom: 1px solid var(--gov-line); }
 .gov-table th { background: var(--gov-tint); white-space: nowrap; }
+.gov-attendance-report { display: grid; gap: 8px; }
+.gov-attendance-report .gov-muted { margin-block: 0; }
+.gov-attendance-report .gov-table-wrap:focus-visible { outline: 2px solid var(--gov-blue); outline-offset: 2px; }
+@media (min-width: 700px) { .gov-attendance-report .gov-table th { white-space: normal; } }
 .gov-video { width: min(100%, 460px); aspect-ratio: 4/3; object-fit: cover; display: block; border-radius: 12px; }
 .gov-video[hidden], [data-governance-workspace][hidden], [data-governance-personal][hidden] { display: none; }
 .gov-confirm:empty { display: none; }

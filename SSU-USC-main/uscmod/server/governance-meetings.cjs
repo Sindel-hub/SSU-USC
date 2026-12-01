@@ -1,20 +1,15 @@
 "use strict";
 const { createHash, randomBytes } = require("node:crypto");
 const { lookupQr } = require("./qr-identity.cjs");
-const { allow, requireState, fail, date, select, meetingPublic, text, id } = require("./governance-common.cjs");
+const { allow, requireState, fail, date, select, servedOn, text, id } = require("./governance-common.cjs");
 
-function meetingMutations({ db, clock }, { ref, get, appointment, personalReview, audit }, model) {
+function meetingMutations({ db, clock }, { ref, get, appointment, personalReview, audit }, model, reporting) {
   const { ROLES, MEETING_TYPES, ABSENT, ATTENDED, PENDING } = model;
   async function create(tx, who, data) {
     allow(who.position === ROLES.secretary);
     const required = data.required;
     if (!Array.isArray(required) || !required.length || required.length > 80 || new Set(required).size !== required.length)
       fail("invalid-argument", "Choose between one and 80 different required officers.");
-    const roster = await Promise.all(required.map(async key => {
-      const a = await appointment(tx, key);
-      allow(a.administration === who.term, "Required officers must belong to this council term.");
-      return { assignmentId: a.id, uid: a.uid, name: a.officerName, position: a.position, status: null };
-    }));
     const day = date(data.date);
     const time = value => {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value || "")) fail("invalid-argument", "Enter a valid meeting time.");
@@ -30,6 +25,12 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
       allow(prior.createdBy === who.uid && prior.term === who.term);
       return { id: key };
     }
+    const roster = await Promise.all(required.map(async key => {
+      const a = await appointment(tx, key);
+      allow(servedOn(a, who.term, startsAtMs), "Required officers must be appointed on the meeting date.");
+      return { assignmentId: a.id, uid: a.uid, name: a.officerName, position: a.position, status: null };
+    }));
+    await reporting.touch(tx, { term: who.term, date: day });
     tx.create(reference, {
       title: text(data.title, "meeting title", 160), venue: text(data.venue, "venue", 160),
       date: day, time: data.time, startsAtMs, lateAfterMs, roster, requiredUids: roster.map(row => row.uid), term: who.term,
@@ -49,8 +50,9 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
     const isPresident = who.position === ROLES.president;
     const patch = {};
     if (data.command === "meetingCorrectionRequest") {
-      const entry = meeting.roster.find(row => row.uid === who.uid);
-      allow(entry, "Only the required officer may request a correction to their record.");
+      const [historical] = await reporting.withHistoricalEligibility([meeting], tx);
+      const entry = historical.roster.find(row => row.uid === who.uid);
+      allow(entry && entry.includedInAttendance !== false, "Only the required officer may request a correction to their record.");
       requireState(meeting.approvedAtMs, "Corrections apply to finalized attendance records.");
       allow(sameTerm, "Corrections must be submitted within the meeting’s council term.");
       const correctionId = id(data.operationId);
@@ -72,6 +74,13 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
     }
     allow(sameTerm, "This meeting belongs to a different council term.");
     switch (data.command) {
+      case "meetingCancel":
+        allow(isSecretary);
+        requireState(meeting.status === "scheduled", "Only a scheduled meeting can be cancelled.");
+        patch.status = "cancelled";
+        patch.cancelReason = text(data.reason, "cancellation reason", 1500);
+        await reporting.touch(tx, meeting);
+        break;
       case "meetingOpen":
         allow(isSecretary);
         requireState(meeting.status === "scheduled", "Only a scheduled meeting can be opened.");
@@ -148,17 +157,15 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
         patch.status = data.command === "meetingApprove" ? "approved" : "returned";
         patch.reviewedBy = who.uid;
         patch.reviewedAtMs = clock();
-        if (patch.status === "approved") patch.approvedAtMs = clock();
+        if (patch.status === "approved") {
+          patch.approvedAtMs = clock();
+          patch.roster = await Promise.all(meeting.roster.map(async row => {
+            const assignment = (await tx.get(ref("officer_assignments", row.assignmentId))).data();
+            return { ...row, includedInAttendance: servedOn(assignment, meeting.term, meeting.startsAtMs) };
+          }));
+          await reporting.touch(tx, meeting);
+        }
         else patch.returnReason = text(data.reason, "return reason", 1500);
-        break;
-      case "meetingPublish":
-        allow(who.position === ROLES.pio);
-        requireState(meeting.status === "approved", "Only approved attendance summaries can be published.");
-        patch.status = "published";
-        patch.publishedBy = who.uid;
-        patch.publishedAtMs = clock();
-        patch.disclosure = meetingPublic(meeting, ATTENDED);
-        patch.hasDisclosure = true;
         break;
       default:
         fail("invalid-argument", "Unknown meeting action.");
@@ -166,7 +173,7 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
     const { scannedUid, ...changes } = patch;
     tx.update(reference, changes);
     audit(tx, who, meeting.id, data.command, {
-      ...(patch.returnReason ? { reason: patch.returnReason } : {}),
+      ...((patch.cancelReason || patch.returnReason) ? { reason: patch.cancelReason || patch.returnReason } : {}),
       ...(data.command === "meetingScan" ? { subjectUid: scannedUid } : {}),
       ...(data.command === "meetingAbsence" ? { assignment: data.assignmentId, status: data.status } : {}),
     });
@@ -191,20 +198,24 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
       audit(tx, who, record.id, data.command, review);
       return { id: record.id };
     }
+    const [historical] = await reporting.withHistoricalEligibility([meeting], tx);
     const entry = meeting.roster.find(row => row.assignmentId === record.assignmentId);
-    requireState(meeting.approvedAtMs && entry && entry.status === record.original.status &&
+    requireState(historical.roster.find(row => row.assignmentId === record.assignmentId)?.includedInAttendance !== false,
+      "This roster entry is outside the officer’s applicable appointment.");
+    requireState(meeting.approvedAtMs && entry && entry.includedInAttendance !== false && entry.status === record.original.status &&
       (entry.correctedAtMs || 0) === (record.original.correctedAtMs || 0),
     "Attendance changed after this correction was requested. Submit a new request.");
     const status = select(data.status, [...ATTENDED, ...ABSENT], "Choose the corrected attendance status.");
     requireState(status !== entry.status, "The corrected status must differ from the original.");
     const updated = { ...entry, status, correctedAtMs: clock(), correctedBy: who.uid };
-    tx.update(reference, { ...review, status: "approved", corrected: updated });
+    const revision = await reporting.touch(tx, meeting);
+    tx.update(reference, { ...review, ...revision, status: "approved", corrected: updated });
     // Prior published data remains stable until the officer responsible for disclosure publishes this independently approved revision.
     tx.update(meetingRef, {
       roster: meeting.roster.map(row => row === entry ? updated : row),
       status: "approved", lastCorrectionId: record.id, pendingCorrections: remaining,
     });
-    audit(tx, who, record.id, data.command, { ...review, original: record.original, corrected: updated });
+    audit(tx, who, record.id, data.command, { ...review, ...revision, original: record.original, corrected: updated });
     return { id: record.id };
   }
   return { update, correction };

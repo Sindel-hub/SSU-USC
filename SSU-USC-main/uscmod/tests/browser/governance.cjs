@@ -167,10 +167,13 @@ async function main() {
     await topDialog(secretaryPage).getByLabel("Synthetic other · Public Information Officer").uncheck();
     await topDialog(secretaryPage).getByLabel("Synthetic another-rep · USC Representative").uncheck();
     await click(topDialog(secretaryPage), "Create meeting");
-    await topDialog(secretaryPage).waitFor({ state: "hidden" });
-    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await topDialog(secretaryPage).waitFor({ state: "hidden" }).catch(async error => {
+      const message = await topDialog(secretaryPage).locator(".gov-status").textContent();
+      throw new Error(`Meeting creation dialog remained open: ${message}`, { cause: error });
+    });
+    await click(secretaryPage, "November council meeting");
     await click(topDialog(secretaryPage), "Open session");
-    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await click(secretaryPage, "November council meeting");
     await click(topDialog(secretaryPage), "Open QR scanner");
     await topDialog(secretaryPage).getByLabel("QR scanner input").fill("invalid-code");
     await click(topDialog(secretaryPage), "Verify officer");
@@ -210,14 +213,14 @@ async function main() {
     await click(topDialog(secretaryPage), "Close session");
 
     for (const officer of ["Synthetic second", "Synthetic representative"]) {
-      await click(find(secretaryPage, "November council meeting"), "View meeting");
+      await click(secretaryPage, "November council meeting");
       const rosterRow = topDialog(secretaryPage).getByRole("row").filter({ hasText: officer });
       await click(rosterRow, "Verify absence");
       await fill(secretaryPage, { "Private verification note": "Confidential test note." });
       await click(topDialog(secretaryPage), "Save verification");
       await secretaryPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
     }
-    await click(find(secretaryPage, "November council meeting"), "View meeting");
+    await click(secretaryPage, "November council meeting");
     await click(topDialog(secretaryPage), "Submit for approval");
 
     await click(secretaryPage, "Prepare council report");
@@ -277,7 +280,9 @@ async function main() {
     const presidentPage = await open(president, chartPath);
     await presidentPage.locator("[data-org-image]").waitFor();
     assert.ok(await presidentPage.locator("[data-org-update]").isHidden());
-    await click(find(presidentPage, "November council meeting"), "View meeting");
+    await presidentPage.getByLabel("Approval status").selectOption("review");
+    await capture(presidentPage, "president-meeting-history.png");
+    await click(presidentPage, "November council meeting");
     await click(topDialog(presidentPage), "Approve summary");
     for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
       await click(find(presidentPage, title), "Review details");
@@ -290,9 +295,19 @@ async function main() {
 
     const publisherPage = await open(pio, chartPath);
     await publisherPage.locator("[data-org-update]").waitFor({ state: "visible" });
-    await click(find(publisherPage, "November council meeting"), "Preview summary");
+    const november = page => page.locator("article.gov-section").filter({
+      has: page.getByRole("heading", { name: "November 2026", exact: true }),
+    });
+    await click(november(publisherPage), "Preview Monthly Report");
+    await topDialog(publisherPage).getByText("In Progress", { exact: true }).waitFor();
+    assert.equal(await topDialog(publisherPage).getByRole("button", { name: "Publish Monthly Report" }).count(), 0);
     assert.doesNotMatch(await topDialog(publisherPage).innerText(), /Confidential test note/);
-    await click(topDialog(publisherPage), "Publish summary");
+    await close(publisherPage);
+    f.advance(Date.parse("2026-12-01T00:00:00+08:00") - f.now);
+    await publisherPage.reload();
+    await click(november(publisherPage), "Preview Monthly Report");
+    await capture(publisherPage, "pio-monthly-preview.png");
+    await click(topDialog(publisherPage), "Publish Monthly Report");
     for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
       await click(find(publisherPage, title), "Preview record");
       await click(topDialog(publisherPage), "Publish record");
@@ -300,6 +315,9 @@ async function main() {
     await publisherPage.getByText("0 ready to publish").waitFor();
 
     await representativePage.reload();
+    await representativePage.getByLabel("Reporting period").selectOption("2026-11");
+    await representativePage.getByText("Monthly attendance rate", { exact: true }).waitFor();
+    await capture(representativePage, "officer-monthly-attendance.png");
     await click(find(representativePage, "November council meeting"), "Request correction");
     await fill(representativePage, { Reason: "A correction was requested in the browser fixture." });
     await click(topDialog(representativePage), "Save");
@@ -313,8 +331,15 @@ async function main() {
     await click(topDialog(presidentPage), "Save");
     await presidentPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
     await publisherPage.reload();
-    await click(find(publisherPage, "November council meeting"), "Preview summary");
-    await click(topDialog(publisherPage), "Publish summary");
+    await click(november(publisherPage), "Preview Monthly Report");
+    await topDialog(publisherPage).getByText("Revision Required", { exact: true }).waitFor();
+    await click(topDialog(publisherPage), "Republish Monthly Report");
+    await topDialog(publisherPage).waitFor({ state: "hidden" });
+    await publisherPage.getByText("Publication History", { exact: true }).first().click();
+    await click(publisherPage, "View November 2026 publication history");
+    await click(topDialog(publisherPage), "View revision 1");
+    await topDialog(publisherPage).getByText("33.33%", { exact: true }).first().waitFor();
+    await close(publisherPage);
     await publisherPage.getByText("0 ready to publish").waitFor();
     await publisherPage.locator(".governance-module").evaluate(node => { node.scrollTop = 0; });
     await capture(publisherPage, "governance-header.png");
@@ -340,7 +365,15 @@ async function main() {
     await close(studentPage);
     await click(studentPage, "View officer attendance");
     await topDialog(studentPage).getByRole("cell", { name: "Synthetic first" }).waitFor();
-    assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|Unnotified|Notified/);
+    assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|private note/i);
+    await topDialog(studentPage).getByLabel("Reporting period").selectOption("2026-11");
+    await topDialog(studentPage).getByText(/Based on published attendance records through/).waitFor();
+    await topDialog(studentPage).getByText("66.67%", { exact: true }).first().waitFor();
+    await capture(studentPage, "student-monthly-attendance.png");
+    await studentPage.setViewportSize({ width: 390, height: 900 });
+    assert.ok(await studentPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await capture(studentPage, "student-monthly-attendance-mobile.png");
+    await studentPage.setViewportSize({ width: 1440, height: 1050 });
     await close(studentPage);
     await studentPage.locator(".governance-module").evaluate(node => { node.scrollTop = 0; });
     await studentPage.locator("[data-governance-profile]").scrollIntoViewIfNeeded();
@@ -402,7 +435,7 @@ async function main() {
     await click(find(appointed, "President accountability test"), "Submit for review");
     await find(appointed, "President accountability test").getByText("For consolidation").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Governance roles, compact meeting roster, and legacy President appointment and submission passed with isolated synthetic accounts.");
+    console.log("Governance roles, monthly attendance publication and revision, compact meeting roster, and legacy President submission passed with isolated synthetic accounts.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));
