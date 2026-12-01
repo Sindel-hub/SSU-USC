@@ -30,3 +30,27 @@
   *:not(html):not(body)::-webkit-scrollbar-track:vertical { margin-top:16px !important; margin-bottom:16px !important; }
   *:not(html):not(body)::-webkit-scrollbar-track:horizontal { margin-left:16px !important; margin-right:16px !important; }
 }
+
+
+/* Keep every officer/admin scroll area inside its own edges. */
+html:has(> body:is(.officer-app-shell,.officer-report-page)), body:is(.officer-app-shell,.officer-report-page), body:is(.officer-app-shell,.officer-report-page) * {
+  scrollbar-width: thin;
+  scrollbar-color: #55bce9 transparent;
+}
+@supports selector(::-webkit-scrollbar) {
+  html:has(> body:is(.officer-app-shell,.officer-report-page)), body:is(.officer-app-shell,.officer-report-page), body:is(.officer-app-shell,.officer-report-page) * {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+  :is(html:has(> body:is(.officer-app-shell,.officer-report-page)),body:is(.officer-app-shell,.officer-report-page),body:is(.officer-app-shell,.officer-report-page) *)::-webkit-scrollbar {
+    width: 7px !important; height: 7px !important;
+  }
+  :is(html:has(> body:is(.officer-app-shell,.officer-report-page)),body:is(.officer-app-shell,.officer-report-page),body:is(.officer-app-shell,.officer-report-page) *)::-webkit-scrollbar,
+  :is(html:has(> body:is(.officer-app-shell,.officer-report-page)),body:is(.officer-app-shell,.officer-report-page),body:is(.officer-app-shell,.officer-report-page) *)::-webkit-scrollbar-track,
+  :is(html:has(> body:is(.officer-app-shell,.officer-report-page)),body:is(.officer-app-shell,.officer-report-page),body:is(.officer-app-shell,.officer-report-page) *)::-webkit-scrollbar-corner {
+    background: transparent !important; border: 0 !important; box-shadow: none !important;
+  }
+  :is(html:has(> body:is(.officer-app-shell,.officer-report-page)),body:is(.officer-app-shell,.officer-report-page),body:is(.officer-app-shell,.officer-report-page) *)::-webkit-scrollbar-thumb {
+    background: #55bce9 !important; border: 0 !important; border-radius: 999px !important; box-shadow: none !important;
+  }
+}

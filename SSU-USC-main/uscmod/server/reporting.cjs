@@ -72,33 +72,37 @@ function filters(input = {}) {
 }
 function createReportingHandlers({
   db,
+  requireActiveRole,
   requireOfficerPermission,
   history,
   clock = Date.now,
 }) {
-  async function rights(request) {
-    const p = await requireOfficerPermission(request, "reports.generate");
+  async function rights(request, exportReport = false) {
+    const p = exportReport
+      ? await requireOfficerPermission(request, "reports.generate")
+      : await requireActiveRole(request, ["officer", "admin"], { useOfficerProfile: true });
     const { effectiveOfficerPermissions } =
       await import("../shared/officer-permissions.js");
     const ps = effectiveOfficerPermissions(p, { legacyFullAccess: false }),
       admin = p.role === "admin" && request.auth.token.role === "admin",
       has = (permission) => admin || ps.includes(permission);
+    const canExport = has("reports.generate");
+    const complaints = canExport && (
+      has("complaints.view") || has("complaints.review") || has("complaints.report")
+    );
     return {
       profile: p,
       has,
       admin,
       allOfficers:
         admin || (p.officePosition === "President" && has("dashboard.view")),
-      events: true,
-      complaints:
-        has("complaints.view") ||
-        has("complaints.review") ||
-        has("complaints.report"),
-      complaintDetails: has("complaints.review"),
-      complaintExport: has("complaints.report"),
+      canExport,
+      complaints,
+      complaintDetails: complaints && has("complaints.review"),
+      complaintExport: canExport && has("complaints.report"),
       details: {
-        events: has("events.manage"),
-        programs: has("programs.manage"),
+        events: canExport && has("events.manage"),
+        programs: canExport && has("programs.manage"),
       },
       modules: Object.keys(MODULES).filter(
         (key) => admin || MODULES[key].some(has),
@@ -169,6 +173,8 @@ function createReportingHandlers({
         nowMs: clock(),
         actor: { uid: request.auth.uid, name: r.profile.fullName || "" },
         complaints: r.complaints,
+        complaintAnalytics: true,
+        canExport: r.canExport,
         complaintDetails: r.complaintDetails,
         complaintExport: r.complaintExport,
         attendanceDetails: r.details,
@@ -394,6 +400,39 @@ function createReportingHandlers({
           },
         };
       }
+      if (data.section === "complaint-summary") {
+        if (f.search || f.officer) fail("permission-denied", "Individual complaint filters are not authorized.");
+        // Return aggregate statistics only. Read assignment fields solely to count assigned cases.
+        const reader = db.collection("complaints").select(
+          "status", "college", "department", "studentCollege", "studentDepartment", "category",
+          "createdAt", "resolvedAt", "resolutionOutcome", "assignedOfficerUid", "assignedTo",
+          "academicYear", "semester",
+        ).orderBy("__name__");
+        const rows = [];
+        let after;
+        do {
+          const page = await (after ? reader.startAfter(after) : reader).limit(401).get();
+          for (const doc of page.docs.slice(0, 400)) {
+            const p = doc.data();
+            rows.push({
+              college: String(p.college || p.department || p.studentCollege || p.studentDepartment || ""),
+              category: String(p.category || "").slice(0, 240),
+              status: p.status || "Submitted",
+              createdAtMs: mTime(p.createdAt),
+              resolvedAtMs: mTime(p.resolvedAt),
+              resolutionOutcome: p.resolutionOutcome || "",
+              assigned: Boolean(p.assignedOfficerUid || p.assignedTo),
+              academicYear: String(p.academicYear || ""),
+              semester: String(p.semester || ""),
+            });
+          }
+          if (rows.length > 50000) fail("resource-exhausted", "The complaint analytics dataset is too large.");
+          after = page.docs.length > 400 ? page.docs[399].id : null;
+        } while (after);
+        const period = rows.filter(row => (!f.academicYear || row.academicYear === f.academicYear) &&
+          (!f.semester || row.semester === f.semester));
+        return { analytics: m.complaintAnalytics(period, f, started), nowMs: started };
+      }
       if (data.section === "complaints") {
         if (!r.complaints)
           fail(
@@ -516,6 +555,7 @@ function createReportingHandlers({
         };
       }
       if (data.section === "activities") {
+        if (!r.canExport) fail("permission-denied", "Officer activity reports are not assigned to your role.");
         if (f.officer && f.officer !== request.auth.uid && !r.allOfficers)
           fail(
             "permission-denied",
@@ -702,7 +742,7 @@ function createReportingHandlers({
       fail("invalid-argument", "Invalid reporting section.");
     },
     async reportingExportAudit(request) {
-      const r = await rights(request),
+      const r = await rights(request, true),
         data = request.data || {},
         f = filters(data.filters || {}),
         type = data.type;

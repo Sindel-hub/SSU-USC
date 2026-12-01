@@ -303,6 +303,49 @@ test("report endpoints deny students and missing reporting permissions; aggregat
     /not assigned/,
   );
 });
+test("read-only officers can filter dashboard analytics without case records or export access", async () => {
+  const f = fixture();
+  f.records.get("users/operator").officerPermissions = ["dashboard.view"];
+  f.records.set("complaints/private-case", {
+    status: "Submitted", college: "CAS", category: "Facilities", createdAt: f.now,
+    subject: "Private subject", studentName: "Private student", assignedOfficerUid: "private-officer",
+  });
+  f.records.set("complaints/other", {
+    status: "Under Review", college: "COE", category: "Services", createdAt: f.now,
+  });
+
+  const capabilities = await f.reports.reportingCapabilities(f.req("operator"));
+  assert.equal(capabilities.complaintAnalytics, true);
+  assert.equal(capabilities.complaints, false);
+  assert.equal(capabilities.canExport, false);
+
+  const read = (section, filters) => f.reports.reportingPage(f.req("operator", { section, filters }));
+  const response = await read("complaint-summary", { status: "Submitted" });
+  assert.equal(response.analytics.metrics.total, 1);
+  assert.equal(response.analytics.metrics.assigned, 1);
+  assert.equal(response.analytics.denominator, 1);
+  assert.equal(response.rows, undefined);
+  assert.doesNotMatch(JSON.stringify(response), /private-case|Private subject|Private student|private-officer/);
+  assert.equal((await read("complaint-summary", { status: "Submitted", college: "COE" })).analytics.metrics.total, 0);
+  await assert.rejects(read("complaint-summary", { search: "private" }), /not authorized/);
+  await assert.rejects(read("complaints"), /not assigned/);
+  await assert.rejects(read("activities"), /not assigned/);
+  await assert.rejects(f.reports.reportingExportAudit(f.req("operator")), /permission/);
+
+  await f.register("first");
+  for (const source of ["events", "programs"]) {
+    const eventId = "assembly";
+    if (source === "programs") {
+      f.records.set("programs/assembly", f.records.get("events/assembly"));
+      f.records.set("programs/assembly/registrations/first", f.records.get("events/assembly/registrations/first"));
+    }
+    const attendance = await f.reports.reportingPage(f.req("operator", { section: "attendance", source, eventId, phase: "registrations" }));
+    assert.equal(attendance.mayViewRecords, false);
+    assert.equal(attendance.rows.length, 1);
+    assert.equal(attendance.rows[0].fullName, undefined);
+    assert.notEqual(attendance.rows[0].studentUid, "first");
+  }
+});
 test("complaint aggregate permissions exclude subject, reference, identity, detail and attachment fields", async () => {
   const f = fixture();
   f.records.set("complaints/case", {

@@ -151,7 +151,7 @@
                                     <h1>Programs</h1>
                                 </div>
                                 <div class="hero-actions">
-                                    <button class="btn primary" type="button" id="scrollToEventFormBtn" data-rbac-permission="programs.manage" aria-controls="programFormCard" aria-expanded="false"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create program</button>
+                                    <button class="btn primary" type="button" id="scrollToEventFormBtn" data-rbac-permission="programs.manage" data-rbac-mode="hide" hidden aria-controls="programFormCard" aria-expanded="false"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create program</button>
                                     <button class="btn light" type="button" data-nav="../overview/overview.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Dashboard</button>
                                 </div>
                             </div>
@@ -162,7 +162,7 @@
                     </section>
 
                     <section class="grid-2 module-management-grid">
-                        <details class="card event-composer" id="programFormCard">
+                        <details class="card event-composer" id="programFormCard" data-rbac-permission="programs.manage" data-rbac-mode="hide" hidden>
                             <summary class="card-head module-card-head"><div class="module-card-title"><span class="module-card-icon" aria-hidden="true"><i class="fa-solid fa-calendar-plus"></i></span><h2>Create program</h2></div><span class="composer-indicator" aria-hidden="true">+</span></summary>
 
                             <form class="card-body" id="eventForm" data-rbac-permission="programs.manage">

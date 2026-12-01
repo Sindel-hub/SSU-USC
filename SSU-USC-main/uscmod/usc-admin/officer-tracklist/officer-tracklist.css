@@ -113,7 +113,11 @@ body.officer-tracklist-page .activity-search-input input:focus-visible{outline:2
 
 .officer-tracklist-overview { margin-bottom: 16px; }
 .officer-tracklist-overview .track-hero-top { display: grid; }
-.officer-tracklist-overview .track-hero-copy > h2 { margin: 0; color: #143a62; }
+body.officer-tracklist-page .officer-tracklist-overview .track-hero-copy > h2 {
+  margin: 0; color: #143a62; font-size: clamp(1.125rem, 1.45vw, 1.375rem); line-height: 1.25; letter-spacing: normal;
+}
+body.officer-tracklist-page [data-governance-personal] .gov-section h3 { font-size: 1rem; }
+body.officer-tracklist-page .officer-activity .track-card-heading h2 { font-size: 1.125rem; }
 .officer-activity .officer-tracklist-overview .track-overview-cards { margin: 16px 0 0; }
 .officer-tracklist-overview .track-hero-qr [data-qr-retry] { margin-top: 6px; }
 .officer-tracklist-overview .track-hero-qr [data-qr-retry][hidden] { display: none; }

@@ -85,7 +85,7 @@ function labelFor(permission) {
 // officer, the link remains navigable and is marked Read-only. Action controls
 // inside the destination module are still enforced separately.
 function decorateAnchor(anchor) {
-  if (!(anchor instanceof HTMLAnchorElement)) return;
+  if (!(anchor instanceof HTMLAnchorElement) || anchor.matches(".general-analytics-item[data-summary]")) return;
   const permission = permissionForOfficerHref(anchor.getAttribute("href") || "");
   if (!permission || hasOfficerPermission(permission)) return;
 
@@ -106,18 +106,18 @@ function decorateAnchor(anchor) {
 
 function applyExplicitPermissionElement(element) {
   const permission = String(element.dataset.rbacPermission || "").trim();
-  if (!permission || hasOfficerPermission(permission)) return;
+  if (!permission) return;
+  const allowed = hasOfficerPermission(permission);
+  if (element.dataset.rbacMode === "hide" && !(element instanceof HTMLAnchorElement)) {
+    element.hidden = !allowed;
+    return;
+  }
+  if (allowed) return;
 
   // Module navigation anchors stay usable in read-only mode. Explicit action
   // controls are handled below and remain disabled.
   if (element instanceof HTMLAnchorElement) {
     decorateAnchor(element);
-    return;
-  }
-
-  const mode = String(element.dataset.rbacMode || "disable").toLowerCase();
-  if (mode === "hide") {
-    element.hidden = true;
     return;
   }
 

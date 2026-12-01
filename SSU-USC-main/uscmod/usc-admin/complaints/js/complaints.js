@@ -1,4 +1,3 @@
-import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=6";
 import { COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
 import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
@@ -803,9 +802,9 @@ if (reportingRecordId && /^[\w-]{1,128}$/.test(reportingRecordId)) {
   } catch(error) { console.warn('Complaint record is unavailable for this account.',error); }
 }
 
-const complaintReportButton=document.createElement('button');complaintReportButton.type='button';complaintReportButton.className='mini-btn primary';complaintReportButton.textContent='Complaint Reports';complaintReportButton.dataset.rbacPermission='reports.generate';
+const complaintReportButton=document.createElement('button');complaintReportButton.type='button';complaintReportButton.className='mini-btn primary';complaintReportButton.textContent='Complaint Reports';
 (document.querySelector('.complaint-chart-panel')||document.querySelector('.main')).append(complaintReportButton);
 complaintReportButton.addEventListener('click', () => openComplaintReports("complaint-reports.html"));
-if (new URLSearchParams(location.search).has("analytics") && hasOfficerPermission("reports.generate")) {
+if (new URLSearchParams(location.search).has("analytics")) {
   complaintReportButton.click();
 }

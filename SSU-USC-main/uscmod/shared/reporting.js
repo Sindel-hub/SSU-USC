@@ -47,6 +47,7 @@ let caps,
   catalog = [],
   datasets = new Map(),
   complaints = [],
+  complaintSummary = null,
   activities = [],
   tab = "attendance",
   state = {},
@@ -141,6 +142,12 @@ function configure() {
     .forEach((el) =>
       el.setAttribute("aria-pressed", String(el.dataset.tab === tab)),
     );
+  if (tab === "complaints" && !caps.complaintDetails) {
+    for (const name of ["search", "officer"]) {
+      form.elements[name].closest("label").hidden = true;
+      delete state[name];
+    }
+  }
   form.elements.search.placeholder =
     tab === "complaints" ? "Reference ID or subject" : "Student ID or name";
   form.elements.search.disabled =
@@ -164,11 +171,12 @@ function configure() {
       : [...model.COMPLAINT_STATUSES, "Other"],
   );
   form.elements.status.value = state.status || "";
+  const canExport = caps.canExport !== false && (tab !== "complaints" || caps.complaintExport);
+  excelButton.closest(".report-export-footer").hidden = !canExport;
   narrativeButton.disabled = excelButton.disabled =
-    busy ||
+    !canExport || busy ||
     exporting ||
-    !dataReady ||
-    (tab === "complaints" && !caps.complaintExport);
+    !dataReady;
 }
 function table(headers, rows) {
   return `<table><thead><tr>${headers.map((h) => `<th scope="col">${esc(h)}</th>`).join("")}</tr></thead><tbody>${rows.length ? rows.map((r) => `<tr>${r.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("") : `<tr><td colspan="${headers.length}">No ${tab === "complaints" ? "complaints" : "records"} found.</td></tr>`}</tbody></table>`;
@@ -416,14 +424,10 @@ function attendance() {
     );
 }
 function complaintReport() {
-  const base = complaints.filter((r) =>
-      model.complaintMatches(r, { ...state, status: "", college: "" }),
-    ),
-    statusRows = base.filter((r) => !state.status || model.complaintStatusKey(r.status) === state.status),
-    rows = statusRows.filter((r) =>
-      model.matchesScope(r, { college: state.college }),
-    ),
-    s = model.complaintMetrics(rows, now());
+  const rows = caps.complaints ? complaints.filter(row => model.complaintMatches(row, state)) : [];
+  const analytics = caps.complaints ? model.complaintAnalytics(complaints, state, now()) : complaintSummary;
+  if (!analytics) return;
+  const s = analytics.metrics;
   exportRows = rows;
   reportOptions = { details: caps.complaintDetails };
   context = [
@@ -433,7 +437,7 @@ function complaintReport() {
   ].join(" · ");
   setOptions(
     form.elements.college,
-    statusRows.map((r) => r.college || "__missing__"),
+    analytics.departments.map(row => row.value),
     "All Departments",
   );
   form.elements.college.value = state.college || "";
@@ -444,11 +448,11 @@ function complaintReport() {
   );
   form.elements.officer.value = state.officer || "";
   if (form.elements.category) {
-    setOptions(form.elements.category, complaints.map(row => row.category || "__missing__"), "All categories");
+    setOptions(form.elements.category, analytics.availableCategories, "All categories");
     form.elements.category.value = state.category || "";
   }
   document.querySelector("#reportScope").textContent =
-    `${context}. Department share denominator: ${statusRows.length} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome. Average resolution time uses ${s.resolutionSamples} valid timestamp pairs; unavailable history is excluded.`;
+    `${context}. Department share denominator: ${analytics.denominator} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome. Average resolution time uses ${s.resolutionSamples} valid timestamp pairs; unavailable history is excluded.`;
   document.querySelector("#reportStats").innerHTML =
     card("Total complaints", num(s.total)) +
     model.COMPLAINT_STATUSES.map((k) =>
@@ -474,22 +478,19 @@ function complaintReport() {
     donut("Complaint status", chartCounts, "status") +
     bars(
       "Complaints by department",
-      model.complaintBreakdown(statusRows, "college"),
+      analytics.departments,
       "department",
     ) +
     bars(
       "Recurring categories",
-      model.complaintBreakdown(rows, "category"),
+      analytics.categories,
       "category",
     ) +
     trend("Monthly complaint activity", [
-      { label: "Submitted", rows: model.monthlyTrend(rows, "createdAtMs") },
+      { label: "Submitted", rows: analytics.submitted },
       {
         label: "Resolved (dated)",
-        rows: model.monthlyTrend(
-          rows.filter(model.complaintResolved),
-          "resolvedAtMs",
-        ),
+        rows: analytics.resolved,
       },
     ]);
   document.querySelector("#reportBreadcrumb").innerHTML =
@@ -499,9 +500,7 @@ function complaintReport() {
   if (!caps.complaintDetails) {
     document.querySelector("#reportTable").innerHTML = table(
       ["Department", "Complaints", "Share"],
-      model
-        .complaintBreakdown(rows, "college", statusRows.length)
-        .map((r) => [esc(r.label), num(r.count), pct(r.percentage)]),
+      analytics.breakdown.map((r) => [esc(r.label), num(r.count), pct(r.percentage)]),
     );
     document.querySelector("#reportPagination").innerHTML = "";
   } else
@@ -892,6 +891,11 @@ async function load(incremental = false) {
       complaintSince = r.startedAtMs ?? start;
       loaded.add("complaints");
     }
+    if (tab === "complaints" && !caps.complaints) {
+      complaintSummary = (await call("reportingPage", {
+        section: "complaint-summary", filters: state,
+      })).analytics;
+    }
     if (tab === "activities" && (!loaded.has("activities") || incremental)) {
       const start = now(),
         map = new Map(activities.map((r) => [r.id, r]));
@@ -920,6 +924,7 @@ async function load(incremental = false) {
     if (["permission-denied", "unauthenticated"].includes(error.code)) {
       datasets.clear();
       complaints = [];
+      complaintSummary = null;
       activities = [];
       loaded.clear();
     }
@@ -938,7 +943,7 @@ root.addEventListener("click", async (event) => {
     event.target
       .closest("#reportTable tbody tr")
       ?.querySelector("button[data-group],button[data-student]");
-  if (!b) return;
+  if (!b || (busy && tab === "complaints" && !caps.complaints)) return;
   if (b.dataset.tab) {
     if (busy) return;
     if(moduleScope==='complaints'&&b.dataset.tab!=='complaints')return;
@@ -963,23 +968,23 @@ root.addEventListener("click", async (event) => {
     form.elements.status.value = state.status;
     page = 0;
     save();
-    render();
+    await refreshFilteredReport();
   } else if (b.hasAttribute("data-department")) {
     state.college = b.dataset.department;
     page = 0;
     save();
-    render();
+    await refreshFilteredReport();
   } else if (b.hasAttribute("data-complaint-reset")) {
     delete state.status;
     delete state.college;
     form.elements.status.value = "";
     page = 0;
     save();
-    render();
+    await refreshFilteredReport();
   } else if (b.hasAttribute("data-complaint-status")) {
     delete state.college;
     save();
-    render();
+    await refreshFilteredReport();
   } else if (b.hasAttribute("data-page")) {
     page += Number(b.dataset.page);
     render();
@@ -1097,6 +1102,10 @@ async function studentModal(uid, eventKey) {
     if (dialog.open) history.textContent = error.message;
   }
 }
+async function refreshFilteredReport() {
+  if (tab === "complaints" && !caps.complaints) await load();
+  else render();
+}
 form.addEventListener("submit", (e) => e.preventDefault());
 let searchTimer;
 form.addEventListener("input", (e) => {
@@ -1105,7 +1114,7 @@ form.addEventListener("input", (e) => {
   searchTimer = setTimeout(
     () => {
       read();
-      render();
+      void refreshFilteredReport();
     },
     e.target.type === "search" ? 150 : 0,
   );
@@ -1139,7 +1148,7 @@ form.addEventListener("reset", (event) => {
   if (!initial && !busy) resetReportFilters();
 });
 async function generateDocument(narrative) {
-  if (exporting) return;
+  if (exporting || caps?.canExport === false || (tab === "complaints" && !caps?.complaintExport)) return;
   exporting = true;
   narrativeButton.disabled = excelButton.disabled = true;
   try {
@@ -1207,8 +1216,8 @@ try {
   caps = await call("reportingCapabilities");
   offset = caps.nowMs - Date.now();
   lastCatalogRefresh = now();
-  if (!caps.complaints)
-    document.querySelector('[data-tab="complaints"]').hidden = true;
+  if (!caps.complaints && !caps.complaintAnalytics)
+    document.querySelector('[data-tab="complaints"]')?.setAttribute("hidden", "");
   for (const source of moduleScope==='complaints'?[]:["events", "programs"])
     catalog.push(
       ...(await allPages(call, { section: "catalog", source })).rows,
@@ -1241,12 +1250,12 @@ try {
   if (saved) {
     tab =
       ["attendance", "activities", "complaints"].includes(saved.tab) &&
-      !(saved.tab === "complaints" && !caps.complaints)
+      !(saved.tab === "complaints" && !caps.complaints && !caps.complaintAnalytics)
         ? saved.tab
         : "attendance";
     state = saved.state || {};
   }
-  if(moduleScope==='complaints'){tab='complaints';state={};if(!caps.complaints)throw Error('Complaint reports are not assigned to your role.');}
+  if(moduleScope==='complaints'){tab='complaints';state={};if(!caps.complaints&&!caps.complaintAnalytics)throw Error('Complaint analytics is not assigned to your role.');}
   const selections = new Set(saved?.events || catalog.slice(0, 1).map(key));
   for (const option of eventsControl.options)
     option.selected = selections.has(option.value);

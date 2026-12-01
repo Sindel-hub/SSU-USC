@@ -419,3 +419,5 @@
   color: #344d67;
   font-size: .8125rem;
 }
+
+.report-export-footer[hidden] { display:none !important; }

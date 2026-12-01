@@ -441,11 +441,7 @@ tr:hover td{background:#f8fbfd!important}
 .admin-attachment-card.admin-image-display img{max-height:420px!important;min-height:0!important;width:100%!important;object-fit:contain!important;border-radius:9px!important;background:#fff!important}
 .complaint-list-item.is-selected{background:#eef7fc!important;border-color:#9dd8ee!important;box-shadow:0 0 0 2px rgba(23,183,232,.08)!important}
 
-/* Scrollbar */
-*{scrollbar-width:thin;scrollbar-color:#84cde6 #eef4f7}
-*::-webkit-scrollbar{width:9px;height:9px}
-*::-webkit-scrollbar-track{background:#eef4f7;border-radius:999px}
-*::-webkit-scrollbar-thumb{background:#84cde6;border-radius:999px;border:2px solid #eef4f7}
+body.officer-app-shell [data-rbac-mode="hide"][hidden] { display:none !important; }
 
 @media(max-width:1100px){
   .page{padding:10px!important}
@@ -692,13 +688,9 @@ body.officer-app-shell .main{
   display:block!important;
   overflow-y:auto!important;overflow-x:hidden!important;
   overscroll-behavior-y:auto!important;scrollbar-gutter:stable!important;
-  scrollbar-width:thin!important;scrollbar-color:#55bce9 #edf7fb!important;
   border:1px solid #e8f1f5!important;border-radius:18px!important;background:#fff!important;
   box-shadow:0 12px 28px rgba(22,81,113,.06)!important;
 }
-body.officer-app-shell .main::-webkit-scrollbar{width:9px!important}
-body.officer-app-shell .main::-webkit-scrollbar-track{background:#edf7fb!important;border-radius:999px!important}
-body.officer-app-shell .main::-webkit-scrollbar-thumb{background:#55bce9!important;border:2px solid #edf7fb!important;border-radius:999px!important}
 
 /* Dashboard-like content language */
 body.officer-app-shell .hero{

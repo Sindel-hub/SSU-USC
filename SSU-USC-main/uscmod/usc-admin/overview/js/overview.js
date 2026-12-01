@@ -24,6 +24,7 @@ const state = {
   complaints: [],
   eventRegistrations: [],
   programRegistrations: [],
+  registrationTotals: { events: new Map(), programs: new Map() },
   complaintAnalytics: { total: 0, active: 0, statuses: statusCounts(), student: 0, administrative: 0, crisis: 0 },
   signInStats: []
 };
@@ -60,26 +61,27 @@ function registrationStatus(item) {
   return { label: "Participation details", className: "info" };
 }
 
-function eventRegistrationCounts() {
+function registrationCounts(kind) {
+  if (state.feeds.registrations !== true) return state.registrationTotals[kind];
   const counts = new Map();
-  for (const item of state.eventRegistrations) {
-    if (clean(item.status, "registered").toLowerCase() !== "registered") continue;
-    const eventId = clean(item.eventId);
-    if (!eventId) continue;
-    counts.set(eventId, (counts.get(eventId) || 0) + 1);
+  const rows = kind === "events" ? state.eventRegistrations : state.programRegistrations;
+  for (const item of rows) {
+    if (clean(item.status, "registered").toLowerCase() !== "registered" || !item.activityId) continue;
+    counts.set(item.activityId, (counts.get(item.activityId) || 0) + 1);
   }
   return counts;
 }
 
-function programRegistrationCounts() {
-  const counts = new Map();
-  for (const item of state.programRegistrations) {
-    if (clean(item.status, "registered").toLowerCase() !== "registered") continue;
-    const programId = clean(item.programId);
-    if (!programId) continue;
-    counts.set(programId, (counts.get(programId) || 0) + 1);
+function registrationTotalLabel(kind) {
+  const counts = registrationCounts(kind);
+  if (state.feeds.registrations !== true) {
+    const internal = state[kind].filter(item => clean(item.registrationMode).toLowerCase() === "internal");
+    if (internal.some(item => !counts.has(item.id))) {
+      return state.feeds.registrations === "error" ? "Registration data unavailable" : "Loading registrations…";
+    }
   }
-  return counts;
+  const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+  return `${total} portal registrations`;
 }
 
 function renderToday(){ const el=document.getElementById("officerTodayLabel"); if(el) el.textContent=new Date().toLocaleDateString([], {month:"long",day:"numeric",year:"numeric"}); }
@@ -91,11 +93,11 @@ function formatCount(value) {
 
 function renderEventParticipationAnalytics() {
   refreshDashboardReport("events");
-  renderOverviewChart('event',statusBreakdown(state.events),{ready:state.feeds.events,error:state.feeds.events==='error',extra:state.feeds.registrations===true ? `${state.eventRegistrations.filter(item=>clean(item.status,'registered').toLowerCase()==='registered').length} portal registrations` : 'Registration data unavailable'});
+  renderOverviewChart('event',statusBreakdown(state.events),{ready:state.feeds.events,error:state.feeds.events==='error',extra:registrationTotalLabel("events")});
 }
 function renderProgramParticipationAnalytics() {
   refreshDashboardReport("programs");
-  renderOverviewChart('program',statusBreakdown(state.programs),{ready:state.feeds.programs,error:state.feeds.programs==='error',extra:state.feeds.registrations===true ? `${state.programRegistrations.filter(item=>clean(item.status,'registered').toLowerCase()==='registered').length} portal registrations · Status follows saved schedules` : 'Registration data unavailable'});
+  renderOverviewChart('program',statusBreakdown(state.programs),{ready:state.feeds.programs,error:state.feeds.programs==='error',extra:`${registrationTotalLabel("programs")} · Status follows saved schedules`});
 }
 function renderComplaintAnalytics() {
   const counts = state.complaintAnalytics.statuses;
@@ -116,10 +118,14 @@ function refreshDashboardReport(kind) {
   }
   if (state.feeds[kind] !== true) return;
   const registrationState = state.feeds.registrations;
-  const registrations = new Map(state[kind].map(record => [record.id, {
-    state: registrationState === true ? "ready" : registrationState === "error" ? "unavailable" : "loading",
-    records: [],
-  }]));
+  const registrations = new Map(state[kind].map(record => {
+    const count = state.registrationTotals[kind].get(record.id);
+    return [record.id, {
+      state: registrationState === true || count !== undefined ? "ready" : registrationState === "error" ? "unavailable" : "loading",
+      records: [],
+      count,
+    }];
+  }));
   const rows = kind === "events" ? state.eventRegistrations : state.programRegistrations;
   for (const row of rows) registrations.get(row.activityId)?.records.push(row);
   report.update(state[kind], registrations);
@@ -149,14 +155,43 @@ for (const card of document.querySelectorAll(".general-analytics-item[data-summa
 }
 
 function registrationSource(registrationDoc, data) {
+  const parentCollection = registrationDoc.ref?.parent?.parent?.parent?.id;
+  if (parentCollection === "programs") return "program";
+  if (parentCollection === "events") return "event";
   if (clean(data.programId)) return "program";
   if (clean(data.eventId)) return "event";
-  try {
-    const parentCollection = registrationDoc.ref?.parent?.parent?.parent?.id;
-    if (parentCollection === "programs") return "program";
-    if (parentCollection === "events") return "event";
-  } catch {}
   return "unknown";
+}
+
+let loadingRegistrationTotals = false;
+async function refreshRegistrationTotals() {
+  if (state.feeds.registrations !== "error" || loadingRegistrationTotals || document.hidden) return;
+  loadingRegistrationTotals = true;
+  try {
+    for (const kind of ["events", "programs"]) {
+      const records = state[kind].filter(item => clean(item.registrationMode).toLowerCase() === "internal");
+      const counts = new Map();
+      // Collection-group authorization can differ from reads scoped to one activity.
+      for (let start = 0; start < records.length; start += 10) {
+        await Promise.all(records.slice(start, start + 10).map(async ({ id }) => {
+          try {
+            const tally = await getCountFromServer(collection(db, kind, id, "registrations"));
+            counts.set(id, tally.data().count);
+          } catch {
+            const known = state.registrationTotals[kind].get(id);
+            if (known !== undefined) counts.set(id, known);
+          }
+        }));
+      }
+      state.registrationTotals[kind] = counts;
+    }
+    renderEventParticipationAnalytics();
+    renderProgramParticipationAnalytics();
+    renderEvents();
+    renderPrograms();
+  } finally {
+    loadingRegistrationTotals = false;
+  }
 }
 
 function bindParticipationRegistrationAnalytics() {
@@ -169,7 +204,7 @@ function bindParticipationRegistrationAnalytics() {
       const source = registrationSource(registrationDoc, data);
       if (source === "unknown") return;
       const rows = source === "program" ? programs : events;
-      rows.push({ ...data, activityId: clean(data.programId || data.eventId || registrationDoc.ref?.parent?.parent?.id) });
+      rows.push({ ...data, activityId: clean(registrationDoc.ref?.parent?.parent?.id || data.programId || data.eventId) });
     });
     state.eventRegistrations = events;
     state.programRegistrations = programs;
@@ -182,6 +217,7 @@ function bindParticipationRegistrationAnalytics() {
     state.feeds.registrations = "error";
     state.eventRegistrations = [];
     state.programRegistrations = [];
+    void refreshRegistrationTotals();
     renderEventParticipationAnalytics();
     renderProgramParticipationAnalytics();
     renderEvents();
@@ -436,12 +472,12 @@ function overviewRecordRows(records, counts, kind) {
   const today = new Date(); today.setHours(0,0,0,0);
   const upcoming = records.filter(item => { const date = getEventDate(item); return date && date >= today; }).slice(0,4);
   if (!upcoming.length) return `<div class="overview-record-empty">No upcoming ${kind}.</div>`;
-  return upcoming.map(item => `<a class="overview-record-row" href="../${kind}/${kind}.html"><time>${escapeHtml(formatDate(getEventDate(item)))}</time><strong>${escapeHtml(clean(item.title || item.name,'Untitled'))}</strong><span>${escapeHtml(formatTimeRange(item))} · ${escapeHtml(clean(item.venue || item.location,'Venue to be announced'))}</span>${kind === 'programs' ? `<span>${escapeHtml(clean(item.hostOrganization || item.organizer || item.partnerOrganization,'Host not specified'))}</span>` : ''}<small>${escapeHtml(registrationStatus(item).label)} · ${state.feeds.registrations === true ? `${counts.get(item.id) || 0} portal registrations` : state.feeds.registrations === "error" ? "Registration data unavailable" : "Loading registrations…"}</small></a>`).join('');
+  return upcoming.map(item => `<a class="overview-record-row" href="../${kind}/${kind}.html"><time>${escapeHtml(formatDate(getEventDate(item)))}</time><strong>${escapeHtml(clean(item.title || item.name,'Untitled'))}</strong><span>${escapeHtml(formatTimeRange(item))} · ${escapeHtml(clean(item.venue || item.location,'Venue to be announced'))}</span>${kind === 'programs' ? `<span>${escapeHtml(clean(item.hostOrganization || item.organizer || item.partnerOrganization,'Host not specified'))}</span>` : ''}<small>${escapeHtml(registrationStatus(item).label)} · ${state.feeds.registrations === true || counts.has(item.id) ? `${counts.get(item.id) || 0} portal registrations` : state.feeds.registrations === "error" ? "Registration data unavailable" : "Loading registrations…"}</small></a>`).join('');
 }
 function renderEvents(){
   const host=document.getElementById('officerOverviewEvents');
   if (host) {
-    host.innerHTML=overviewRecordRows(state.events,eventRegistrationCounts(),'events');
+    host.innerHTML=overviewRecordRows(state.events,registrationCounts("events"),'events');
     const today=new Date();today.setHours(0,0,0,0);
     const featured=state.events.find(item=>{const date=getEventDate(item);return date && date>=today;});
     const image=featured && clean(featured.backgroundImageUrl || featured.imageUrl || featured.eventImageUrl || featured.posterUrl);
@@ -454,12 +490,12 @@ function renderEvents(){
 }
 function renderPrograms(){
   const host=document.getElementById('officerOverviewPrograms');
-  if (host) host.innerHTML=overviewRecordRows(state.programs,programRegistrationCounts(),'programs');
+  if (host) host.innerHTML=overviewRecordRows(state.programs,registrationCounts("programs"),'programs');
 }
 
-function bindEvents(){ onSnapshot(collection(db,"events"), snap => { state.feeds.events=true;state.events=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.events.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-events]",upcomingCount); renderEvents(); renderEventParticipationAnalytics(); },()=>{state.feeds.events="error";state.events=[];setText("[data-overview-upcoming-events]",0);renderEvents();renderEventParticipationAnalytics();}); }
+function bindEvents(){ onSnapshot(collection(db,"events"), snap => { state.feeds.events=true;state.events=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.events.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-events]",upcomingCount); renderEvents(); renderEventParticipationAnalytics(); void refreshRegistrationTotals(); },()=>{state.feeds.events="error";state.events=[];setText("[data-overview-upcoming-events]",0);renderEvents();renderEventParticipationAnalytics();}); }
 
-function bindPrograms(){ onSnapshot(collection(db,"programs"), snap => { state.feeds.programs=true;state.programs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.programs.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-programs]",upcomingCount); renderPrograms(); renderProgramParticipationAnalytics(); },()=>{state.feeds.programs="error";state.programs=[];setText("[data-overview-upcoming-programs]",0);renderPrograms();renderProgramParticipationAnalytics();}); }
+function bindPrograms(){ onSnapshot(collection(db,"programs"), snap => { state.feeds.programs=true;state.programs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.programs.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-programs]",upcomingCount); renderPrograms(); renderProgramParticipationAnalytics(); void refreshRegistrationTotals(); },()=>{state.feeds.programs="error";state.programs=[];setText("[data-overview-upcoming-programs]",0);renderPrograms();renderProgramParticipationAnalytics();}); }
 
 function renderStudentSignInAnalytics(errorMessage = '') {
   const summary = summarizeStudentSignIns(state.signInStats);
@@ -660,7 +696,11 @@ bindParticipationRegistrationAnalytics();
 
 bindStudentSignInAnalytics();
 
-setInterval(() => { renderEventParticipationAnalytics(); renderProgramParticipationAnalytics(); }, 30000);
+setInterval(() => {
+  renderEventParticipationAnalytics();
+  renderProgramParticipationAnalytics();
+  void refreshRegistrationTotals();
+}, 30000);
 
 for (const [label, step] of [['Previous month',-1],['Next month',1]]) {
   document.querySelector(`.calendar-head button[aria-label="${label}"]`)?.addEventListener('click',()=>{ calendarOffset += step; renderCalendar(); });

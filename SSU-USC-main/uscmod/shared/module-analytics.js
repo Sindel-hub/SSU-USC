@@ -199,8 +199,6 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     const current = ++version;
     dialog.innerHTML = '<p role="status">Loading participation analytics…</p>';
     try {
-      if (!canGenerate())
-        throw Error("Reporting is not included in your assigned permissions.");
       const registrations = await allPages(call, registrationQuery(id));
       if (current !== version) return;
       event = registrations.event;
@@ -334,7 +332,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   function render() {
     dialog.innerHTML = `<div class="ma-charts"></div>
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
-      <footer><small>Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>`;
+      ${canGenerate() ? `<footer><small>Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>` : ""}`;
     renderCharts();
   }
 
@@ -523,6 +521,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   });
 
   async function generate(mode, button) {
+    if (!canGenerate()) return;
     const reportEvent = event;
     const custom = mode === "excel" || mode === "narrative";
     const activeRecordScope = mode === "narrative" ? narrativeFilters(recordScope) : recordScope;
