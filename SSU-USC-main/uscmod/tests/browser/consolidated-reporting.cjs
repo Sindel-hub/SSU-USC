@@ -96,8 +96,12 @@ async function run() {
     assert(await page.getByLabel("Reporting period").isVisible());
     const filters = ['[name="period"]', '[name="month"]', '#reportFilters button[type="submit"]'];
     await assertCompactControls(page, filters);
-    assert.deepEqual(await page.locator(".reports-workspace, .reports-filter-panel, .reports-panel, .reports-chart-card").evaluateAll(
-      nodes => [...new Set(nodes.map(node => getComputedStyle(node).borderTopWidth))]), ["0px"]);
+    assert.equal(await page.locator(".reports-workspace").evaluate(node => getComputedStyle(node).borderTopWidth), "0px");
+    for (const selector of [".reports-filter-panel", ".reports-overview", ".reports-context", ".reports-panel", ".reports-chart-card"]) {
+      const cards = page.locator(selector);
+      assert(await cards.count() > 0, selector);
+      assert.deepEqual(await cards.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).borderTopWidth))]), ["1px"], selector);
+    }
     assert(!await page.getByLabel("Activity type").isVisible());
     assert.equal(await page.locator(".reports-column").count(), 1);
     assert.equal(await page.locator(".reports-donut").count(), 1);
