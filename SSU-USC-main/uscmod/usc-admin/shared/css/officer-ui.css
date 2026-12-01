@@ -1415,7 +1415,7 @@ body.officer-app-shell aside.sidebar .nav-btn:hover {
   transform: none !important;
 }
 body.officer-app-shell aside.sidebar .nav-btn.active,
-body.officer-app-shell:not(.event-management-page, .program-management-page) aside.sidebar .nav-btn[href$="overview.html"] {
+body.officer-app-shell:not(.event-management-page, .program-management-page, .officer-reports-page) aside.sidebar .nav-btn[href$="overview.html"] {
   color: #fff !important;
   font-weight: 700 !important;
   background: linear-gradient(90deg, rgba(255,255,255,.12), rgba(255,255,255,.02)), rgba(20,48,85,.55) !important;
