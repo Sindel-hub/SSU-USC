@@ -252,7 +252,7 @@ async function main() {
     await representativePage.locator("#expandedOfficerQR[open] .participation-qr svg").waitFor();
     const qrDownload = representativePage.waitForEvent("download");
     await click(representativePage.locator("#expandedOfficerQR"), "Download QR Code");
-    assert.equal((await qrDownload).suggestedFilename(), "my-officer-qr.svg");
+    assert.equal((await qrDownload).suggestedFilename(), "my-officer-qr.png");
     await capture(representativePage, "officer-personal-qr.png");
     await click(representativePage.locator("#expandedOfficerQR"), "Close QR code");
     assert.equal(await representativePage.getByRole("button", { name: /Generate.*Report/ }).count(), 0);

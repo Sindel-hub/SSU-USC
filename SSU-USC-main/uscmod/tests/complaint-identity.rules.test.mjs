@@ -103,3 +103,48 @@ test("legacy anonymous complaint preserved and private", async () => {
     ),
   );
 });
+
+test("feedback photo is private to the complainant and authorized USC staff", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "complaints", "legacy", "feedbackPhotos", "proof"), { image: "synthetic" });
+    await setDoc(doc(db, "users", "reviewer"), {
+      role: "officer", isActive: true, accountStatus: "approved",
+      officerPermissionSource: "custom", officerPermissions: ["complaints.view"],
+    });
+    await setDoc(doc(db, "users", "unrelatedOfficer"), {
+      role: "officer", isActive: true, accountStatus: "approved",
+      officerPermissionSource: "custom", officerPermissions: ["events.manage"],
+    });
+  });
+  const proof = uid => doc(env.authenticatedContext(uid).firestore(), "complaints", "legacy", "feedbackPhotos", "proof");
+  await assertSucceeds(getDoc(proof("student")));
+  await assertSucceeds(getDoc(proof("reviewer")));
+  await assertFails(getDoc(proof("other")));
+  await assertFails(getDoc(proof("unrelatedOfficer")));
+  await assertFails(setDoc(proof("student"), { image: "changed" }));
+  await assertFails(setDoc(proof("reviewer"), { image: "changed" }));
+});
+
+test("legacy officer can delete proof only with its resolved case", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, "complaints", "legacy"), { studentUid: "student", status: "Resolved" });
+    await setDoc(doc(db, "complaints", "legacy", "feedbackPhotos", "proof"), { image: "synthetic" });
+    await setDoc(doc(db, "users", "caseManager"), {
+      role: "officer", isActive: true, accountStatus: "approved",
+      officerPermissionSource: "custom", officerPermissions: ["complaints.status"],
+    });
+  });
+  const db = env.authenticatedContext("caseManager").firestore();
+  const complaint = doc(db, "complaints", "legacy");
+  const photo = doc(db, "complaints", "legacy", "feedbackPhotos", "proof");
+  const photoOnly = writeBatch(db);
+  photoOnly.delete(photo);
+  await assertFails(photoOnly.commit());
+
+  const caseAndPhoto = writeBatch(db);
+  caseAndPhoto.delete(photo);
+  caseAndPhoto.delete(complaint);
+  await assertSucceeds(caseAndPhoto.commit());
+});

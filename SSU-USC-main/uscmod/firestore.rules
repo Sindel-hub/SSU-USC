@@ -481,9 +481,20 @@ service cloud.firestore {
       allow delete: if officerHasPermission("complaints.status") && resource.data.status in ["Resolved", "Closed"]
         && legacyModuleWriter("complaints.status");
 
-      // Browser-only capstone attachment storage. Files are split into bounded chunks
-      // under the complaint, so they inherit the complaint's student/officer privacy
-      // instead of depending on a Cloud Function or public storage URL.
+      // One server-written JPEG per feedback entry. Only a direct photo read is exposed.
+      match /feedbackPhotos/{photoId} {
+        allow get: if signedIn()
+          && exists(/databases/$(database)/documents/complaints/$(complaintId))
+          && ((activeProfileRole("student")
+            && get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid())
+          || officerHasPermission("complaints.view")
+          || officerHasPermission("complaints.feedback"));
+        allow delete: if legacyModuleWriter("complaints.status")
+          && get(/databases/$(database)/documents/complaints/$(complaintId)).data.status in ["Resolved", "Closed"]
+          && !existsAfter(/databases/$(database)/documents/complaints/$(complaintId));
+      }
+
+      // Student attachments are stored as bounded chunks under the same case.
       match /attachmentChunks/{chunkId} {
         allow read: if signedIn() && (
           get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid()

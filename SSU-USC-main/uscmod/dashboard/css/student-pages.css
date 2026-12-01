@@ -5215,3 +5215,19 @@ body.student-app-shell .student-module-toolbar.tracklist-toolbar h1{
     overflow:hidden !important;
   }
 }
+
+.officer-reply-content .complaint-proof-button {
+  padding: 8px 12px;
+  border: 1px solid #c2d9eb;
+  border-radius: 8px;
+  background: #edf6fd;
+  color: #205688;
+  cursor: pointer;
+}
+.officer-reply-content .complaint-proof-image {
+  display: block;
+  width: min(100%, 480px);
+  height: auto;
+  margin-top: 12px;
+  border-radius: 8px;
+}

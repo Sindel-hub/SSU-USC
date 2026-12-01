@@ -3,7 +3,7 @@ import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listIt
   options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
 import { attendanceMetrics, attendanceRate, attendanceReport, monthLabel } from "./governance-attendance-ui.js";
 import { editRecord, recordDetails } from "./governance-record-ui.js";
-import { connectTracklistQr } from "./tracklist-qr.js";
+import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
 
 const labels = [

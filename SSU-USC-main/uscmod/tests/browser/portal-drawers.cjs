@@ -13,6 +13,7 @@ async function run() {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox", "--disable-features=OverlayScrollbar"] });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 850 } });
+    page.setDefaultTimeout(7000);
     const errors = [];
     page.on("pageerror", error => { errors.push(error.message); console.error(error.message); });
     await page.addInitScript(student => {
@@ -25,6 +26,9 @@ async function run() {
       if (base === "https://www.gstatic.com")
         return route.fulfill({ contentType: "text/javascript", body: `
           export const signOut=()=>{},updatePassword=()=>{},doc=()=>{},updateDoc=()=>{},serverTimestamp=()=>null;
+          export const collection=()=>{},orderBy=()=>{},query=()=>{},limit=()=>{},where=()=>{};
+          export const getDocs=async()=>({docs:[]});
+          export const onSnapshot=(_ref, callback)=>{callback({docs:[]});return ()=>{};};
           export const getDoc=async()=>({exists:()=>true,data:()=>(${JSON.stringify(student)})});
         ` });
       if (base !== origin) return route.abort();
@@ -34,6 +38,9 @@ async function run() {
       if (url === "/shared/email-settings.js") return js("export function initializeEmailSettings(element) {element.textContent='Email preferences fixture';}");
       if (url === "/shared/institutional-email-settings.js") return js("export function initializeInstitutionalEmailSettings(element) {element.textContent='Institutional email fixture';}");
       if (/(?:auth-guard|app-config|notifications|participation-student|\/dashboard\/js\/dashboard)\.js$/.test(url)) return js("");
+      if (/^\/dashboard\/js\/(bulletin(?:-showcase)?|events(?:-section|-scroll)?|election|tracklist)\.js$/.test(url) ||
+          /^\/usc-admin\/(?:events\/js\/events|shared\/js\/(?:admin-auth|officer-rbac))\.js$/.test(url) ||
+          /^\/(?:complaint\/js\/complaints|shared\/(?:governance-ui|organization-chart-image|activity-calendar))\.js$/.test(url)) return js("");
       try {
         return route.fulfill({ contentType: types[path.extname(url)] || "application/octet-stream", body: await readFile(path.join(root, url)) });
       } catch {
@@ -110,8 +117,41 @@ async function run() {
         assert.deepEqual(await dimensions(), baseline);
       }
     }
+    await page.setViewportSize({ width: 390, height: 850 });
+    for (const [route, title] of [
+      ["/dashboard/bulletin.html", "Bulletin Board"], ["/dashboard/events.html", "Events / Programs"],
+      ["/dashboard/tracklist.html", "Student Tracklist"], ["/dashboard/organizational-chart.html", "Organizations Transparency & Accountability"],
+      ["/complaint/complaint.html", "Complaints"], ["/dashboard/handbook.html", "Student Handbook"],
+    ]) {
+      await page.goto(origin + route);
+      await menu.waitFor();
+      await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
+      await page.locator("#uscSettingsTrigger").waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, route);
+      await menu.click();
+      await sidebar.getByRole("link", { name: "Student Tracklist" }).waitFor();
+      await page.waitForFunction(() => Math.abs(document.querySelector(".student-sidebar").getBoundingClientRect().x) < 1);
+      assert.match(await page.locator(".student-sidebar").evaluate(node => getComputedStyle(node).backgroundImage), /linear-gradient/);
+      if (title === "Bulletin Board") await save("student-module-mobile-drawer.png");
+      await sidebar.getByRole("button", { name: "Close student navigation" }).click();
+      assert.equal(await menu.getAttribute("aria-expanded"), "false");
+      if (title === "Bulletin Board") {
+        await page.waitForFunction(() => getComputedStyle(document.querySelector(".student-sidebar")).visibility === "hidden");
+        await save("student-module-mobile-header.png");
+      }
+    }
+    await page.goto(origin + "/usc-admin/events/events.html");
+    await page.locator("body.officer-mobile-navigation").waitFor();
+    await page.getByRole("button", { name: "Open sidebar" }).click();
+    const officerDrawer = page.getByRole("dialog", { name: "Officer Portal" });
+    await officerDrawer.getByRole("link", { name: "Programs" }).waitFor();
+    await page.waitForFunction(() => Math.abs(document.querySelector("aside.sidebar").getBoundingClientRect().x) < 1);
+    assert.match(await officerDrawer.evaluate(node => getComputedStyle(node).backgroundImage), /linear-gradient/);
+    await save("officer-mobile-drawer.png");
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByRole("button", { name: "Open sidebar" }).getAttribute("aria-expanded"), "false");
     assert.deepEqual(errors, []);
-    console.log("Mobile toolbar and drawer, module search, and settings/profile slide and scroll stability passed.");
+    console.log("Student mobile headers and student/officer drawers, module search, and settings/profile slide and scroll stability passed.");
   } finally {
     await browser.close();
   }

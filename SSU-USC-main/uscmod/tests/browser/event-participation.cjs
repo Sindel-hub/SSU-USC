@@ -218,6 +218,61 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  if (process.argv.includes("--complaint-feedback")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push(
+      "complaints.view", "complaints.review", "complaints.classify", "complaints.status", "complaints.feedback",
+    );
+    f.records.set("complaints/proof-case", {
+      studentUid: "first", studentName: "Synthetic first", identityMode: "account",
+      complaintRef: "PROOF-01", subject: "Synthetic classroom repair", details: "A loose fixture needs repair.",
+      category: "Facilities and Infrastructure", status: "Under Review", classification: "Student Level",
+      createdAt: f.now, thread: [],
+    });
+    const review = await pageFor("operator", "/usc-admin/complaints/complaints.html");
+    await review.unroute("**/shared/security-client.js*");
+    await review.route("**/shared/security-client.js*", route => route.fulfill({
+      contentType: "text/javascript",
+      body: `import { hostedManagementCall } from "/shared/hosted-management-client.js";
+        export const callSecure = (name, input) => hostedManagementCall("officerModuleAction", {
+          module: "complaints", action: "review", recordId: input.complaintId, input, operationId: crypto.randomUUID(),
+        });`,
+    }));
+    await review.reload();
+    await review.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+    await review.getByRole("button", { name: "PROOF-01" }).click();
+    await review.locator("#detailStatus").selectOption("Resolved");
+    await review.getByRole("button", { name: "Save Review" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /proof photo/ }).waitFor();
+    await review.locator("#detailReply").fill("The fixture has been secured.");
+    await review.getByRole("button", { name: "Send Feedback" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /Attach a proof photo/ }).waitFor();
+    await review.locator("#detailFeedbackPhoto").setInputFiles({
+      name: "synthetic-proof.png", mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAYCAIAAAAzn+mLAAAAN0lEQVR4nO3OMQHAIADAMMDOJCIGq/v39GRHoiDz2Wf8ybod+BIqQkWoCBWhIlSEilARKkJFqLyT4AF1BKvk7gAAAABJRU5ErkJggg==", "base64"),
+    });
+    await review.locator(".case-feedback").screenshot({ path: path.join(output, "officer-complaint-feedback.png") });
+    await review.getByRole("button", { name: "Send Feedback" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /Feedback sent/ }).waitFor();
+    const saved = f.records.get("complaints/proof-case");
+    assert.equal(saved.status, "Resolved");
+    const { photoId } = saved.thread[0];
+    const proof = f.records.get(`complaints/proof-case/feedbackPhotos/${photoId}`);
+    assert.match(proof.image, /^\/9j\//);
+
+    const student = await pageFor("first", "/dashboard/tracklist.html", { width: 390, height: 844 });
+    await student.locator('.track-card-link[data-open-modal="trackComplaintsModal"]').click();
+    await student.locator('[data-view-complaint="proof-case"]').click();
+    await student.getByRole("button", { name: "View proof photo" }).click();
+    await student.locator(".complaint-proof-image").waitFor();
+    assert.equal(await student.locator(".complaint-proof-image").evaluate(image => image.decode().then(() => image.naturalWidth)), 48);
+    await student.locator(".officer-reply-content").screenshot({ path: path.join(output, "student-complaint-proof.png") });
+    assert.deepEqual(errors, []);
+    console.log("Complaint review requires a photo, saves it with the officer response, and shows it in the student Tracklist.");
+    return;
+  }
+
   async function checkAttendanceScanner(source, eventId) {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
     fs.mkdirSync(output, { recursive: true });
@@ -473,9 +528,35 @@ const server = http.createServer(async (req, res) => {
     .getByRole("button", { name: "Download QR Code", exact: true })
     .click();
   const download = await downloadPromise;
-  assert.equal(download.suggestedFilename(), "my-student-qr.svg");
+  assert.equal(download.suggestedFilename(), "my-student-qr.png");
+  const png = fs.readFileSync(await download.path());
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  await student.addScriptTag({ url: base + "/vendor/qr/jsQR.js" });
+  const decodedPng = await student.evaluate(async data => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height);
+    return globalThis.jsQR(pixels.data, pixels.width, pixels.height)?.data;
+  }, png.toString("base64"));
+  assert.equal(decodedPng, (await f.h.participationQR(f.req("first"))).payload);
+  await student.getByText("Save image manually", { exact: true }).click();
+  assert.ok(await student.locator(".qr-save-fallback img").isVisible());
+  if (process.argv.includes("--mobile-qr")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    await student.locator(".qr-save-fallback").screenshot({ path: path.join(output, "mobile-qr-save.png") });
+  }
   await student.keyboard.press("Escape");
   f.records.delete("complaints/qr-layout");
+  if (process.argv.includes("--mobile-qr")) {
+    assert.deepEqual(errors, []);
+    console.log("Mobile student QR downloaded as a scannable PNG, and the manual save image was visible.");
+    return;
+  }
   const events = await pageFor("first", "/dashboard/events.html");
   await events.locator('[data-participate-event="assembly"]').click();
   await events.locator('[data-register-event="assembly"]').click();
