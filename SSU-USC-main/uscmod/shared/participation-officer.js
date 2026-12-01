@@ -61,12 +61,20 @@ export function mountParticipationOfficer(source) {
   const get = (selector) =>
       dialog.querySelector(selector) || cameraDialog.querySelector(selector) || profileDialog.querySelector(selector),
     message = get('[role="status"]');
+  const video = get("video");
+  const canvas = get("canvas");
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  const videoFrames = typeof video.requestVideoFrameCallback === "function";
   let eventId = "",
     rows = [],
     next = null,
     rosterUnregistered = false,
     stream = null,
     frame = 0,
+    lastScanAt = -Infinity,
+    scanCount = 0,
+    lastQr = null,
+    missedFrames = 0,
     pending = null,
     requestVersion = 0,
     busy = false,
@@ -100,11 +108,16 @@ export function mountParticipationOfficer(source) {
   });
   function stop() {
     cameraGeneration++;
-    cancelAnimationFrame(frame);
+    if (videoFrames) video.cancelVideoFrameCallback(frame);
+    else cancelAnimationFrame(frame);
+    lastScanAt = -Infinity;
+    scanCount = 0;
+    lastQr = null;
+    missedFrames = 0;
     stream?.getTracks().forEach((track) => track.stop());
     stream = null;
-    get("video").hidden = true;
-    get("video").srcObject = null;
+    video.hidden = true;
+    video.srcObject = null;
   }
   function clearIdentity() {
     pending = null;
@@ -135,6 +148,7 @@ export function mountParticipationOfficer(source) {
   });
   get("[data-mode]").addEventListener("change", () => {
     requestVersion++;
+    lastQr = null;
     clearIdentity();
   });
   get("[data-camera]").addEventListener("change", () => {
@@ -212,6 +226,7 @@ export function mountParticipationOfficer(source) {
   get("[data-stop]").onclick = stop;
   get("[data-next]").onclick = () => {
     requestVersion++;
+    lastQr = null;
     clearIdentity();
     message.textContent = "Ready for the next student.";
   };
@@ -237,7 +252,7 @@ export function mountParticipationOfficer(source) {
       get("[data-identity]").prepend(image);
     }
   }
-  async function lookup(qr) {
+  async function lookup(qr, generation) {
     if (busy || pending || !dialog.open) return;
     const mode = get("[data-mode]").value;
     if (!mode) {
@@ -248,7 +263,7 @@ export function mountParticipationOfficer(source) {
     const version = requestVersion;
     try {
       const result = await request("participationLookup", { qr, mode });
-      if (version !== requestVersion || !dialog.open) return;
+      if (version !== requestVersion || generation !== cameraGeneration || !dialog.open) return;
       pending = result;
       renderIdentity(result, mode);
       get("[data-confirm]").hidden = false;
@@ -256,74 +271,65 @@ export function mountParticipationOfficer(source) {
       profileDialog.showModal();
       message.textContent = "Identity confirmation required.";
     } catch (error) {
-      message.textContent = error.message;
+      if (version === requestVersion && generation === cameraGeneration && dialog.open)
+        message.textContent = error.message;
     } finally {
       busy = false;
     }
   }
-  async function scanFrame(generation) {
+  function scheduleScan(generation) {
+    const scan = (now) => scanFrame(generation, now);
+    frame = videoFrames ? video.requestVideoFrameCallback(scan) : requestAnimationFrame(scan);
+  }
+  function scanFrame(generation, now) {
     if (generation !== cameraGeneration || !stream || !dialog.open) return;
     try {
-      const video = get("video"),
-        canvas = get("canvas");
-      if (
-        !busy &&
-        !pending &&
-        video.readyState >= 2 &&
-        video.videoWidth &&
-        video.videoHeight
-      ) {
-        const width = video.videoWidth,
-          height = video.videoHeight;
-        const center = Math.min(width, height, 720);
-        // Preserve small QR modules in the central area instead of shrinking the
-        // whole camera image to 640px. Also search the full frame for off-center codes.
-        const regions = [
-          [(width - center) / 2, (height - center) / 2, center, center],
-          [0, 0, width, height],
-        ];
-        let found;
-        for (const [x, y, w, h] of regions) {
-          const scale = Math.min(1, 1280 / Math.max(w, h));
-          canvas.width = Math.round(w * scale);
-          canvas.height = Math.round(h * scale);
-          const context = canvas.getContext("2d", { willReadFrequently: true });
-          context.drawImage(
-            video,
-            x,
-            y,
-            w,
-            h,
-            0,
-            0,
-            canvas.width,
-            canvas.height,
-          );
-          const pixels = context.getImageData(
-            0,
-            0,
-            canvas.width,
-            canvas.height,
-          );
-          found = globalThis.jsQR(pixels.data, pixels.width, pixels.height, {
-            inversionAttempts: "attemptBoth",
-          });
-          if (found) break;
+      if (!busy && !pending && get("[data-mode]").value && video.readyState >= 2 &&
+        now - lastScanAt >= 65 && video.videoWidth && video.videoHeight) {
+        lastScanAt = now;
+        const width = video.videoWidth, height = video.videoHeight;
+        const visibleSide = Math.min(width, height);
+        // Prioritize small codes in the center. Periodically check the whole visible square and inverted codes.
+        const wideScan = ++scanCount % 3 === 0;
+        const side = wideScan ? visibleSide : Math.min(visibleSide, 720);
+        const pixels = Math.min(side, 1024);
+        if (canvas.width !== pixels || canvas.height !== pixels) {
+          canvas.width = pixels;
+          canvas.height = pixels;
         }
-        if (found) {
-          await lookup(found.data);
-          await new Promise((resolve) => setTimeout(resolve, 1200));
+        context.drawImage(video, (width - side) / 2, (height - side) / 2, side, side, 0, 0, pixels, pixels);
+        const image = context.getImageData(0, 0, pixels, pixels);
+        const found = globalThis.jsQR(image.data, pixels, pixels, {
+          inversionAttempts: wideScan ? "attemptBoth" : "dontInvert",
+        });
+        if (found?.data) {
+          missedFrames = 0;
+          if (found.data !== lastQr) {
+            lastQr = found.data;
+            void lookup(found.data, generation);
+          }
+        } else if (lastQr && ++missedFrames >= 3) {
+          lastQr = null;
         }
       }
+      scheduleScan(generation);
     } catch (error) {
-      message.textContent =
-        "Unable to read the camera image. Stop and restart the camera.";
+      stop();
+      message.textContent = "Unable to read the camera image. Stop and restart the camera.";
       console.warn("Attendance QR frame could not be read:", error.name);
-    } finally {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      if (generation === cameraGeneration && stream && dialog.open)
-        frame = requestAnimationFrame(() => scanFrame(generation));
     }
+  }
+  async function updateCameraChoices(generation, selectedDevice) {
+    const devices = await (
+      navigator.mediaDevices.enumerateDevices?.() || Promise.resolve([])
+    ).catch(() => []);
+    if (generation !== cameraGeneration || !stream || !cameraDialog.open || !devices.length) return;
+
+    const select = get("[data-camera]");
+    select.replaceChildren(...devices.filter(device => device.kind === "videoinput")
+      .map((device, index) => new Option(device.label || `Camera ${index + 1}`, device.deviceId)));
+    const active = stream.getVideoTracks()[0]?.getSettings?.().deviceId || selectedDevice;
+    if (active && [...select.options].some(option => option.value === active)) select.value = active;
   }
   get("[data-start]").onclick = async () => {
     if (!get("[data-mode]").value) {
@@ -364,36 +370,16 @@ export function mountParticipationOfficer(source) {
         return;
       }
       stream = requestedStream;
-      const video = get("video");
       video.srcObject = stream;
       video.hidden = false;
       await video.play();
-      const devices = await (
-        navigator.mediaDevices.enumerateDevices?.() || Promise.resolve([])
-      ).catch(() => []);
-      get("[data-camera]").replaceChildren(
-        ...devices
-          .filter((device) => device.kind === "videoinput")
-          .map(
-            (device, index) =>
-              new Option(
-                device.label || `Camera ${index + 1}`,
-                device.deviceId,
-              ),
-          ),
-      );
-      const activeDevice = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
-      if (
-        activeDevice &&
-        [...get("[data-camera]").options].some(
-          (option) => option.value === activeDevice,
-        )
-      )
-        get("[data-camera]").value = activeDevice;
+      if (generation !== cameraGeneration) return;
       message.textContent =
         "Camera ready. Hold the full QR code steady near the center, with its white border visible.";
-      scanFrame(generation);
+      scheduleScan(generation);
+      void updateCameraChoices(generation, deviceId);
     } catch (error) {
+      if (generation !== cameraGeneration) return;
       stop();
       message.textContent =
         error.name === "NotAllowedError"

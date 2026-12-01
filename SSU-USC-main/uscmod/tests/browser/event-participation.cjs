@@ -218,6 +218,125 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  async function checkAttendanceScanner(source, eventId) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    const students = ["first", "second"];
+    const payloads = await Promise.all(students.map(async uid => {
+      const request = f.req(uid, { source, eventId });
+      await f.h.participationRegister(request);
+      return (await f.h.participationQR(request)).payload;
+    }));
+    const page = await pageFor("operator", `/usc-admin/${source}/${source}.html`, { width: 390, height: 844 });
+    if (source === "programs") {
+      await page.addInitScript(() => {
+        Object.defineProperty(HTMLVideoElement.prototype, "requestVideoFrameCallback", { value: undefined });
+      });
+      await page.reload();
+    }
+    let lookups = 0;
+    page.on("request", request => {
+      if (request.url().endsWith("/api/management") &&
+        request.postDataJSON()?.action === "participationLookup") lookups++;
+    });
+    await page.locator(`[data-manage-attendance="${eventId}"]`).click();
+    await page.locator("[data-scanner-tab]").click();
+    await page.locator("[data-mode]").selectOption("in");
+    await page.addScriptTag({ url: base + "/vendor/qr/qrcode.js" });
+    await page.evaluate(({ payloads, portrait }) => {
+      const width = portrait ? 1080 : 1920;
+      const height = portrait ? 1920 : 1080;
+      const cameraFrame = Object.assign(document.createElement("canvas"), { width, height });
+      const context = cameraFrame.getContext("2d");
+      globalThis.paintScannerFrame = (index, offCenter = false) => {
+        context.fillStyle = "#aaa";
+        context.fillRect(0, 0, width, height);
+        if (index == null) return;
+        const qr = globalThis.qrcode(0, "M");
+        qr.addData(payloads[index]);
+        qr.make();
+        const size = qr.getModuleCount();
+        const cell = 4, side = (size + 8) * cell;
+        const x = (width - side) / 2 + (offCenter && !portrait ? 405 : 0);
+        const y = (height - side) / 2 + (offCenter && portrait ? 405 : 0);
+        context.fillStyle = "#fff";
+        context.fillRect(x, y, side, side);
+        context.fillStyle = "#000";
+        for (let row = 0; row < size; row++)
+          for (let col = 0; col < size; col++)
+            if (qr.isDark(row, col)) context.fillRect(x + (col + 4) * cell, y + (row + 4) * cell, cell, cell);
+      };
+      globalThis.paintScannerFrame(null);
+      globalThis.decodeCalls = 0;
+      const decode = globalThis.jsQR;
+      globalThis.jsQR = (...args) => {
+        globalThis.decodeCalls++;
+        return decode(...args);
+      };
+      setInterval(() => context.clearRect(0, 0, 1, 1), 33);
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        value: async () => cameraFrame.captureStream(30),
+      });
+      Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+        value: () => new Promise(resolve => {
+          globalThis.finishDeviceList = () => resolve([{ kind: "videoinput", deviceId: "test-camera", label: "Synthetic camera" }]);
+        }),
+      });
+    }, { payloads, portrait: source === "programs" });
+
+    await page.locator("[data-start]").click();
+    const scanner = page.locator(".participation-camera-dialog");
+    const video = scanner.locator("video");
+    await scanner.getByText(/Camera ready/).waitFor();
+    await page.waitForFunction(() => globalThis.decodeCalls >= 2);
+    const checkSquare = async () => {
+      const { width, height } = await video.boundingBox();
+      assert.ok(width > 100 && Math.abs(width - height) <= 1);
+    };
+    await checkSquare();
+    await scanner.screenshot({ path: path.join(output, `${source}-scanner-square-mobile.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await checkSquare();
+    await page.evaluate(() => globalThis.paintScannerFrame(0));
+
+    const profile = page.getByRole("dialog", { name: "Confirm student identity" });
+    const first = f.records.get("users/first").fullName;
+    const second = f.records.get("users/second").fullName;
+    await profile.getByRole("heading", { name: first, exact: true }).waitFor();
+    const firstRegistration = () => f.records.get(`${source}/${eventId}/registrations/first`);
+    assert.equal(firstRegistration().timeInAtMs, undefined);
+    // The scan and lookup completed even though the delayed camera list was still unresolved.
+    assert.equal(await page.locator("[data-camera] option").count(), 0);
+    await page.evaluate(() => globalThis.finishDeviceList());
+    await page.locator("[data-camera] option").waitFor({ state: "attached" });
+    await profile.locator("[data-confirm]").click();
+    await scanner.getByRole("status").filter({ hasText: first + " — Time-in" }).waitFor();
+    assert.equal(firstRegistration().timeInOfficerUid, "operator");
+
+    const count = await page.evaluate(() => globalThis.decodeCalls);
+    await page.waitForFunction(count => globalThis.decodeCalls >= count + 6, count);
+    assert.equal(lookups, 1, "Holding the same QR in view must not start another lookup");
+    await page.evaluate(() => globalThis.paintScannerFrame(1, true));
+    await profile.getByRole("heading", { name: second, exact: true }).waitFor();
+    assert.equal(lookups, 2);
+    assert.equal(f.records.get(`${source}/${eventId}/registrations/second`).timeInAtMs, undefined);
+    await profile.locator("[data-confirm]").click();
+    await scanner.getByRole("status").filter({ hasText: second + " — Time-in" }).waitFor();
+    assert.equal(f.records.get(`${source}/${eventId}/registrations/second`).timeInOfficerUid, "operator");
+    const track = await video.evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
+    await scanner.getByLabel("Close camera scanner").click();
+    assert.equal(await track.evaluate(track => track.readyState), "ended");
+    console.log(`PASS: ${source} square scanner, nonblocking camera list, small and off-center QR detection, and consecutive confirmations.`);
+    await page.context().close();
+  }
+
+  if (process.argv.includes("--attendance-scanner")) {
+    await checkAttendanceScanner("events", "assembly");
+    await checkAttendanceScanner("programs", "service");
+    assert.deepEqual(errors, []);
+    return;
+  }
+
   async function checkComposerScroll(source, recordId, viewport) {
     const page = await pageFor("operator", `/usc-admin/${source}/${source}.html`, viewport);
     await page.unroute("**/shared/engagement-analytics.js*");

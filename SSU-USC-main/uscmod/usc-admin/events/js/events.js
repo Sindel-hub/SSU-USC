@@ -4,7 +4,7 @@ import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=centered-title-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
-import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
+import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=square-scanner-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=centered-title-1";
