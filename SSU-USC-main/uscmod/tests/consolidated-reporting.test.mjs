@@ -1,0 +1,81 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { monthPeriod, midnight, participationTotals, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
+import { consolidatedNarrative, consolidatedWorkbook } from "../shared/consolidated-reporting-export.mjs";
+import { writeNarrativePdf } from "../shared/reporting-documents.js";
+const require = createRequire(import.meta.url);
+const Excel = require("../vendor/exceljs/exceljs-4.4.0.min.js");
+const PDF = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
+const november = monthPeriod("2026-11");
+const now = midnight("2026-12-04");
+const date = midnight("2026-11-20");
+const rows = [["events", 100, 90], ["programs", 20, 10]].flatMap(([source, count, attended]) =>
+  Array.from({ length: count }, (_, i) => ({
+    uid: String(i), source, eventId: "same-id", registered: true,
+    status: i < attended ? "Completed" : "Absent", timeInAtMs: i < attended ? date : null,
+  })));
+test("combined rate is weighted, identities deduplicate across sources, and empty rates stay unavailable", () => {
+  const totals = participationTotals([...rows, rows[0]]);
+  assert.equal(totals.registered, 120);
+  assert.equal(totals.completed, 100);
+  assert.equal(totals.uniqueRegistered, 100);
+  assert.equal(totals.uniqueAttending, 90);
+  assert.equal(totals.rate.toFixed(2), "83.33");
+  assert.equal(participationTotals([]).rate, null);
+  const five = rows.slice(0, 1).flatMap(row => [1,2,3,4,5].map(eventId => ({ ...row, eventId })));
+  assert.equal(participationTotals(five).uniqueAttending, 1);
+  assert.equal(participationTotals(five).completed, 5);
+  const replacedAccount = five.map((row, index) => ({ ...row, uid: String(index), studentId: "001" }));
+  assert.equal(participationTotals(replacedAccount).uniqueAttending, 1);
+});
+test("Manila boundaries are start-inclusive, end-exclusive, including invalid date handling", () => {
+  assert.equal(new Date(november.start).toISOString(), "2026-10-31T16:00:00.000Z");
+  assert.equal(new Date(november.end).toISOString(), "2026-11-30T16:00:00.000Z");
+  assert.equal(midnight("2026-02-30"), null);
+  const candidates = [november.start - 1, november.start, november.end - 1, november.end];
+  assert.equal(complaintBalance(candidates.map((created,id) => ({ id, created, status:"Submitted" })), [],
+    { ...november, cutoff: now }).totals.received, 2);
+});
+test("complaint balance handles 10 opening, 40 received, resolved-to-closed and reopened without duplicate subtraction", () => {
+  const source = Array.from({ length: 50 }, (_, id) => ({ id, created: id < 10 ? november.start - 10 : november.start,
+    status: id < 5 || (id >= 30 && id < 35) ? "Closed" : id < 30 ? "Resolved" : "Submitted" }));
+  const history = source.slice(0,35).flatMap(({ id }) => [
+    { id, at: date, from: "Submitted", to: id < 30 ? "Resolved" : "Closed" },
+    ...(id < 5 ? [{ id, at: date + 1, from: "Resolved", to: "Closed" }] : []),
+  ]);
+  const totals = complaintBalance(source, history, { ...november, cutoff: now }).totals;
+  assert.deepEqual(totals, { opening:10, received:40, resolved:30, closed:10, closedWithoutResolution:5, reopened:0, ending:15, unknownHistory:0 });
+  history.push({ id: 6, at:date+2, from:"Resolved", to:"Under Review" });
+  source[6].status = "Under Review";
+  assert.equal(complaintBalance(source, history, { ...november, cutoff:now }).totals.reopened, 1);
+  assert.equal(complaintBalance(source, history, { ...november, cutoff:now }).totals.ending, 16);
+  history.push({ id:6, at:date+3, from:"Under Review", to:"Resolved" });
+  source[6].status = "Resolved";
+  const reResolved = complaintBalance(source, history, { ...november, cutoff:now }).totals;
+  assert.equal(reResolved.resolved, 31);
+  assert.equal(reResolved.ending, reResolved.opening + reResolved.received + reResolved.reopened - reResolved.resolved - reResolved.closedWithoutResolution);
+  source[0].status = "In Progress";
+  const incomplete = complaintBalance(source, history, { ...november, cutoff:now }).totals;
+  assert.equal(incomplete.ending, null);
+  assert.equal(incomplete.received, 40);
+});
+test("shared snapshot produces genuine PDF and XLSX with consistent totals and formula-like text cells", async () => {
+  const totals = { ...participationTotals(rows), events:1, programs:1 };
+  const dataset = {
+    report: { ...november, cutoff: now, generatedBy: "Synthetic", organization: "SSU-USC", role: "President", councilTerm: "2026-2027",
+      limits: ["Synthetic input"], filters: { type: "participation" },
+      participation: { totals, groups: { college: [], program: [], yearLevel: [], section: [] }, details: [],
+        catalog: [{ title: "=1+1", source: "events", date, completion: date, status: "Completed" }], trend: [] } },
+    metadata: { status: "Finalized", version: 1, generatedAt: now },
+  };
+  const narrative = consolidatedNarrative(dataset);
+  assert.match(narrative.sections.flat(2).join(" "), /83.33%/);
+  const pdf = await writeNarrativePdf(PDF, narrative);
+  assert.ok((await PDF.PDFDocument.load(pdf)).getPageCount());
+  const workbook = new Excel.Workbook();
+  await workbook.xlsx.load(await consolidatedWorkbook(Excel, dataset).xlsx.writeBuffer());
+  assert.equal(workbook.getWorksheet("Events and Programs").getCell("A2").value, "=1+1");
+  assert.ok(workbook.getWorksheet("General Summary").getSheetValues().some(row => row?.includes("83.33%")));
+  assert.equal(workbook.getWorksheet("Authorized Complaint Records"), undefined);
+});

@@ -120,7 +120,7 @@ async function run() {
     await page.setViewportSize({ width: 390, height: 850 });
     for (const [route, title] of [
       ["/dashboard/bulletin.html", "Bulletin Board"], ["/dashboard/events.html", "Events / Programs"],
-      ["/dashboard/tracklist.html", "Student Tracklist"], ["/dashboard/organizational-chart.html", "Organizations Transparency & Accountability"],
+      ["/dashboard/tracklist.html", "Student Tracklist"], ["/dashboard/organizational-chart.html", "Governance & Transparency"],
       ["/complaint/complaint.html", "Complaints"], ["/dashboard/handbook.html", "Student Handbook"],
     ]) {
       await page.goto(origin + route);

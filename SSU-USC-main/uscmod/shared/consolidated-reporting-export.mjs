@@ -1,0 +1,118 @@
+import { manilaDate, REPORT_LABELS } from "./consolidated-reporting-model.mjs";
+
+const period = report => `${manilaDate(report.start)} to ${manilaDate(report.end - 1)}`;
+export const count = value => value == null ? "Unavailable" : String(value);
+export const percent = value => value == null ? "No records" : value.toFixed(2) + "%";
+const timestamp = value => new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
+}).format(value);
+const dateCell = value => value == null ? null : new Date(value + 8 * 3600000);
+const rateCell = value => value == null ? null : value / 100;
+
+export function consolidatedNarrative({ report, metadata }) {
+  const title = REPORT_LABELS[report.filters.type];
+  const participation = report.participation?.totals, complaints = report.complaints?.totals, council = report.council?.totals;
+  const sections = [["I. Executive Summary", [
+    `This ${metadata.status.toLowerCase()} report covers ${period(report)} (Asia/Manila). Counts come from authorized operational records available at the cutoff.`,
+  ]]];
+  if (participation) {
+    sections.push(["II. Events and Student Participation", [
+      `The council recorded ${participation.events} events and ${participation.programs} programs with confirmed completion dates. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
+      `There were ${participation.uniqueRegistered} distinct registered students and ${participation.uniqueAttending} distinct students with completed attendance.`,
+      ...report.participation.groups.college.map(row => `${row.label}: ${row.completed} of ${row.registered} registrations completed attendance (${percent(row.rate)}).`),
+    ]]);
+  }
+  if (complaints) sections.push(["III. Complaints and Feedback", [
+    `Beginning unresolved: ${count(complaints.opening)}. New complaints received: ${complaints.received}. Resolved during the period: ${count(complaints.resolved)}. Closed: ${count(complaints.closed)}. Reopened: ${count(complaints.reopened)}. Ending unresolved: ${count(complaints.ending)}.`,
+    "Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint.",
+  ]]);
+  if (council) sections.push(["IV. Student Council Activities", [
+    `Official meetings with approved attendance: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. Officer attendance rate: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
+    `Council accomplishments: ${count(council.council)}. Officer contributions: ${count(council.officer)}. Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
+  ]]);
+  sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and contribution may describe the same underlying activity."]],
+    ["VI. Follow-up Considerations", [
+      participation?.incomplete ? "Review incomplete attendance records in Events & Programs before relying on the attendance rate for planning." : "Compare the same filters and authorized scope when reviewing prior periods.",
+      complaints?.ending > 0 ? "Review the unresolved workload in Complaints Management." : "Use the limitations to identify any incomplete source records before drawing conclusions.",
+    ]],
+    ["VII. Report Information", [...report.limits, "Reviewed by: ____________________"]]);
+  return { title, sections, departmentChart: report.participation?.groups.college || [],
+    metadata: [["Organization", report.organization], ["Period", period(report)], ["Academic year", report.academicYear || "Not recorded"],
+      ["Council term", report.councilTerm], ["Status", metadata.status], ["Version", String(metadata.version)],
+      ["Cutoff (Asia/Manila)", timestamp(report.cutoff)], ["Filters", filterText(report.filters)]],
+    preparedBy: report.generatedBy || "Not recorded", position: report.role, generated: timestamp(metadata.generatedAt) };
+}
+
+function filterText(filters) {
+  return Object.entries(filters).filter(([, value]) => value).map(([key, value]) => `${key}: ${value}`).join(", ");
+}
+
+export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
+  const book = new ExcelJS.Workbook();
+  book.creator = "Samar State University · University Student Council";
+  book.created = new Date(metadata.generatedAt);
+  function sheet(name, headers, rows, dates = [], rates = []) {
+    const page = book.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
+    page.columns = headers.map((header, i) => ({ header, width: i === 0 ? 30 : 23 }));
+    page.addRows(rows);
+    page.autoFilter = { from: { row: 1, column: 1 }, to: { row: Math.max(1, page.rowCount), column: headers.length } };
+    page.getRow(1).font = { bold: true, color: { argb: "FFFFFFFF" } };
+    page.getRow(1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF153D70" } };
+    for (const column of dates) page.getColumn(column).numFmt = "yyyy-mm-dd hh:mm";
+    for (const column of rates) page.getColumn(column).numFmt = "0.00%";
+    return page;
+  }
+  const main = [], p = report.participation, c = report.complaints, g = report.council;
+  const collective = (scope, values) => Object.entries(values).forEach(([metric, value]) => {
+    if (value == null || typeof value === "number") main.push([scope, metric, metric === "rate" ? percent(value) : value]);
+  });
+  if (p) collective("Events & Participation", p.totals);
+  if (c) collective("Complaints & Feedback", c.totals);
+  if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective("Officer Attendance", g.totals.attendance); }
+  sheet("General Summary", ["Area", "Metric", "Value"], main);
+  if (p) {
+    sheet("Events and Programs", ["Title", "Type", "Associated date", "Completion date", "Status"], p.catalog.map(row =>
+      [row.title, row.source, dateCell(row.date), row.completion ? dateCell(row.completion) : null, row.status]), [3,4]);
+    for (const [key, label] of [["college", "Department Analytics"], ["program", "Program Analytics"], ["yearLevel", "Year Analytics"], ["section", "Section Analytics"]]) {
+      sheet(label, ["Group", "Registered", "Completed", "Absent", "Incomplete", "Attendance rate"],
+        p.groups[key].map(row => [row.label, row.registered, row.completed, row.absent, row.incomplete, rateCell(row.rate)]), [], [6]);
+    }
+    if (p.details.length) sheet("Student Attendance", ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
+      p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
+        dateCell(row.timeIn), dateCell(row.timeOut), row.status]), [9,10]);
+    sheet("Monthly Participation", ["Month", "Events", "Programs", "Registrations", "Completed", "Rate"],
+      p.trend.map(row => [row.month, row.events, row.programs, row.registered, row.completed, rateCell(row.rate)]), [], [6]);
+  }
+  if (c) {
+    sheet("Complaint Summary", ["Metric", "Count"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
+    sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
+    if (c.details.length) sheet("Authorized Complaint Records", ["Record", "Department", "Received", "Status"],
+      c.details.map(row => [row.id, row.department, dateCell(row.received), row.status]), [3]);
+  }
+  if (g) {
+    if (g.totals.meetings != null) {
+      sheet("Council Meetings", ["Title", "Date", "Term", "Required", "Attended", "Notified absences", "Unnotified absences", "Rate"],
+        g.meetings.map(row => [row.title, dateCell(row.date), row.term, row.required, row.attended, row.notified, row.unnotified, rateCell(row.rate)]), [2], [8]);
+      sheet("Officer Attendance", ["Officer", "Position", "Term", "Required", "Attended", "Notified absences", "Unnotified absences", "Rate"],
+        g.officers.map(row => [row.name, row.position, row.term, row.required, row.attended, row.notified, row.unnotified, rateCell(row.rate)]), [], [8]);
+    }
+    if (g.publications?.length) sheet("Published Officer Attendance", ["Month", "Version", "Required", "Attended", "Rate"],
+      g.publications.map(row => [row.month, row.version, row.required, row.attended, rateCell(row.rate)]), [], [5]);
+    if (g.own?.length) sheet("Own Meeting Attendance", ["Title", "Date", "Status"],
+      g.own.map(row => [row.title, dateCell(row.date), row.status]), [2]);
+    for (const [kind, label] of [["council","Council Accomplishments"], ["officer","Officer Accomplishments"], ["document","Governance Documents"]]) {
+      const rows = g.records.filter(row => row.kind === kind);
+      if (rows.length) sheet(label, ["Title", "Date", "Date basis", "Category", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer", "Position"],
+        rows.map(row => [row.title, dateCell(row.date), row.basis, row.category, row.status, row.reference, row.description, row.related, row.outcome, row.officer, row.position]), [2]);
+    }
+    if (g.totals.announcements != null) sheet("Published Announcements", ["Title", "Category", "Published"],
+      g.announcements.map(row => [row.title, row.category, dateCell(row.date)]), [3]);
+    if (g.totals.surveys != null) sheet("Needs Assessment Summary", ["Title", "Close", "Date basis", "Responses"],
+      g.surveys.map(row => [row.title, dateCell(row.date), row.basis, row.responses]), [2]);
+  }
+  const info = sheet("Report Information", ["Field", "Value"], [...consolidatedNarrative({ report, metadata }).metadata,
+    ["Generated by", report.generatedBy], ["Generated (Asia/Manila)", timestamp(metadata.generatedAt)],
+    ["Revision reason", metadata.reason], ...report.limits.map(limit => ["Limitation", limit])]);
+  info.getColumn(2).width = 75;
+  return book;
+}

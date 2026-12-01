@@ -56,11 +56,11 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
     if (!active(a, clock()) || a.officerUid !== request.auth.uid || a.position !== profile.officePosition || (permission && !a.permissions?.includes(permission))) fail("permission-denied", "The officer assignment has ended, is not active yet, or does not permit this action.");
     return { ...a, assignmentId: profile.officerAssignmentId };
   }
-  function append(tx, a, { module, action, status, recordId, recordTitle = null, snapshot = null }) {
+  function append(tx, a, { module, action, status, recordId, recordTitle = null, snapshot = null, previousStatus = null }) {
     if (!a) return;
     const ref = records.doc();
     // Metadata is generated from the trusted assignment, never from browser input.
-    tx.create(ref, { assignmentId: a.assignmentId, officerUid: a.officerUid, officerName: a.officerName, position: a.position, department: a.department, administration: a.administration, module, action, status, recordId, ...(recordTitle ? { recordTitle } : {}), createdAtMs: clock(), snapshot });
+    tx.create(ref, { assignmentId: a.assignmentId, officerUid: a.officerUid, officerName: a.officerName, position: a.position, department: a.department, administration: a.administration, module, action, status, recordId, ...(recordTitle ? { recordTitle } : {}), ...(previousStatus ? { previousStatus } : {}), createdAtMs: clock(), snapshot });
     return ref.id;
   }
   async function roleIndexes(tx, profile, uid) {

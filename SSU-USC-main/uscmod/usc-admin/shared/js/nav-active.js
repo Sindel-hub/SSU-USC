@@ -36,7 +36,7 @@ const OFFICER_MODULES = [
   },
 
   {
-    name: "Organizations Transparency & Accountability",
+    name: "Governance & Transparency",
     detail: "View the council structure and published governance records",
     href: "../organizational-chart/organizational-chart.html",
     icon: "fa-users",
@@ -52,6 +52,8 @@ const OFFICER_MODULES = [
     keywords:
       "complaint complaints case cases concern concerns"
   },
+  { name: "Reports & Analytics", detail: "Consolidated operational analytics and reports",
+    href: "../reports-analytics/reports-analytics.html", icon: "fa-chart-column", keywords: "reports analytics monthly consolidated Excel PDF" },
   {
     name: "My O-Tracklists",
     detail: "Officer activity history",

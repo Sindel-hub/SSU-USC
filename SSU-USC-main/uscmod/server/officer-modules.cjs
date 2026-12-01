@@ -145,7 +145,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           if(patch.status){if(patch.status==='Resolved'){patch.resolvedAt=Timestamp.fromMillis(clock());patch.resolutionOutcome='resolved';}else if(patch.status!=='Closed'){patch.resolutionOutcome='pending';}}
           tx.update(ref, { ...patch, updatedAt: Timestamp.fromMillis(clock()) });
           // Deliberately no complaint text, student identity, classification or attachment snapshot.
-          if (patch.status) history.append(tx, a, { module: "Complaints", action: patch.status === "Resolved" ? "Resolved" : "Status updated", status, recordId: documentId });
+          if (patch.status) history.append(tx, a, { module: "Complaints", action: patch.status === "Resolved" ? "Resolved" : "Status updated", status, previousStatus: priorStatus, recordId: documentId });
           if (patch.thread) history.append(tx, a, { module: "Complaints", action: "Responded", status, recordId: documentId });
           result = { ok: true, status, classification: patch.classification || previousClassification || "" };
         } else if (["events", "programs"].includes(module) && ["publish", "update"].includes(action)) {

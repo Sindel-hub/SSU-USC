@@ -104,6 +104,19 @@ export async function writeNarrativePdf(PDFLib, narrative) {
     }
     cursor -= 5;
   }
+  if (narrative.departmentChart?.length) {
+    block("Department attendance · Registered / Completed", bold, 12, { reserved: 44 });
+    const max = Math.max(1, ...narrative.departmentChart.map(row => row.registered));
+    for (const row of narrative.departmentChart) {
+      block(`${row.label} · ${row.registered} / ${row.completed}`, regular, 10, { reserved: 20 });
+      const bar = (value, y, color) => page.drawRectangle({
+        x: margin, y, width: (width - margin * 2) * value / max, height: 4, color,
+      });
+      if (row.registered) bar(row.registered, cursor, rgb(.68, .81, .93));
+      if (row.completed) bar(row.completed, cursor - 6, rgb(.11, .34, .63));
+      cursor -= 20;
+    }
+  }
   block("Prepared by:", bold, 11, { reserved: 56 });
   block(narrative.preparedBy, regular, 11);
   block(narrative.position, regular, 11);
@@ -179,4 +192,22 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
   dialog.addEventListener("close", () => dialog.remove(), { once: true });
   document.body.append(dialog);
   dialog.showModal();
+}
+
+export async function downloadConsolidatedReport(dataset, format) {
+  const { consolidatedNarrative, consolidatedWorkbook } = await import("./consolidated-reporting-export.mjs");
+  const { metadata, report } = dataset;
+  const period = new Date(report.start + 8 * 3600000).toISOString().slice(0, 10);
+  const name = `SSU-USC-${metadata.type}-${period}-v${metadata.version}`;
+  const files = [];
+  if (format === "pdf" || format === "both") {
+    const PDFLib = await library("PDFLib", "../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
+    files.push([await writeNarrativePdf(PDFLib, consolidatedNarrative(dataset)), "application/pdf", name + ".pdf"]);
+  }
+  if (format === "excel" || format === "both") {
+    const ExcelJS = await library("ExcelJS", "../vendor/exceljs/exceljs-4.4.0.min.js");
+    files.push([await consolidatedWorkbook(ExcelJS, dataset).xlsx.writeBuffer(),
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx"]);
+  }
+  for (const file of files) download(...file);
 }
