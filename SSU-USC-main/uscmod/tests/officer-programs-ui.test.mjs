@@ -1,4 +1,4 @@
-import { classifyEngagement } from '../shared/engagement-report-model.mjs';
+import { classifyEngagement, activityCompletionOpens, STATUS_DEFINITIONS } from '../shared/engagement-report-model.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const source = fs.readFileSync(new URL('../usc-admin/programs/js/programs.js', import.meta.url), 'utf8');
 function renderer() {
   const context = {
-    classifyEngagement,
+    classifyEngagement, activityCompletionOpens, STATUS_DEFINITIONS, hasOfficerPermission: () => true, canConfirmActivity: () => true,
     recentEventsList: { innerHTML: '' }, programSearch: { value: '' },
     programStatusFilter: { value: 'all' }, programResultsCount: { textContent: '' },
     registrationCounts: new Map([['future', 3]]),
@@ -21,7 +21,7 @@ function renderer() {
 }
 const events = [
   {id:'future', title:'Leadership workshop', eventDate:'2099-01-01', venue:'University Hall', hostOrganization:'Community Partner', category:'Workshop', registrationMode:'internal'},
-  {id:'past', title:'Assembly', eventDate:'2000-01-01', venue:'Campus', category:'Assembly', registrationMode:'none'}
+  {id:'past', status:'Published', title:'Assembly', eventDate:'2000-01-01', venue:'Campus', category:'Assembly', registrationMode:'none'}
 ];
 test('program search and status combine without changing the source events or registration counts', () => {
   const c = renderer();
@@ -31,12 +31,13 @@ test('program search and status combine without changing the source events or re
   assert.doesNotMatch(c.recentEventsList.innerHTML, /Assembly/);
   assert.match(c.recentEventsList.innerHTML, /Participants \(3\)/);
   assert.equal(c.programResultsCount.textContent, '1 of 2 programs');
-  c.programStatusFilter.value = 'Completed';
+  c.programStatusFilter.value = 'Awaiting completion';
   c.renderEvents(events);
   assert.match(c.recentEventsList.innerHTML, /No matching programs/);
   c.programSearch.value = '';
   c.renderEvents(events);
   assert.match(c.recentEventsList.innerHTML, /Assembly/);
+  assert.match(c.recentEventsList.innerHTML, /data-complete-activity="past"/);
   assert.doesNotMatch(c.recentEventsList.innerHTML, /data-view-participants/);
   assert.equal(events.length, 2);
   assert.equal(c.registrationCounts.get('future'), 3);

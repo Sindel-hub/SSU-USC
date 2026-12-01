@@ -9,6 +9,7 @@ const load = () => Promise.all([
   import("../shared/event-participation-model.mjs"),
   import("../shared/governance-model.mjs"),
   import("../shared/officer-permissions.js"),
+  import("../shared/engagement-report-model.mjs"),
 ]);
 const fail = (code, message) => { throw new ServiceError(code, message); };
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -18,25 +19,35 @@ const parts = ["council", "officer", "document", "meetings", "announcements", "s
 const safeText = (value, length = 200) => typeof value === "string" ? value.slice(0, length) : "";
 const knownId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
-async function bounded(query, fields, maximum) {
+async function bounded(query, fields, maximum, include) {
   const rows = [];
-  let cursor;
+  let cursor, scanned = 0;
   do {
-    let page = query.orderBy("__name__").select(...fields).limit(Math.min(150, maximum + 1 - rows.length));
+    const limit = include ? 150 : Math.min(150, maximum + 1 - rows.length);
+    let page = query.orderBy("__name__").select(...fields).limit(limit);
     if (cursor) page = page.startAfter(cursor);
-    const limit = Math.min(150, maximum + 1 - rows.length);
     const { docs } = await page.get();
-    rows.push(...docs.map(doc => ({ ...doc.data(), id: doc.id })));
-    if (rows.length > maximum) fail("resource-exhausted", "This reporting scope exceeds its read limit. Select a shorter period or one activity.");
+    scanned += docs.length;
+    const batch = docs.map(doc => ({ ...doc.data(), id: doc.id }));
+    rows.push(...(include ? batch.filter(include) : batch));
+    if (rows.length > maximum || scanned > Math.max(maximum, 12000)) fail("resource-exhausted", "This reporting scope exceeds its read limit. Select a shorter period or one activity.");
     cursor = docs.length === limit ? docs.at(-1) : null;
   } while (cursor);
   return rows;
+}
+const missingIndex = error => (error?.code === 9 || error?.code === "failed-precondition") && /index/i.test(error.message);
+async function indexed(read, fallback) {
+  try { return await read(); }
+  catch (error) {
+    if (!missingIndex(error)) throw error;
+    return fallback();
+  }
 }
 const range = (query, field, start, end) => query.where(field, ">=", start).where(field, "<", end).orderBy(field);
 
 function createConsolidatedReportingHandler({ db, requireActiveRole, history, clock = Date.now }) {
   return async function consolidatedReport(request) {
-    const [model, reporting, eventModel, governance, permissionModel] = await load();
+    const [model, reporting, eventModel, governance, permissionModel, engagement] = await load();
     const profile = await requireActiveRole(request, ["officer", "admin"], { useOfficerProfile: true });
     const admin = profile.role === "admin" && request.auth.token.role === "admin";
     const permissions = permissionModel.effectiveOfficerPermissions(profile, { legacyFullAccess: false });
@@ -53,8 +64,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const complaints = role !== governance.ROLES.pio &&
       (!representative || Boolean(representativeDepartment)) &&
       (role !== governance.ROLES.secretary || profile.officerPermissionSource === "custom") &&
-      (has("complaints.view") || has("complaints.review"));
-    const canExport = has("reports.generate") && Boolean(admin || assignment);
+      (has("complaints.view") || has("complaints.review") || has("complaints.report"));
+    const canExport = has("reports.generate");
     const scope = {
       actor, role, assignment: assignment?.assignmentId || "", term: assignment?.administration || "",
       participation: true, complaints, representativeDepartment,
@@ -71,7 +82,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const data = request.data || {};
     const action = data.action || "preview";
     const reports = db.collection("reporting_consolidated").doc(actor).collection("versions");
-    if (action === "capabilities") return { canExport, canFinalize: Boolean(president && canExport) };
+    if (action === "capabilities") return { canExport, canFinalize: Boolean(president && canExport && (admin || assignment)) };
     if (action === "history") {
       const historyPage = await reports.orderBy("generatedAt", "desc").limit(50).get();
       return { rows: historyPage.docs.flatMap(row => {
@@ -137,6 +148,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const inRange = (value, from = start, until = observedEnd) => value >= from && value < until;
     const periodDay = value => model.midnight(value) || 0;
     const stamp = value => eventModel.milliseconds(value) || 0;
+    const audit = (name, fields, from, until, max) => {
+      const source = db.collection("officer_records").where("module", "==", name);
+      return indexed(() => bounded(range(source, "createdAtMs", from, until), fields, max),
+        () => bounded(source, fields, max, row => inRange(row.createdAtMs, from, until)));
+    };
     const result = { filters: filter, start, end, cutoff, organization: "Samar State University · University Student Council",
       councilTerm: scope.term || "Not recorded", academicYear: academicSettings?.academicYear &&
         model.midnight(academicSettings.academicYearStartDate) !== null && start >= model.midnight(academicSettings.academicYearStartDate) &&
@@ -156,7 +172,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (enabled.participation) result.participation = await unavailable("Events & Participation", async () => {
       const sources = filter.source ? [filter.source] : ["events", "programs"];
       const fields = ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt", "timeOutClosesAtMs",
-        "registrationMode", "participationVersion", "registrationOpensAtMs", "registrationClosesAtMs"];
+        "registrationMode", "participationVersion", "registrationOpensAtMs", "registrationClosesAtMs", "startTime", "endTime"];
       let activities = [];
       for (const source of sources) {
         const collection = db.collection(source);
@@ -171,19 +187,21 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       }
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
-      let rows = [], missingCompletion = 0;
+      let rows = [];
       for (const event of activities) {
-        if (!["Published", "Archived", "Completed", "Cancelled"].includes(event.status)) continue;
+        const status = safeText(event.status).trim().toLowerCase();
+        const cancelled = status === "cancelled" || status === "canceled";
+        if (!cancelled && !["published", "archived", "completed"].includes(status)) continue;
         const date = periodDay(event.eventDate || event.archivedEventDate);
-        const completion = ["Completed", "Archived"].includes(event.status) ? stamp(event.completedAtMs || event.completedAt) : 0;
-        if (!completion && date && inRange(date) && ["Completed", "Archived", "Published"].includes(event.status) && date + day <= cutoff) missingCompletion++;
-        const association = completion || date;
+        const recorded = !cancelled ? stamp(event.completedAtMs || event.completedAt) : 0;
+        const association = recorded || date;
         if (!inRange(association)) continue;
-        catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association, completion,
-          status: completion && completion <= cutoff ? "Completed" : event.status === "Cancelled" ? "Cancelled" :
-            date > cutoff ? "Scheduled" : stamp(event.timeOutClosesAtMs) > cutoff ? "Ongoing" : "Completion unverified" });
-        if (event.status === "Cancelled") continue;
-        const registrations = await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
+        const scheduledEnd = engagement.activityScheduleEnd({ ...event, eventDate: event.eventDate || event.archivedEventDate });
+        const scheduledComplete = scheduledEnd != null && scheduledEnd <= cutoff;
+        const completion = recorded || (status === "completed" ? date : 0);
+        const basis = recorded ? "Recorded completion" : completion ? "Saved Completed status" :
+          scheduledComplete && !cancelled ? "Awaiting officer confirmation" : "";
+        const registrations = cancelled ? [] : await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
           ["uid", "studentUid", "academicSnapshot", "studentId", "fullName", "college", "department", "program", "yearLevel", "section",
             "registeredAtMs", "registeredAt", "timeInAtMs", "timeOutAtMs", "attendanceClosesAtMs", "schemaVersion"], 1600);
         if (rows.length + registrations.length > 6500) fail("resource-exhausted", "Narrow the scope to at most 6,500 registration records.");
@@ -192,13 +210,17 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           timeInAtMs: row.timeInAtMs != null && row.timeInAtMs <= cutoff ? row.timeInAtMs : null,
           timeOutAtMs: row.timeOutAtMs != null && row.timeOutAtMs <= cutoff ? row.timeOutAtMs : null,
         })).filter(row => stamp(row.registeredAtMs || row.registeredAt) && stamp(row.registeredAtMs || row.registeredAt) <= cutoff), cutoff, false);
+        catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association,
+          completion: recorded, conducted: Boolean(completion), basis,
+          status: cancelled ? "Cancelled" : completion ? "Completed" : scheduledComplete ? "Awaiting completion" :
+            date > cutoff ? "Scheduled" : "Ongoing" });
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
         rows.push(...sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
           .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status })));
       }
-      if (missingCompletion) limitation("Some activities have elapsed schedules without a recorded completion date. They are excluded from conducted totals.", true);
-      const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.completion && inRange(item.completion, from, until)).length;
-      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), ...model.participationTotals(rows) };
+      if (catalog.some(item => item.status === "Awaiting completion")) limitation("Activities awaiting officer confirmation appear separately. Conducted totals include recorded completions and existing saved Completed statuses.");
+      const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
+      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), awaitingCompletion: catalog.filter(item => item.status === "Awaiting completion").length, ...model.participationTotals(rows) };
       if (totals.pending || rows.some(item => item.status === "Checked In")) limitation("Some student attendance records are still provisional.", true);
       const groups = Object.fromEntries(model.ACADEMIC_LEVELS.map(field => [field, model.participationGroups(rows, field)]));
       const details = rows.filter(row => scope[row.source + "Details"]).map(row => ({
@@ -216,43 +238,59 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (enabled.complaints) result.complaints = await unavailable("Complaints & Feedback", async () => {
       const collection = db.collection("complaints");
       const cases = scope.representativeDepartment ? collection.where("studentDepartment", "==", scope.representativeDepartment) : collection;
-      const [source, logs] = await Promise.all([
-        bounded(cases.where("createdAt", "<", new Date(observedEnd)).orderBy("createdAt"),
-          ["createdAt", "status", "studentDepartment", "department", "updatedAt"], 2200),
-        bounded(db.collection("officer_records").where("module", "==", "Complaints").where("createdAtMs", "<=", now).orderBy("createdAtMs"),
-          ["action", "status", "recordId", "createdAtMs", "previousStatus"], 3000),
-      ]);
+      const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "updatedAt", "resolvedAt",
+        "resolutionOutcome", "assignedOfficerUid", "assignedTo", "category"];
+      const current = observedEnd === now + 1;
+      const source = current ? await bounded(cases, fields, 2200, row => stamp(row.createdAt) <= now)
+        : await indexed(() => bounded(cases.where("createdAt", "<", new Date(observedEnd)).orderBy("createdAt"), fields, 2200),
+        () => bounded(cases, fields, 2200, row => stamp(row.createdAt) < observedEnd && stamp(row.createdAt) > 0));
+      const logs = await unavailable("Complaint transition history", () => audit("Complaints",
+        ["action", "status", "recordId", "createdAtMs", "previousStatus"], 0, now + 1, 3000));
       const rows = source.map(row => ({ id: row.id, created: stamp(row.createdAt), status: row.status || "Submitted",
-        department: safeText(row.studentDepartment || row.department) || "Not recorded", updated: stamp(row.updatedAt) }))
+        department: safeText(row.college || row.department || row.studentCollege || row.studentDepartment) || "Not recorded", updated: stamp(row.updatedAt),
+        resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
+        category: safeText(row.category) }))
         .filter(row => !filter.college || row.department === filter.college);
-      const transitions = logs.filter(row => ["Status updated", "Resolved"].includes(row.action))
+      const transitions = (logs || []).filter(row => ["Status updated", "Resolved"].includes(row.action))
         .map(row => ({ id: row.recordId, at: row.createdAtMs, to: row.status, from: row.previousStatus }));
-      const balance = (from, until) => model.complaintBalance(rows, transitions, { start: from, end: until, cutoff: now });
+      const balance = (from, until) => model.complaintBalance(rows, transitions, { start: from, end: until, cutoff: now, historyComplete: logs !== null });
       const { totals, counts, rows: atCutoff } = balance(start, observedEnd);
-      if (totals.unknownHistory) limitation("Complaint histories are incomplete. Status totals, transitions, and unresolved balances are unavailable. Detail rows only show verifiable cases.", true);
+      // The operational module computes a current snapshot from complaint documents.
+      // Closed historical periods use reconstructed statuses only.
+      if (totals.unknownHistory) limitation(current
+        ? "Complaint transition history is incomplete. The current complaint snapshot is available. Historical transitions and unresolved balances are unavailable."
+        : "Complaint histories are incomplete. Status totals, transitions, and unresolved balances are unavailable. Detail rows only show verifiable cases.", true);
+      const visible = (current ? rows : atCutoff).map(row => ({ ...row, received: row.received ?? row.created }));
+      const selected = visible.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
+      const metrics = current ? reporting.complaintMetrics(selected.map(row => ({ ...row, createdAtMs: row.created })), now) : null;
+      const currentSummary = metrics ? { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate, assigned: metrics.assigned, unassigned: metrics.unassigned } : null;
       const byDepartment = new Map();
-      for (const row of atCutoff.filter(row => !filter.complaintStatus || row.status === filter.complaintStatus)) {
+      for (const row of selected) {
         const key = row.department + "::" + row.status;
         if (!byDepartment.has(key)) byDepartment.set(key, { department: row.department, status: row.status, count: 0 });
         byDepartment.get(key).count++;
       }
       if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
-      return { totals, counts, departments: [...byDepartment.values()], details: scope.complaintDetails ? atCutoff
-        .filter(row => !filter.complaintStatus || row.status === filter.complaintStatus) : [],
+      return { totals, counts: metrics?.counts || counts, currentSummary,
+        departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, department, status, received }) =>
+          ({ id, department, status, received })) : [],
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...balance(from, until).totals })) };
     }); else if (type === "general") limitation("Complaints & Feedback is restricted.");
 
     if (enabled.council) result.council = await unavailable("Student Council Activities", async () => {
       const include = part => !filter.council || filter.council === part;
       const term = query => scope.term ? query.where("term", "==", scope.term) : query;
+      const byDate = (source, fields, max) => indexed(() => bounded(rangeDay(source, "date"), fields, max),
+        () => bounded(source, fields, max, row => inRange(periodDay(row.date))));
       const recordFields = ["kind", "title", "date", "category", "outcome", "status", "term", "approvedAtMs", "publishedAtMs",
         "ownerUid", "ownerName", "ownerPosition", "assignmentId", "reference", "publicDescription", "related"];
       let records = [], meetings = [], officers = [], own = [], publications = [], announcements = [], surveys = [];
       if (["council", "officer", "document"].some(include)) {
         const source = term(db.collection("governance_records"));
         records = (await Promise.all([
-          bounded(rangeDay(source, "date"), recordFields, 500),
-          bounded(range(source, "publishedAtMs", start, observedEnd), recordFields, 500),
+          byDate(source, recordFields, 500),
+          indexed(() => bounded(range(source, "publishedAtMs", start, observedEnd), recordFields, 500),
+            () => bounded(source, recordFields, 500, row => inRange(row.publishedAtMs))),
         ])).flat();
         records = [...new Map(records.map(row => [row.id, row])).values()];
         if (scope.internalGovernance && records.some(row => row.status === "review" && include(row.kind))) limitation("Some council records are awaiting approval.", true);
@@ -272,20 +310,24 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           .filter(row => inRange(row.date));
       }
       if (include("meetings") && scope.internalGovernance) {
-        const raw = await bounded(rangeDay(term(db.collection("governance_meetings")), "date"),
+        const raw = await byDate(term(db.collection("governance_meetings")),
           ["date", "title", "status", "approvedAtMs", "roster", "term", "meetingType", "startsAtMs"], 250);
         const sessions = await attendanceReporting({ db, clock }, {}, governance).withHistoricalEligibility(raw);
         if (sessions.some(row => row.status !== "cancelled" && row.status !== "scheduled" && !governance.isFinalized(row))) limitation("Some meeting attendance is awaiting approval.", true);
         const finalized = sessions.filter(row => row.approvedAtMs <= now && inRange(periodDay(row.date)) && governance.isFinalized(row));
-        officers = governance.attendanceTotals(finalized).officers;
+        officers = governance.attendanceTotals(finalized.map(meeting => ({ ...meeting, roster: meeting.roster.map(entry => ({
+          ...entry, name: safeText(entry.name) || "Name not recorded", position: safeText(entry.position) || "Position not recorded",
+        })) }))).officers;
         meetings = finalized.map(row => ({
           title: safeText(row.title), date: periodDay(row.date), term: safeText(row.term),
           ...governance.attendanceCounts(governance.requiredRoster(row)),
         })).filter(row => inRange(row.date));
       } else if (include("meetings") && scope.term) {
-        const months = await bounded(db.collection("governance_attendance_months").where("term", "==", scope.term)
-          .where("month", ">=", startDate.slice(0, 7)).where("month", "<=", endDate.slice(0, 7)).orderBy("month"),
-          ["month", "hasPublication", "publishedVersion"], 14);
+        const monthSource = term(db.collection("governance_attendance_months"));
+        const firstMonth = startDate.slice(0, 7), lastMonth = endDate.slice(0, 7);
+        const monthFields = ["month", "hasPublication", "publishedVersion"];
+        const months = await indexed(() => bounded(monthSource.where("month", ">=", firstMonth).where("month", "<=", lastMonth)
+          .orderBy("month"), monthFields, 14), () => bounded(monthSource, monthFields, 14, row => row.month >= firstMonth && row.month <= lastMonth));
         for (const month of months) {
           if (!month.hasPublication || !Number.isSafeInteger(month.publishedVersion)) continue;
           const saved = (await db.doc(`governance_attendance_months/${month.id}/publications/${month.publishedVersion}`).get()).data();
@@ -293,9 +335,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           publications.push({ month: month.month, version: month.publishedVersion, ...governance.combineAttendance(saved.officers || []) });
         }
         if (representative) {
-          const sessions = await bounded(rangeDay(term(db.collection("governance_meetings"))
-            .where("requiredUids", "array-contains", actor), "date"),
-            ["date", "title", "status", "approvedAtMs", "roster", "startsAtMs", "term"], 150);
+          const ownSource = db.collection("governance_meetings").where("requiredUids", "array-contains", actor);
+          const ownFields = ["date", "title", "status", "approvedAtMs", "roster", "startsAtMs", "term"];
+          const sessions = await indexed(() => byDate(term(ownSource), ownFields, 150),
+            () => bounded(ownSource, ownFields, 150, row => row.term === scope.term && inRange(periodDay(row.date))));
           const historical = await attendanceReporting({ db, clock }, {}, governance).withHistoricalEligibility(sessions);
           own = historical.filter(row => row.approvedAtMs <= now && governance.isFinalized(row) && inRange(periodDay(row.date)))
             .flatMap(row => governance.requiredRoster(row).filter(entry => entry.uid === actor && entry.assignmentId === scope.assignment)
@@ -303,18 +346,23 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         }
         limitation("Internal council attendance is restricted. Published attendance is shown in full-month versions.");
       } else if (include("meetings")) limitation("Internal officer attendance is restricted.");
+      let announcementsAvailable = true;
       if (include("announcements")) {
-        const posts = await bounded(range(db.collection("announcement_drafts"), "publishedAtMs", start, observedEnd), ["content.title", "content.category", "publishedAtMs", "status"], 500);
-        announcements = posts.filter(row => row.status === "published").map(row => ({
+        const posts = await unavailable("Council announcements", () => bounded(range(db.collection("announcement_drafts"),
+          "publishedAtMs", start, observedEnd), ["content.title", "content.category", "publishedAtMs", "status"], 500));
+        announcementsAvailable = posts !== null;
+        announcements = (posts || []).filter(row => row.status === "published").map(row => ({
           title: safeText(row.content?.title), category: safeText(row.content?.category), date: row.publishedAtMs,
         }));
         limitation("Announcement figures use dated publication workflow records. Earlier publications may be missing.");
       }
+      let surveyHistoryAvailable = true;
       if (include("surveys") && scope.surveys) {
-        const audits = await bounded(range(db.collection("officer_records").where("module", "==", "Needs Assessment"),
-          "createdAtMs", start, observedEnd), ["createdAtMs", "action", "recordId"], 500);
+        const audits = await unavailable("Needs Assessment closing history", () => audit("Needs Assessment",
+          ["createdAtMs", "action", "recordId"], start, observedEnd, 500));
+        surveyHistoryAvailable = audits !== null;
         const closed = new Map();
-        for (const row of audits) {
+        for (const row of (audits || []).sort((a, b) => a.createdAtMs - b.createdAtMs)) {
           if (row.action === "Survey close" && knownId(row.recordId) && !closed.has(row.recordId)) closed.set(row.recordId, row.createdAtMs);
         }
         if (closed.size) {
@@ -334,8 +382,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           council: include("council") ? recordRows.filter(row => row.kind === "council").length : null,
           officer: include("officer") ? recordRows.filter(row => row.kind === "officer").length : null,
           documents: include("document") ? recordRows.filter(row => row.kind === "document").length : null,
-          announcements: include("announcements") ? periodRows(announcements).length : null,
-          surveys: scope.surveys && include("surveys") ? periodRows(surveys).length : null };
+          announcements: include("announcements") && announcementsAvailable ? periodRows(announcements).length : null,
+          surveys: scope.surveys && include("surveys") && surveyHistoryAvailable ? periodRows(surveys).length : null };
       };
       return { totals: totals(start, observedEnd), records, meetings, officers, own, publications, announcements, surveys,
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...totals(from, until) })) };
@@ -347,7 +395,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const canSave = canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
       enabled.complaints && enabled.council && scope.complaintExport && scope.internalGovernance)) &&
       (!enabled.complaints || scope.complaintExport);
-    const canFinalize = canSave && president && end <= now && !incomplete;
+    const canFinalize = canSave && president && (admin || assignment) && end <= now && !incomplete;
     const manifest = db.collection("reporting_consolidated").doc(actor).collection("scopes").doc(key);
     const previous = (await manifest.get()).data();
     const changed = previous?.finalized === true && previous.signature !== signature;

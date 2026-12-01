@@ -79,6 +79,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
     async officerModuleAction(request) {
       await requireActiveRole(request, ["officer"], { useOfficerProfile: true });
       const { module, action, input = {}, recordId, operationId, sourceCollection } = request.data || {};
+      if (action === "complete" && !recordId) fail("Select an activity to complete.");
       if (module === "announcements" && action === "publish") throw new ServiceError("failed-precondition", "Save a draft and complete content review before publishing.");
       const permission = Object.hasOwn(permissions, module) && permissions[module];
       if (!permission) fail("Unsupported officer module.");
@@ -148,6 +149,29 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           if (patch.status) history.append(tx, a, { module: "Complaints", action: patch.status === "Resolved" ? "Resolved" : "Status updated", status, previousStatus: priorStatus, recordId: documentId });
           if (patch.thread) history.append(tx, a, { module: "Complaints", action: "Responded", status, recordId: documentId });
           result = { ok: true, status, classification: patch.classification || previousClassification || "" };
+        } else if (["events", "programs"].includes(module) && action === "complete") {
+          const ref = db.doc(`${module}/${documentId}`);
+          const activity = (await tx.get(ref)).data();
+          if (!activity || activity.officerArchived || !["Published", "Completed"].includes(activity.status)) {
+            throw new ServiceError("failed-precondition", "Only a published activity can be marked complete.");
+          }
+          const { activityCompletionOpens, timestampMillis } = await import("../shared/engagement-report-model.mjs");
+          const saved = timestampMillis(activity.completedAtMs ?? activity.completedAt);
+          if (saved > 0 || activity.status === "Completed") {
+            result = { id: documentId, completedAtMs: saved, unchanged: true };
+          } else {
+            const now = clock();
+            const opens = activityCompletionOpens(activity);
+            if (opens === null || now < opens) {
+              throw new ServiceError("failed-precondition", "Wait until the activity has ended and its attendance windows have closed.");
+            }
+            // Keep publication state separate so the activity stays visible in student history.
+            tx.update(ref, { completedAtMs: now, updatedAt: Timestamp.fromMillis(now),
+              activityAttribution: { ...activity.activityAttribution, completed: actorAttribution(a, now) } });
+            history.append(tx, a, { module: module === "events" ? "Events" : "Programs", action: "Completed", status: "completed",
+              recordId: documentId, recordTitle: activity.title || null });
+            result = { id: documentId, completedAtMs: now };
+          }
         } else if (["events", "programs"].includes(module) && ["publish", "update"].includes(action)) {
           const ref = db.doc(`${module}/${documentId}`);
           const existing = await tx.get(ref);

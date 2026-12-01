@@ -71,6 +71,10 @@ export function hasOfficerPermission(permission) {
   return !permission || permissions.has(permission);
 }
 
+export function canConfirmActivity(permission) {
+  return role === "officer" && hasOfficerPermission(permission);
+}
+
 export function requireOfficerPermission(permission, message = "") {
   if (hasOfficerPermission(permission)) return true;
   const definition = permissionDefinition(permission);

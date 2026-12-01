@@ -114,6 +114,31 @@ test('announcement archive/delete/restore retain the original immutable snapshot
   assert.ok(f.records.has('archived_announcements/post')); assert.equal(f.reports().length, 5);
   assert.equal(f.reports().find(r=>r.status==='published').snapshot.content, 'Preserved text');
 });
+test('authorized officers confirm each activity once after the schedule and attendance close', async () => {
+  const f = historyFixture();
+  await f.assign('first', 'Public Information Officer');
+  const close = Date.parse('2026-12-01T19:00:00+08:00');
+  const activity = { status:'Published', eventDate:'2026-12-01', startTime:'08:00', endTime:'18:00', timeOutClosesAtMs:close };
+  for (const module of ['events', 'programs']) f.records.set(module + '/test-activity', { ...activity });
+  const complete = (module, operationId, uid = 'first') => f.h.officerModuleAction(f.req(uid,
+    { module, action:'complete', recordId:'test-activity', operationId }));
+  f.advance(close - f.now - 1);
+  await assert.rejects(complete('events', 'too-early'), { code:'failed-precondition' });
+  await assert.rejects(complete('events', 'unauthorized', 'other'), { code:'permission-denied' });
+  f.advance(close - f.now);
+  for (const module of ['events', 'programs']) {
+    const result = await complete(module, 'complete-' + module);
+    assert.equal(result.completedAtMs, close);
+    assert.deepEqual(await complete(module, 'complete-' + module), result);
+    f.advance(1000);
+    assert.equal((await complete(module, 'retry-' + module)).completedAtMs, close);
+    const stored = f.records.get(module + '/test-activity');
+    assert.equal(stored.activityAttribution.completed.name, 'Synthetic first');
+    assert.equal(stored.status, 'Published');
+    f.advance(-1000);
+  }
+  assert.equal(f.reports().filter(row => row.action === 'Completed').length, 2);
+});
 test('events and programs publish with server attribution and preserve registrations when archived', async () => {
   const f = historyFixture(); await f.assign('first', 'Public Information Officer');
   for (const module of ['events', 'programs']) {

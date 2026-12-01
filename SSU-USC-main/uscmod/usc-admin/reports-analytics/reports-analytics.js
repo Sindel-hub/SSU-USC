@@ -23,7 +23,7 @@ function displayMetrics(parent, metrics, names = {}) {
   for (const [key, value] of Object.entries(metrics)) {
     if (value && typeof value === "object") continue;
     const item = element("div", null, "reports-metric");
-    item.append(element("span", names[key] || label(key)), element("strong", key === "rate" ? percent(value) : count(value)));
+    item.append(element("span", names[key] || label(key)), element("strong", ["rate", "verifiedResolutionRate"].includes(key) ? percent(value) : count(value)));
     layout.append(item);
   }
   parent.append(layout);
@@ -180,7 +180,7 @@ function initialize() {
         .map(row => ({ value: row.source + "/" + row.id, label: label(row.source) + " · " + row.title + " · " + date(row.date) })));
       for (const field of ACADEMIC_LEVELS) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
       const node = panel("Events & Participation");
-      displayMetrics(node, p.totals, { events: "Events conducted", programs: "Programs conducted", rate: "Completed attendance rate" });
+      displayMetrics(node, p.totals, { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation", scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" });
       const level = lastFilters.yearLevel ? "section" : lastFilters.program ? "yearLevel" : lastFilters.college ? "program" : "college";
       node.append(element("h3", `${label(level)} · Registered / Completed`));
       chart(node, p.groups[level], { compare: true, keys: ["registered", "completed"], choose: tab === "participation" ? row => {
@@ -190,7 +190,7 @@ function initialize() {
       } : null });
       if (tab !== "general") {
         node.append(element("h3", "Activities"));
-        table(node, ["Title", "Type", "Associated date", "Status"], p.catalog.map(row => [row.title, label(row.source), date(row.date), row.status]));
+        table(node, ["Title", "Type", "Associated date", "Status", "Status basis"], p.catalog.map(row => [row.title, label(row.source), date(row.date), row.status, row.basis]));
         if (p.details.length) {
           node.append(element("h3", "Individual student attendance"));
           table(node, ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"], p.details.map(row =>
@@ -212,7 +212,8 @@ function initialize() {
       if (tab === "complaints" || type() === "complaints") fill(controls.college, [...new Set(c.departments.map(row => row.department))]);
       const node = panel("Complaints & Feedback");
       displayMetrics(node, c.totals, { opening: "Beginning unresolved", ending: "Ending unresolved" });
-      node.append(element("h3", "Known statuses at cutoff"));
+      node.append(element("h3", c.currentSummary ? "Current complaint snapshot through cutoff" : "Known statuses at cutoff"));
+      if (c.currentSummary) displayMetrics(node, c.currentSummary, { total: "Total complaints" });
       displayMetrics(node, c.counts);
       if (tab !== "general") {
         node.append(element("h3", "Department breakdown"));

@@ -1,3 +1,4 @@
+import { timestampMillis } from "./engagement-report-model.mjs";
 import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
 import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=centered-title-1";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
@@ -600,14 +601,11 @@ function activityReport() {
     "All Departments",
   );
   form.elements.college.value = state.college || "";
-  const conducted = chosen.filter(
-      (e) =>
-        e.status === "Completed" ||
-        (filtered.rows.some(
-          (r) => r.eventId === e.id && r.timeInAtMs != null,
-        ) &&
-          now() >= participationWindow(e).outClose),
-    ),
+  const conducted = chosen.filter((event) => {
+      const completed = timestampMillis(event.completedAtMs ?? event.completedAt);
+      return event.status === "Completed" ||
+        (["Published", "Archived"].includes(event.status) && completed > 0 && completed <= now());
+    }),
     upcoming = chosen.filter((e) => participationWindow(e).inOpen > now()),
     ongoing = chosen.filter((e) => {
       const w = participationWindow(e);
@@ -651,7 +649,7 @@ function activityReport() {
   });
   reportOptions.completionTrend = completionTrend;
   document.querySelector("#reportScope").textContent =
-    `${caps.allOfficers ? "Authorized council-wide" : "Your own"} audit activities only. Conducted events require recorded attendance after the window closes or an explicit Completed status. Missing historical audit entries are unavailable. All cards, charts, records and exports use the selected activity scope. Officer filters include events and cases with recorded activity or assignment by that officer. A specific event selection excludes unrelated complaint and other activity records. Historical records without matching term or department metadata are excluded when those filters are selected.`;
+    `${caps.allOfficers ? "Authorized council-wide" : "Your own"} audit activities only. Conducted activities require an officer confirmation or a saved Completed status. Missing historical audit entries are unavailable. All cards, charts, records and exports use the selected activity scope. Officer filters include events and cases with recorded activity or assignment by that officer. A specific event selection excludes unrelated complaint and other activity records. Historical records without matching term or department metadata are excluded when those filters are selected.`;
   document.querySelector("#reportStats").innerHTML =
     card("Conducted events / programs", num(conducted.length)) +
     card("Upcoming", num(upcoming.length)) +

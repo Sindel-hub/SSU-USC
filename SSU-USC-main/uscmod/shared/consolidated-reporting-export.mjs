@@ -17,13 +17,14 @@ export function consolidatedNarrative({ report, metadata }) {
   ]]];
   if (participation) {
     sections.push(["II. Events and Student Participation", [
-      `The council recorded ${participation.events} events and ${participation.programs} programs with confirmed completion dates. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
+      `The council recorded ${participation.events} events and ${participation.programs} programs conducted. Awaiting officer confirmation: ${count(participation.awaitingCompletion ?? participation.scheduleCompleted)}. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
       `There were ${participation.uniqueRegistered} distinct registered students and ${participation.uniqueAttending} distinct students with completed attendance.`,
       ...report.participation.groups.college.map(row => `${row.label}: ${row.completed} of ${row.registered} registrations completed attendance (${percent(row.rate)}).`),
     ]]);
   }
   if (complaints) sections.push(["III. Complaints and Feedback", [
     `Beginning unresolved: ${count(complaints.opening)}. New complaints received: ${complaints.received}. Resolved during the period: ${count(complaints.resolved)}. Closed: ${count(complaints.closed)}. Reopened: ${count(complaints.reopened)}. Ending unresolved: ${count(complaints.ending)}.`,
+    ...(report.complaints.currentSummary ? [`Current complaint snapshot through cutoff includes ${report.complaints.currentSummary.total} cases, with a verified resolution rate of ${percent(report.complaints.currentSummary.verifiedResolutionRate)}.`] : []),
     "Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint.",
   ]]);
   if (council) sections.push(["IV. Student Council Activities", [
@@ -71,8 +72,8 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
   if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective("Officer Attendance", g.totals.attendance); }
   sheet("General Summary", ["Area", "Metric", "Value"], main);
   if (p) {
-    sheet("Events and Programs", ["Title", "Type", "Associated date", "Completion date", "Status"], p.catalog.map(row =>
-      [row.title, row.source, dateCell(row.date), row.completion ? dateCell(row.completion) : null, row.status]), [3,4]);
+    sheet("Events and Programs", ["Title", "Type", "Associated date", "Completion date", "Status", "Status basis"], p.catalog.map(row =>
+      [row.title, row.source, dateCell(row.date), row.completion ? dateCell(row.completion) : null, row.status, row.basis]), [3,4]);
     for (const [key, label] of [["college", "Department Analytics"], ["program", "Program Analytics"], ["yearLevel", "Year Analytics"], ["section", "Section Analytics"]]) {
       sheet(label, ["Group", "Registered", "Completed", "Absent", "Incomplete", "Attendance rate"],
         p.groups[key].map(row => [row.label, row.registered, row.completed, row.absent, row.incomplete, rateCell(row.rate)]), [], [6]);
@@ -84,7 +85,11 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
       p.trend.map(row => [row.month, row.events, row.programs, row.registered, row.completed, rateCell(row.rate)]), [], [6]);
   }
   if (c) {
-    sheet("Complaint Summary", ["Metric", "Count"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
+    sheet("Complaint Summary", ["Metric", "Value"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
+    if (c.currentSummary) sheet("Current Complaint Snapshot", ["Metric", "Value"], [
+      ["Total complaints", c.currentSummary.total], ["Verified resolution rate", percent(c.currentSummary.verifiedResolutionRate)],
+      ["Assigned", c.currentSummary.assigned], ["Unassigned", c.currentSummary.unassigned],
+    ]);
     sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
     if (c.details.length) sheet("Authorized Complaint Records", ["Record", "Department", "Received", "Status"],
       c.details.map(row => [row.id, row.department, dateCell(row.received), row.status]), [3]);
