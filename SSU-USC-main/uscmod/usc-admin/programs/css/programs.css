@@ -420,18 +420,12 @@ body.program-management-page .hero-title p{margin-top:5px}
 body.program-management-page .hero-tag{
   display:inline-flex;align-items:center;gap:6px;background:#fff;border-color:#d6e2ef;box-shadow:0 5px 12px rgba(33,76,115,.045)
 }
-body.program-management-page .hero-actions .btn,
 body.program-management-page .row-actions .mini-btn,
 body.program-management-page .event-item-controls .mini-btn,
 body.program-management-page .event-participants-head .mini-btn,
 body.program-management-page .event-upload-box .mini-btn{
   display:inline-flex;align-items:center;justify-content:center;gap:7px;
 }
-body.program-management-page .hero-actions .btn{
-  min-height:40px;padding:10px 14px;border-radius:11px;box-shadow:0 6px 15px rgba(27,69,108,.07)
-}
-body.program-management-page .hero-actions .btn.primary{background:linear-gradient(135deg,#176b88,#2196ad)}
-body.program-management-page .hero-actions .btn.light{background:#fff}
 
 body.program-management-page .side-panel{
   border-color:#d8e5f0;background:linear-gradient(180deg,#fff,#f8fbfe);box-shadow:0 10px 26px rgba(27,69,108,.055)

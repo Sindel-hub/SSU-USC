@@ -267,6 +267,8 @@ const server = http.createServer(async (req, res) => {
           (link) => getComputedStyle(link).backgroundImage), "none");
         assert.equal(await page.locator("[data-activity-mode][aria-current=page]").innerText(), noun);
         assert.equal(await page.locator(".officer-activity-dialogs").count(), 1);
+        assert.equal(await page.locator(".event-workspace-header .hero-actions").count(), 0);
+        assert.equal(await page.locator(".event-workspace-header [data-activity-mode]").count(), 2);
         const subscriptions = await page.evaluate(() => globalThis.TEST_FEED_SUBSCRIPTIONS);
         assert.equal(subscriptions[mode], 1);
         assert.ok(Object.entries(subscriptions).every(([key, value]) =>
@@ -371,7 +373,7 @@ const server = http.createServer(async (req, res) => {
     for (const fixture of fixtures) {
       await page.locator('[data-activity-mode="' + fixture.mode + '"]').click();
       await assertMode(page, fixture);
-      await page.locator("#scrollToEventFormBtn").click();
+      await page.locator(".event-composer > summary").click();
       const form = page.locator("#eventForm");
       const title = "Browser activity in " + fixture.noun;
       await form.locator("#eventTitle").fill(title);
@@ -703,12 +705,6 @@ const server = http.createServer(async (req, res) => {
 
     await summary.click();
     await resetScroll();
-    await page.locator("#scrollToEventFormBtn").click();
-    await waitForForm();
-    assert.deepEqual(await measurePage(), expanded);
-
-    await summary.click();
-    await resetScroll();
     await page.locator(`[data-record-id="${recordId}"] [data-toggle-card-actions]`).click();
     await page.locator(`[data-edit-event="${recordId}"]`).click();
     await waitForForm();
@@ -723,7 +719,7 @@ const server = http.createServer(async (req, res) => {
       await checkComposerScroll(source, recordId, viewport);
     }
   }
-  console.log("PASS: Create, Edit, and native form expansion keep the footer at the page end in Events and Programs.");
+  console.log("PASS: Opening Create and Edit forms keeps the footer at the page end in Events and Programs.");
   assert.deepEqual(errors, []);
   if (process.argv.includes("--composer-scroll")) return;
 
@@ -1048,7 +1044,7 @@ const server = http.createServer(async (req, res) => {
   await dialog.getByLabel("Close attendance").click();
   assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
   await officer.setViewportSize({ width: 1440, height: 1000 });
-  await officer.locator("#scrollToEventFormBtn").click();
+  await officer.locator(".event-composer > summary").click();
   const form = officer.locator("#eventForm");
   await form.locator("#eventTitle").fill("Browser Published Assembly");
   await form

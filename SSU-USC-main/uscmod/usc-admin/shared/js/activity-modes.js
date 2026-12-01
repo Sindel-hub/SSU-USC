@@ -37,7 +37,7 @@ function prepareView(page, mode) {
     if (key === mode) link.setAttribute("aria-current", "page");
     navigation.append(link);
   }
-  root.querySelector(".hero-actions").after(navigation);
+  root.querySelector(".event-workspace-header").append(navigation);
   return { root, portal };
 }
 

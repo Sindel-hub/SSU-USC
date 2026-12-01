@@ -55,7 +55,6 @@ export function mountActivityWorkspace(root, portal) {
   const eventImagePreview = byId("eventImagePreview");
   const publishEventBtn = byId("publishEventBtn");
   const clearEventBtn = byId("clearEventBtn");
-  const scrollToEventFormBtn = byId("scrollToEventFormBtn");
 
   const upcomingEventCountEl = byId("upcomingEventCount");
   const publishedEventCountEl = byId("publishedEventCount");
@@ -718,16 +717,6 @@ export function mountActivityWorkspace(root, portal) {
   });
 
   clearEventBtn?.addEventListener("click", resetEventForm);
-
-  composer?.addEventListener("toggle", () => {
-    scrollToEventFormBtn?.setAttribute("aria-expanded", String(composer.open));
-  });
-
-  scrollToEventFormBtn?.addEventListener("click", () => {
-    if (savingRecord) return;
-    if (editingEventId) resetEventForm();
-    revealActivityComposer(composer, eventTitleInput);
-  });
 
   window.addEventListener("beforeunload", releaseEventImageObjectUrl);
 

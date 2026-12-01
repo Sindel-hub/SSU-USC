@@ -19,7 +19,6 @@ body.event-management-page .module-stat-card {
 body.event-management-page .module-stat-icon { box-shadow:none !important; width:34px; height:34px; flex:0 0 34px; border-radius:10px; font-size:15px; background:#eff5fc; color:#315e98; }
 body.event-management-page .stat-label { color:var(--event-muted) !important; font-size:12px !important; line-height:1.4; }
 body.event-management-page .stat-value { color:var(--event-ink) !important; font-size:26px !important; margin-top:4px; }
-body.event-management-page .hero-actions { margin:0 !important; gap:8px; flex-wrap:wrap; }
 body.event-management-page .module-management-grid { display:grid !important; grid-template-columns:minmax(0,1fr) !important; gap:20px !important; }
 body.event-management-page .module-management-grid > .card { border:1px solid var(--event-border) !important; border-radius:16px !important; box-shadow:0 4px 18px #233e6010 !important; padding:0 !important; }
 body.event-management-page .module-card-head { padding:18px 22px !important; background:#fff !important; gap:12px; }
@@ -169,8 +168,6 @@ body.event-management-page .event-participants-head h2 { margin:6px 0 0; line-he
 body.event-management-page .event-participant-status { border-radius:6px; font-size:11px; }
 @media(max-width:600px) {
   body.event-management-page .hero-title { gap:16px; margin-bottom:20px !important; }
-  body.event-management-page .hero-actions { width:100%; }
-  body.event-management-page .hero-actions .primary { flex:1; }
   body.event-management-page .event-list-toolbar { padding:12px; gap:10px; }
   body.event-management-page .event-form-section { grid-template-columns:minmax(0,1fr); padding-top:16px; }
   body.event-management-page .event-registration-config { padding:14px; }
