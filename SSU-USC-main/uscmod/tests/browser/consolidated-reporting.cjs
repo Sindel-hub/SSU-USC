@@ -59,6 +59,15 @@ const server = http.createServer(async (req, res) => {
     res.end();
   }
 });
+async function assertCompactControls(page, selectors, aligned = true) {
+  const controls = await page.evaluate(selectors => selectors.map(selector => {
+    const node = document.querySelector(selector);
+    const bounds = node.getBoundingClientRect();
+    return { height: bounds.height, bottom: bounds.bottom, fontSize: getComputedStyle(node).fontSize };
+  }), selectors);
+  assert(controls.every(control => control.height === 36 && control.fontSize === "14px"), JSON.stringify(controls));
+  if (aligned) assert(Math.max(...controls.map(control => control.bottom)) - Math.min(...controls.map(control => control.bottom)) <= 1);
+}
 async function run() {
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   origin = "http://127.0.0.1:" + server.address().port;
@@ -85,6 +94,10 @@ async function run() {
     await page.evaluate(() => globalThis.finishReportAuth(true));
     await page.getByText("83.33%", { exact: true }).first().waitFor();
     assert(await page.getByLabel("Reporting period").isVisible());
+    const filters = ['[name="period"]', '[name="month"]', '#reportFilters button[type="submit"]'];
+    await assertCompactControls(page, filters);
+    assert.deepEqual(await page.locator(".reports-workspace, .reports-filter-panel, .reports-panel, .reports-chart-card").evaluateAll(
+      nodes => [...new Set(nodes.map(node => getComputedStyle(node).borderTopWidth))]), ["0px"]);
     assert(!await page.getByLabel("Activity type").isVisible());
     assert.equal(await page.locator(".reports-column").count(), 1);
     assert.equal(await page.locator(".reports-donut").count(), 1);
@@ -110,8 +123,24 @@ async function run() {
     await page.getByRole("heading", { name: "Officer attendance", exact: true }).waitFor();
     await page.getByRole("button", { name: "General Analytics", exact: true }).click();
     await page.getByRole("heading", { name: "Participation by month" }).waitFor();
+    await page.getByRole("button", { name: "Report Generation", exact: true }).click();
+    await assertCompactControls(page, ['[name="type"]', ...filters]);
+    assert(!await page.getByLabel("Start date").isVisible());
+    assert(!await page.getByLabel("End date (exclusive)").isVisible());
+    assert(!await page.getByLabel("Revision reason").isVisible());
+    await assertCompactControls(page, ["#reportFormat", "#reportGenerate"]);
+    const checkbox = await page.locator("#reportFinalize").boundingBox();
+    const format = await page.locator("#reportFormat").boundingBox();
+    assert.equal(checkbox.width, 16);
+    assert.equal(checkbox.height, 16);
+    assert(Math.abs(checkbox.y + 8 - (format.y + 18)) <= 1, JSON.stringify({ checkbox, format,
+      inline: await page.locator(".reports-inline").boundingBox() }));
+    if (process.env.SSU_REPORTS_GENERATION_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_GENERATION_SCREENSHOT });
+    await page.getByRole("button", { name: "General Analytics", exact: true }).click();
+    await page.getByRole("heading", { name: "Participation by month" }).waitFor();
     await page.setViewportSize({ width: 390, height: 840 });
     await page.waitForFunction(() => document.querySelector(".officer-reference-sidebar").getBoundingClientRect().right <= 0);
+    await assertCompactControls(page, filters, false);
     if (process.env.SSU_REPORTS_MOBILE_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_MOBILE_SCREENSHOT });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.getByRole("button", { name: "Report Generation", exact: true }).click();
