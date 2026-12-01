@@ -1,9 +1,8 @@
-/* Student Bulletin Board only: a compact, glass-framed announcement showcase. */
+/* Student Bulletin Board carousel geometry and controls. */
 body.student-app-shell .bulletin-page-main {
   container: student-bulletin / inline-size;
   justify-content: safe center;
   padding: 24px 0 !important;
-  background: linear-gradient(145deg, #f4fbff, #edf8fc 52%, #f9fcff);
   height: auto !important;
   min-height: 0;
   overflow: hidden !important;
@@ -32,25 +31,6 @@ body.student-app-shell .bulletin-page-main .bulletin-carousel {
   padding: 0 24px 48px;
   isolation: isolate;
 }
-body.student-app-shell .bulletin-page-main .bulletin-carousel::before,
-body.student-app-shell .bulletin-page-main .bulletin-carousel::after {
-  content: "";
-  position: absolute;
-  z-index: 3;
-  top: 0;
-  bottom: 48px;
-  width: 48px;
-  pointer-events: none;
-  background: linear-gradient(90deg, #f0f9ffcc, #ffffff65 65%, #ffffff08);
-  -webkit-backdrop-filter: blur(7px) saturate(115%);
-  backdrop-filter: blur(7px) saturate(115%);
-  border-left: 1px solid #ffffffd9;
-  box-shadow: inset 10px 0 18px #ffffff50;
-  -webkit-mask-image: linear-gradient(90deg, #000 60%, transparent);
-  mask-image: linear-gradient(90deg, #000 60%, transparent);
-}
-body.student-app-shell .bulletin-page-main .bulletin-carousel::before { left: 0; }
-body.student-app-shell .bulletin-page-main .bulletin-carousel::after { right: 0; transform: scaleX(-1); }
 body.student-app-shell .bulletin-page-main .bulletin-carousel-viewport {
   width: 100%;
   box-sizing: border-box;
@@ -72,14 +52,9 @@ body.student-app-shell .bulletin-page-main .bulletin-page-card {
   max-height: none;
   min-height: 0;
   border-radius: 16px;
-  border: 1px solid #dcebf2;
-  box-shadow: 0 8px 24px #215b7d12, 0 2px 5px #215b7d06;
-  transition: box-shadow .2s, border-color .2s;
 }
 body.student-app-shell .bulletin-page-main .bulletin-page-card:hover {
   transform: none;
-  border-color: #a8d7e9;
-  box-shadow: 0 12px 30px #215b7d20;
 }
 body.student-app-shell .bulletin-page-main .bulletin-page-image {
   flex: 0 0 52%;
@@ -163,8 +138,6 @@ body.student-app-shell .bulletin-page-main .bulletin-carousel-dot.active::before
 body.student-app-shell .bulletin-page-main .is-static .bulletin-page-feed { justify-content: center; }
 body.student-app-shell .bulletin-page-main .is-single .bulletin-page-card { flex-basis: min(100%, 360px); width: min(100%, 360px); }
 body.student-app-shell .bulletin-page-main .is-static { padding-bottom: 0; }
-body.student-app-shell .bulletin-page-main .is-static::before,
-body.student-app-shell .bulletin-page-main .is-static::after { bottom: 0; width: 24px; }
 body.student-app-shell .bulletin-page-main :is(.page-loading, .bulletin-empty) { box-sizing: border-box; min-height: 300px; display: grid; place-items: center; padding: 32px; font-size: 14px; }
 body.student-app-shell .bulletin-page-main :is(button, [tabindex]):focus-visible { outline: 3px solid #216bb0; outline-offset: -3px; }
 .bulletin-carousel-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -174,14 +147,10 @@ body.student-app-shell .bulletin-page-main :is(button, [tabindex]):focus-visible
 @container student-bulletin (max-width: 620px) {
   body.student-app-shell .bulletin-page-main .bulletin-carousel { --bulletin-visible: 1; --bulletin-gap: 16px; padding: 0 8px 56px; }
   body.student-app-shell .bulletin-page-main .bulletin-carousel-viewport { padding: 10px 12px 18px; }
-  body.student-app-shell .bulletin-page-main .bulletin-carousel::before,
-  body.student-app-shell .bulletin-page-main .bulletin-carousel::after { width: 24px; bottom: 56px; }
   body.student-app-shell .bulletin-page-main .bulletin-carousel-arrow { top: auto; bottom: 0; height: 44px; transform: none; }
   body.student-app-shell .bulletin-page-main .bulletin-carousel-arrow:hover { transform: none; }
   body.student-app-shell .bulletin-page-main .bulletin-carousel-dots { max-width: calc(100% - 128px); }
   body.student-app-shell .bulletin-page-main .is-static { padding-bottom: 0; }
-  body.student-app-shell .bulletin-page-main .is-static::before,
-  body.student-app-shell .bulletin-page-main .is-static::after { bottom: 0; }
 }
 @media (max-width: 820px) {
   body.student-app-shell .bulletin-page-main { padding: 16px 0 !important; }
