@@ -28,7 +28,7 @@ test("Bulletin Board and Events expose viewing but disable management for unassi
   assert.match(announcementsJs, /data-delete-announcement=.*data-rbac-permission="bulletin\.manage"/);
 
   assert.match(eventsHtml, /id="eventForm" data-rbac-permission="events\.manage"/);
-  assert.match(eventsHtml, /id="scrollToEventFormBtn"[^>]*data-rbac-permission="events\.manage"/);
+  assert.match(eventsHtml, /id="eventFormCard"[^>]*data-rbac-permission="events\.manage"[^>]*data-rbac-mode="hide"/);
   assert.match(eventsJs, /data-delete-event=.*data-rbac-permission="events\.manage"/);
 });
 

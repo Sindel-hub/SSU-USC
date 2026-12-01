@@ -108,7 +108,8 @@ function setActiveSidebarLink() {
       const linkUrl = new URL(link.getAttribute("href"), window.location.href);
       const linkPath = normalizePath(linkUrl.pathname);
 
-      const active = currentPath === linkPath;
+      const active = currentPath === linkPath || (link.hasAttribute("data-activity-home") &&
+        currentPath === normalizePath(new URL("../programs/programs.html", linkUrl).pathname));
       link.classList.toggle("active", active);
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -778,6 +779,9 @@ function bindOfficerModuleSearch() {
   }
 
   /* Direct mobile + desktop interaction */
+  results.addEventListener("click", (event) => {
+    if (event.target.closest(".officer-search-result")) results.hidden = true;
+  });
   input.addEventListener("focus", renderResults);
   input.addEventListener("click", renderResults);
   input.addEventListener("input", renderResults);
@@ -794,7 +798,7 @@ function bindOfficerModuleSearch() {
       matches.length
     ) {
       event.preventDefault();
-      window.location.href = matches[0].href;
+      results.querySelector(".officer-search-result")?.click();
     }
   });
 
@@ -859,3 +863,5 @@ bindNotificationBell();
   sync();
   new MutationObserver(sync).observe(root, { attributes: true, attributeFilter: ['class'] });
 })();
+
+document.addEventListener("usc-activity-mode-change", setActiveSidebarLink);

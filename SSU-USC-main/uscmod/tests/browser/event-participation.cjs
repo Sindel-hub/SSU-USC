@@ -9,7 +9,8 @@ const {
 } = require("../helpers/participation-fixture.cjs");
 const { createManagementHTTPHandler } = require("../../server/http.cjs");
 const f = participationFixture(),
-  root = path.resolve(__dirname, "../..");
+  root = process.env.USC_ACTIVITY_BASELINE_ROOT || path.resolve(__dirname, "../..");
+const activityModesTest = process.argv.includes("--activity-modes");
 const delta = Date.now() - f.now;
 f.advance(delta);
 for (const key of ["events/assembly", "programs/service"]) {
@@ -38,7 +39,7 @@ const types = {
   ".svg": "image/svg+xml",
 };
 const firebaseModule = `export const auth={currentUser:{uid:globalThis.TEST_UID,getIdToken:async()=>globalThis.TEST_UID,getIdTokenResult:async()=>({claims:{role:globalThis.TEST_UID==='operator'?'officer':'student'}})}},db={},appCheck=null,functions={};`;
-const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),collectionGroup=(_, name)=>({path:name}),documentId=()=>"__name__",query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);return {docs:(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row))};}export function onSnapshot(ref,...args){const [success,error]=typeof args[0]==='object'?args.slice(1):args;let last;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>clearInterval(timer);}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
+const sdk = `const read=async path=>(await fetch('/__fixture?path='+encodeURIComponent(path))).json();const snap=(path,data)=>({id:path.split('/').at(-1),exists:()=>!!data,data:()=>data});export const collection=(_, ...parts)=>({path:parts.join('/')}),doc=(_, ...parts)=>({path:parts.join('/')}),collectionGroup=(_, name)=>({path:name}),documentId=()=>"__name__",query=(ref,...filters)=>({...ref,filters}),orderBy=(...args)=>({kind:'order',args}),where=(...args)=>({kind:'where',args}),limit=n=>({kind:'limit',n}),startAfter=()=>({}),Timestamp={fromDate:date=>({toMillis:()=>date.getTime(),toDate:()=>date})},serverTimestamp=()=>null;export async function getDoc(ref){return snap(ref.path,await read(ref.path));}export async function getDocs(ref){const values=await read(ref.path);const docs=(Array.isArray(values)?values:[]).map(row=>snap(ref.path+'/'+row.id,row));return {docs,size:docs.length};}export function onSnapshot(ref,...args){const [success,error]=typeof args[0]==='object'?args.slice(1):args;const tracked=globalThis.TEST_FEED_SUBSCRIPTIONS ??= {};tracked[ref.path]=(tracked[ref.path]||0)+1;let last,stopped=false;const tick=async()=>{try{const data=await getDocs(ref),signature=JSON.stringify(data.docs.map(doc=>doc.data()));if(!stopped&&signature!==last){last=signature;success(data);}}catch(e){error?.(e);}};tick();const timer=setInterval(tick,150);return()=>{if(stopped)return;stopped=true;tracked[ref.path]--;clearInterval(timer);};}export const getCountFromServer=async()=>({data:()=>({count:0})});export const addDoc=async()=>{},updateDoc=async()=>{},deleteDoc=async()=>{},setDoc=async()=>{};`;
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, base || "http://localhost");
   if (url.pathname === "/api/management") return api(req, res);
@@ -75,7 +76,7 @@ const server = http.createServer(async (req, res) => {
       .toString()
       .replace(
         /<script[^>]*src="[^"]*(?:auth-guard|nav-active|admin-auth|officer-rbac|profile-manager|notifications|student-sidebar|events-scroll|events-section)[^"]*"[^>]*><\/script>/g,
-        "",
+        tag => activityModesTest && tag.includes("nav-active.js") ? tag : "",
       );
   res.setHeader(
     "Content-Type",
@@ -217,6 +218,230 @@ const server = http.createServer(async (req, res) => {
       document.documentElement.classList.remove("usc-officer-access-pending"),
     );
     return page;
+  }
+  if (activityModesTest) {
+    const fixtures = [
+      { mode: "events", count: 2, registrations: 14, noun: "Events", record: "assembly" },
+      { mode: "programs", count: 3, registrations: 25, noun: "Programs", record: "service" },
+    ];
+    for (const { mode, count, registrations, noun, record } of fixtures) {
+      const activity = f.records.get(mode + "/" + record);
+      Object.assign(activity, {
+        eventDate: "2025-01-01",
+        timeOutClosesAtMs: f.now - 1000,
+        timeInClosesAtMs: f.now - 2000,
+      });
+      for (let index = 1; index < count; index++) {
+        f.records.set(mode + "/shared-id-" + index, {
+          ...activity, title: "Synthetic " + noun + " shared ID " + index,
+        });
+      }
+      for (let index = 0; index < registrations; index++) {
+        const uid = "test-" + index;
+        f.records.set(mode + "/" + record + "/registrations/" + uid, {
+          studentUid: uid, registeredAtMs: f.now - 10000,
+          attendanceClosesAtMs: f.now - 1000, schemaVersion: 1,
+          academicSnapshot: {
+            studentId: String(11000 + index), fullName: "Synthetic attendee " + index,
+            college: "CAS", program: "BSIT", yearLevel: "2nd Year", section: "A",
+          },
+          timeInAtMs: index === 0 ? f.now - 5000 : null,
+        });
+      }
+    }
+    const assertMode = async (page, { noun, count, registrations, mode }, unified = true) => {
+      await page.getByRole("heading", { name: noun, exact: true }).waitFor();
+      await page.waitForFunction(({ registrations, count }) =>
+        document.querySelector("#confirmedAttendanceCount")?.textContent === String(registrations) &&
+        document.querySelector('[data-count="Completed"]')?.textContent === String(count),
+      { registrations, count });
+      await page.getByRole("heading", { name: "Active " + noun, exact: true }).waitFor();
+      await page.getByRole("heading", { name: "Published " + mode, exact: true }).waitFor();
+      await page.locator(".event-summary-title").getByText("Synthetic " + noun + " shared ID 1", { exact: true }).waitFor();
+      assert.equal(await page.locator(".event-published-card").count(), count);
+      if (unified) {
+        assert.equal(await page.locator(".nav-btn[data-activity-home]").count(), 1);
+        assert.equal(await page.locator(".nav-btn[data-activity-home]").getAttribute("aria-current"), "page");
+        assert.equal(await page.locator(".sidebar .nav-btn.active").count(), 1);
+        assert.equal(await page.locator('.sidebar a[href$="overview.html"]').evaluate(
+          (link) => getComputedStyle(link).backgroundImage), "none");
+        assert.equal(await page.locator("[data-activity-mode][aria-current=page]").innerText(), noun);
+        assert.equal(await page.locator(".officer-activity-dialogs").count(), 1);
+        assert.equal(await page.locator(".event-workspace-header .hero-actions").count(), 0);
+        assert.equal(await page.locator(".event-workspace-header [data-activity-mode]").count(), 2);
+        const subscriptions = await page.evaluate(() => globalThis.TEST_FEED_SUBSCRIPTIONS);
+        assert.equal(subscriptions[mode], 1);
+        assert.ok(Object.entries(subscriptions).every(([key, value]) =>
+          key === mode || key.startsWith(mode + "/") ? value === 1 : value === 0));
+      }
+    };
+    const officer = f.records.get("users/operator");
+    officer.officerPermissions.push("reports.generate");
+    const getPage = async (mode, viewport) => {
+      const url = "/usc-admin/" + mode + "/" + mode + ".html";
+      const page = await pageFor("operator", url, viewport);
+      await page.unroute("**/shared/engagement-analytics.js*");
+      await page.reload();
+      return page;
+    };
+    const assertDetailed = async (page, fixture) => {
+      await page.locator(".engagement-open").click();
+      const report = page.locator("dialog.engagement-report-dialog[open]");
+      await report.getByRole("heading", { name: fixture.noun + " detailed report" }).waitFor();
+      assert.equal(await report.locator("[data-report-id]").count(), fixture.count);
+      await report.getByRole("button", { name: "Close detailed report" }).click();
+      await page.locator('[data-record-id="' + fixture.record + '"] [data-open-analytics]').click();
+      const analytics = page.locator("dialog.ma-modal[open]");
+      const summary = analytics.locator(".ma-summary article strong");
+      await analytics.locator(".ma-summary").waitFor();
+      assert.deepEqual(await summary.allTextContents(), [
+        String(fixture.registrations), "1", String(fixture.registrations - 1),
+      ]);
+      await analytics.locator("[data-record-status]").selectOption("Absent");
+      const count = await analytics.locator(".ma-record-pagination p").innerText();
+      assert.match(count, new RegExp("^" + (fixture.registrations - 1) + " matching"));
+      await page.keyboard.press("Escape");
+    };
+    if (process.env.USC_ACTIVITY_BASELINE_ROOT) {
+      for (const fixture of fixtures) {
+        const page = await getPage(fixture.mode);
+        await assertMode(page, fixture, false);
+        await assertDetailed(page, fixture);
+        await page.close();
+      }
+      console.log("Baseline verified: 2 completed Events / 14 registrations; 3 completed Programs / 25 registrations.");
+      return;
+    }
+
+    const page = await getPage("events");
+    await assertMode(page, fixtures[0]);
+    const sidebar = await page.locator(".sidebar").elementHandle();
+    let alternateRequested, releaseAlternate;
+    const requested = new Promise((resolve) => { alternateRequested = resolve; });
+    const release = new Promise((resolve) => { releaseAlternate = resolve; });
+    await page.route("**/usc-admin/programs/programs.html", async (route) => {
+      alternateRequested();
+      await release;
+      await route.continue();
+    }, { times: 1 });
+    await page.locator('[data-activity-mode="programs"]').click();
+    await requested;
+    await page.locator('[data-activity-mode="events"]').click();
+    releaseAlternate();
+    await page.waitForFunction(() =>
+      Array.from(document.styleSheets).some((sheet) => sheet.href?.includes("/programs/css/programs-modern.css")));
+    await assertMode(page, fixtures[0]);
+    await page.locator(".event-composer > summary").click();
+    await page.locator("#eventTitle").fill("Unfinished event");
+    await page.locator('[data-activity-mode="programs"]').click();
+    await assertMode(page, fixtures[1]);
+    assert.equal(await page.locator("#programHostOrganization").count(), 1);
+    await page.locator(".event-composer > summary").click();
+    await page.locator("#eventTitle").fill("Unfinished program");
+    await page.goBack();
+    await assertMode(page, fixtures[0]);
+    assert.equal(await page.locator("#eventTitle").inputValue(), "Unfinished event");
+    await page.goForward();
+    await assertMode(page, fixtures[1]);
+    assert.equal(await page.locator("#eventTitle").inputValue(), "Unfinished program");
+    assert.equal(await sidebar.evaluate((node) => node === document.querySelector(".sidebar")), true);
+
+    for (const fixture of fixtures) {
+      await page.locator('[data-activity-mode="' + fixture.mode + '"]').click();
+      await assertMode(page, fixture);
+      await assertDetailed(page, fixture);
+    }
+    await page.locator("#officerQuickSearch").fill("Programs");
+    await page.locator("#officerQuickSearch").press("Enter");
+    await assertMode(page, fixtures[1]);
+    assert.equal(await page.locator("#officerSearchResults").isVisible(), false);
+    await page.goto(base + "/usc-admin/events/events.html?mode=last");
+    await assertMode(page, fixtures[1]);
+
+    const output = "/workspace/review-artifacts/officer-events-programs";
+    fs.mkdirSync(output, { recursive: true });
+    await page.screenshot({ path: path.join(output, "programs-desktop.png") });
+    await page.locator('[data-activity-mode="events"]').click();
+    await assertMode(page, fixtures[0]);
+    await page.screenshot({ path: path.join(output, "events-desktop.png") });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('[data-activity-mode="programs"]').click();
+    await assertMode(page, fixtures[1]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: path.join(output, "programs-mobile.png") });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    for (const fixture of fixtures) {
+      await page.locator('[data-activity-mode="' + fixture.mode + '"]').click();
+      await assertMode(page, fixture);
+      await page.locator(".event-composer > summary").click();
+      const form = page.locator("#eventForm");
+      const title = "Browser activity in " + fixture.noun;
+      await form.locator("#eventTitle").fill(title);
+      await form.locator("#eventDate").fill(new Date(f.now + 32 * 3600000).toISOString().slice(0, 10));
+      await form.locator("#eventVenue").fill("Synthetic Hall");
+      await form.locator("#eventStartTime").fill("08:00");
+      await form.locator("#eventEndTime").fill("18:00");
+      await form.locator("#eventDescription").fill("Synthetic activity for mode switching.");
+      if (fixture.mode === "programs")
+        await form.locator("#programHostOrganization").fill("Synthetic partner");
+      for (const [field, value] of Object.entries({
+        registrationOpensAtMs: new Date(f.now + 7 * 3600000).toISOString().slice(0, 16),
+        registrationClosesAtMs: new Date(f.now + 9 * 3600000).toISOString().slice(0, 16),
+        timeInOpensAtMs: "08:00", timeInClosesAtMs: "09:00",
+        timeOutOpensAtMs: "17:00", timeOutClosesAtMs: "18:00",
+      })) await form.locator('[data-participation-schedule="' + field + '"]').fill(value);
+
+      await form.locator('[type="submit"]').click();
+      const card = page.locator(".event-published-card").filter({ hasText: title });
+      await card.waitFor();
+      const id = await card.getAttribute("data-record-id");
+      const path = fixture.mode + "/" + id;
+      assert.equal(f.records.get(path).title, title);
+      await card.locator("[data-view-details]").click();
+      await page.locator("dialog.event-full-detail-dialog[open]").getByText(title, { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await card.locator("[data-toggle-card-actions]").click();
+      await card.locator("[data-edit-event]").click();
+      await form.locator("#eventTitle").fill(title + " edited");
+      const other = fixtures.find(({ mode }) => mode !== fixture.mode);
+      await page.locator('[data-activity-mode="' + other.mode + '"]').click();
+      await page.getByRole("heading", { name: other.noun, exact: true }).waitFor();
+      await page.locator('[data-activity-mode="' + fixture.mode + '"]').click();
+      await page.waitForFunction((text) => document.querySelector("#eventTitle")?.value === text, title + " edited");
+      await form.locator('[type="submit"]').click();
+      const editedCard = page.locator(".event-published-card").filter({ hasText: title + " edited" });
+      await editedCard.waitFor();
+      assert.equal(f.records.get(path).title, title + " edited");
+      await editedCard.locator("[data-toggle-card-actions]").click();
+      await editedCard.locator("[data-delete-event]").click();
+      await editedCard.waitFor({ state: "detached" });
+      assert.equal(f.records.get(path).officerArchived, true);
+    }
+    await page.close();
+
+    for (const [position, allowed] of [
+      ["President", ["events.manage", "programs.manage", "reports.generate"]],
+      ["Executive Secretary", []],
+      ["Public Information Officer", []],
+      ["USC Representative", []],
+      ["Events-only custom office", ["events.manage"]],
+      ["Programs-only custom office", ["programs.manage"]],
+    ]) {
+      Object.assign(officer, { officePosition: position, officerPermissions: allowed });
+      const rolePage = await getPage("programs");
+      for (const fixture of fixtures) {
+        await rolePage.locator('[data-activity-mode="' + fixture.mode + '"]').click();
+        await assertMode(rolePage, fixture);
+        const manages = allowed.includes(fixture.mode + ".manage");
+        assert.equal(await rolePage.locator(".event-composer").isVisible(), manages);
+        assert.equal(await rolePage.locator("[data-manage-attendance]").count() > 0, manages);
+        assert.equal(await rolePage.locator("[data-edit-event]").count() > 0, manages);
+      }
+      await rolePage.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("Unified officer activities passed mode-specific totals, detail reports, drafts, legacy URLs, search, mobile layout, permissions, history and listener cleanup.");
+    return;
   }
   if (process.argv.includes("--absence")) {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
@@ -480,12 +705,6 @@ const server = http.createServer(async (req, res) => {
 
     await summary.click();
     await resetScroll();
-    await page.locator("#scrollToEventFormBtn").click();
-    await waitForForm();
-    assert.deepEqual(await measurePage(), expanded);
-
-    await summary.click();
-    await resetScroll();
     await page.locator(`[data-record-id="${recordId}"] [data-toggle-card-actions]`).click();
     await page.locator(`[data-edit-event="${recordId}"]`).click();
     await waitForForm();
@@ -500,7 +719,7 @@ const server = http.createServer(async (req, res) => {
       await checkComposerScroll(source, recordId, viewport);
     }
   }
-  console.log("PASS: Create, Edit, and native form expansion keep the footer at the page end in Events and Programs.");
+  console.log("PASS: Opening Create and Edit forms keeps the footer at the page end in Events and Programs.");
   assert.deepEqual(errors, []);
   if (process.argv.includes("--composer-scroll")) return;
 
@@ -825,7 +1044,7 @@ const server = http.createServer(async (req, res) => {
   await dialog.getByLabel("Close attendance").click();
   assert.equal(await officer.getByRole("button", {name:"Student Participation Tracklist",exact:true}).count(), 0);
   await officer.setViewportSize({ width: 1440, height: 1000 });
-  await officer.locator("#scrollToEventFormBtn").click();
+  await officer.locator(".event-composer > summary").click();
   const form = officer.locator("#eventForm");
   await form.locator("#eventTitle").fill("Browser Published Assembly");
   await form
@@ -900,6 +1119,11 @@ const server = http.createServer(async (req, res) => {
       .academicSnapshot.section,
     "4A",
   );
+  if (process.argv.includes("--participation-workflow")) {
+    assert.deepEqual(errors, []);
+    console.log("Student registration and QR, officer attendance, participation history, and event publish/edit passed.");
+    return;
+  }
   Object.assign(f.records.get("users/operator"), {
     officerPermissions: [
       "events.manage",

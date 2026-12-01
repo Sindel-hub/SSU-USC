@@ -6,8 +6,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>USC Event Module</title>
     <link rel="stylesheet" href="../shared/css/usc-theme.css?v=officer-readable-1" />
-    <link rel="stylesheet" href="css/events.css?v=officer-readable-1" />
-    <link rel="stylesheet" href="../shared/css/officer-ui.css?v=instant-shell-2" />
+    <link rel="stylesheet" data-activity-style="base" href="css/events.css?v=officer-readable-1" />
+    <link rel="stylesheet" href="../shared/css/officer-ui.css?v=combined-activities-1" />
     <link
     rel="stylesheet"
     href="../shared/css/officer-responsive.css?v=officer-readable-1"
@@ -16,7 +16,8 @@
 <link rel="stylesheet" href="../../shared/profile-manager.css" />
 <link rel="stylesheet" href="../../shared/engagement-analytics.css?v=activity-scope-1" />
 <link rel="stylesheet" href="../../shared/module-analytics.css?v=activity-records-1" data-module-analytics />
-<link rel="stylesheet" href="css/events-modern.css?v=2" />
+<link rel="stylesheet" data-activity-style="modern" href="css/events-modern.css?v=2" />
+  <link rel="stylesheet" href="../shared/css/activity-modes.css" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -133,8 +134,7 @@
                         <a class="nav-btn" href="../announcements/announcements.html"><span class="icon"><i class="fa-solid fa-note-sticky"></i></span><span>Bulletin Board Center</span></a>
 
                         <a class="nav-btn" href="../needs-assessment/needs-assessment.html"><span class="icon"><i class="fa-solid fa-clipboard-list"></i></span><span>Needs Assessment</span></a>
-                        <a class="nav-btn" href="../events/events.html"><span class="icon"><i class="fa-regular fa-calendar"></i></span><span>Events</span></a>
-                        <a class="nav-btn" href="../programs/programs.html"><span class="icon"><i class="fa-solid fa-earth-americas"></i></span><span>Programs</span></a>
+                        <a class="nav-btn" data-activity-home href="../events/events.html?mode=last"><span class="icon"><i class="fa-regular fa-calendar"></i></span><span>Events &amp; Programs</span></a>
                         <a class="nav-btn" href="../organizational-chart/organizational-chart.html"><span class="icon"><i class="fa-solid fa-users"></i></span><span>Organizations Transparency &amp; Accountability</span></a>
                         <a class="nav-btn" href="../complaints/complaints.html"><span class="icon"><i class="fa-solid fa-message"></i></span><span>Complaints Management</span></a>
                         <a class="nav-btn" href="../officer-tracklist/officer-tracklist.html"><span class="icon"><i class="fa-solid fa-clipboard-check"></i></span><span>My O-Tracklists</span></a>
@@ -149,10 +149,6 @@
                                 <div class="module-hero-heading">
                                     <span class="module-hero-icon" aria-hidden="true"><i class="fa-solid fa-calendar-days"></i></span>
                                     <h1>Events</h1>
-                                </div>
-                                <div class="hero-actions">
-                                    <button class="btn primary" type="button" id="scrollToEventFormBtn" data-rbac-permission="events.manage" data-rbac-mode="hide" hidden aria-controls="eventFormCard" aria-expanded="false"><i class="fa-solid fa-plus" aria-hidden="true"></i> Create event</button>
-                                    <button class="btn light" type="button" data-nav="../overview/overview.html" aria-label="Back to dashboard"><i class="fa-solid fa-arrow-left" aria-hidden="true"></i> Dashboard</button>
                                 </div>
                             </div>
 
@@ -313,11 +309,11 @@
   </div>
 </footer>
 
-    <script src="../shared/js/nav-active.js?v=admin-drawer-1"></script>
-    <script type="module" src="js/events.js?v=square-scanner-1"></script>
+    <script src="../shared/js/nav-active.js?v=combined-activities-1"></script>
+    <script type="module" src="../shared/js/activity-modes.js"></script>
     <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
-  <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
+  <script type="module" src="../shared/js/officer-rbac.js?v=combined-activities-1"></script>
 </body>
 
 </html>
