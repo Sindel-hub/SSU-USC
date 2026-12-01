@@ -96,15 +96,22 @@ async function mountDisclosures(profile, host) {
   await load();
 }
 
-async function mountPersonal(host) {
+async function mountPersonal(host, uid) {
   const message = status();
   const overview = el("div", "gov-metrics");
   const attendance = el("div", "gov-disclosure-list");
   const records = el("div", "gov-disclosure-list");
   const requests = el("div", "gov-disclosure-list");
-  host.replaceChildren(message);
+  let state;
+  const submission = button("Submit accomplishment", () => editRecord("officer", state, null, load), "gov-primary");
+  submission.disabled = true;
+  const accomplishments = el("div", "gov-section", el("div", "gov-bar", el("h3", "", "My Accomplishments"), submission),
+    message, records);
+  host.replaceChildren(accomplishments);
   async function load() {
-    const state = await read("personal");
+    const personalState = await read("personal");
+    if (auth.currentUser?.uid !== uid) throw Error("Your account changed. Refresh to continue.");
+    state = personalState;
     const tally = state.totals;
     const current = state.accomplishments.filter(row => row.term === state.term);
     overview.replaceChildren(metric(tally?.required ?? 0, "Required finalized meetings"), metric(tally?.attended ?? 0, "Meetings attended"),
@@ -124,24 +131,31 @@ async function mountPersonal(host) {
       }
       return listItem(row.title, dateAndTerm(row), actions, row.status);
     }) : [empty("You have no accomplishment records yet.")]));
-    const submission = button("Submit accomplishment", () => editRecord("officer", state, null, load), "gov-primary");
     requests.replaceChildren(...(state.corrections.length ? state.corrections.map(row => listItem(row.title,
       [timeLabel(row.requestedAtMs), row.reason, row.reviewReason].filter(Boolean).join(" · "), [], row.status))
       : [empty("You have no attendance correction requests.")]));
-    host.replaceChildren(message,
+    host.replaceChildren(
       el("div", "gov-section", el("h3", "", "Personal Accountability Overview · " + state.term), overview),
       el("div", "gov-section", el("h3", "", "My Attendance Records"), attendance),
-      el("div", "gov-section", el("div", "gov-bar", el("h3", "", "My Accomplishments"), submission), records),
+      accomplishments,
       el("div", "gov-section", el("h3", "", "Attendance Correction Requests"), requests));
-  }
-  message.textContent = "Loading personal accountability…";
-  try {
-    await load();
+    submission.disabled = false;
     message.textContent = "";
-  } catch (error) {
-    if (error.code === "permission-denied") host.hidden = true;
-    else message.textContent = error.message;
   }
+
+  async function initialize() {
+    message.textContent = "Loading personal accountability…";
+    try {
+      await load();
+    } catch (error) {
+      if (error.code === "permission-denied") {
+        message.textContent = "An active, verified USC appointment is required to submit accomplishments. Ask a system administrator to verify your term in Officer Management.";
+      } else {
+        message.replaceChildren(error.message, " ", button("Try again", initialize));
+      }
+    }
+  }
+  await initialize();
 }
 
 const profile = document.querySelector("[data-governance-profile]");
@@ -153,6 +167,7 @@ if (await globalThis.USC_AUTH_READY === true) {
     const message = qr.querySelector("[data-qr-message]");
     const retry = qr.querySelector("[data-qr-retry]");
     const uid = auth.currentUser?.uid;
+    void mountPersonal(personal, uid);
     async function loadQr() {
       retry.hidden = true;
       message.textContent = "Loading your QR code…";
@@ -172,7 +187,6 @@ if (await globalThis.USC_AUTH_READY === true) {
         message.textContent = result.meetingEligible
           ? "Present this code together with your school ID."
           : "A verified appointment is required to scan this code at council meetings.";
-        if (result.meetingEligible) void mountPersonal(personal);
       } catch (error) {
         message.textContent = error.message;
         retry.hidden = false;
