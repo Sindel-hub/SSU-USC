@@ -12,6 +12,7 @@ const { createNotificationReadHandlers } = require("./notification-reads.cjs");
 const { createAccountReplacementHandlers } = require("./account-replacement.cjs");
 const {createEventParticipationHandlers} = require("./event-participation.cjs");
 const { createGovernanceHandlers } = require("./governance.cjs");
+const { createConsolidatedReportingHandler } = require("./consolidated-reporting.cjs");
 const {createReportingHandlers}=require("./reporting.cjs");
 const {createEligibilityHandlers}=require("./reporting-eligibility.cjs");
 const { createStudentAccessHandlers } = require("./student-access.cjs");
@@ -87,7 +88,7 @@ function getRuntime() {
   const history = createOfficerHistory({ ...dependencies });
   cached = {
     settings,
-    handlers: { ...createStudentAccessHandlers(dependencies), ...createReportingHandlers({...dependencies,history}), ...createGovernanceHandlers({ ...dependencies, history }), ...createEligibilityHandlers({...dependencies,history}), ...createEventParticipationHandlers({...dependencies, history}), ...createAccountReplacementHandlers(dependencies), ...createNotificationReadHandlers(dependencies), ...createAnnouncementWorkflow({ ...dependencies, history, Timestamp, publicOrigin: settings.publicOrigin }), ...createNeedsAssessmentHandlers({ ...dependencies, history }), ...createStudentRecordHandlers(dependencies), ...history.handlers, ...createOfficerModuleHandlers({ ...dependencies, history, Timestamp }) },
+    handlers: { consolidatedReport: createConsolidatedReportingHandler({ ...dependencies, history }), ...createStudentAccessHandlers(dependencies), ...createReportingHandlers({...dependencies,history}), ...createGovernanceHandlers({ ...dependencies, history }), ...createEligibilityHandlers({...dependencies,history}), ...createEventParticipationHandlers({...dependencies, history}), ...createAccountReplacementHandlers(dependencies), ...createNotificationReadHandlers(dependencies), ...createAnnouncementWorkflow({ ...dependencies, history, Timestamp, publicOrigin: settings.publicOrigin }), ...createNeedsAssessmentHandlers({ ...dependencies, history }), ...createStudentRecordHandlers(dependencies), ...history.handlers, ...createOfficerModuleHandlers({ ...dependencies, history, Timestamp }) },
     verifyIdToken: token => adminAuth.verifyIdToken(token, true),
     verifyAppCheckToken: token => getAppCheck(app).verifyToken(token),
     limitPublicRequest: createPublicLimiter({ db, key: settings.account.private_key })

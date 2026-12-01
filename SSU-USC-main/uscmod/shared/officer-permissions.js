@@ -17,7 +17,7 @@ export const OFFICER_PERMISSION_DEFINITIONS = Object.freeze([
   { key: "enrollment.review", group: "Enrollment", label: "Review Enrollment Evidence", description: "Review students’ semester enrollment evidence and record decisions." },
   { key: "events.manage", group: "Events", label: "Manage Events", description: "Create, edit, or delete USC events. Officers without this permission may still open the Events module in read-only mode." },
   { key: "programs.manage", group: "Programs", label: "Manage External Programs", description: "Create, edit, or delete outside-university programs and opportunities. Officers without this permission may still open the Programs module in read-only mode." },
-  { key: "organization.view", group: "Organization", label: "View Organizations Transparency & Accountability", description: "Open the USC organization profile and governance records." },
+  { key: "organization.view", group: "Organization", label: "View Governance & Transparency", description: "Open the USC organization profile and governance records." },
   { key: "reports.generate", group: "Reports", label: "Generate Officer Reports", description: "Use officer-level report generation features when available." }
 ]);
 
@@ -117,6 +117,7 @@ export const OFFICER_MODULE_PERMISSION_BY_PATH = Object.freeze({
   "/usc-admin/programs/": "programs.manage",
   "/usc-admin/organizational-chart/": "organization.view",
   "/usc-admin/complaints/": "complaints.view",
+  "/usc-admin/reports-analytics/": "dashboard.view",
   "/usc-admin/overview/": "dashboard.view"
 });
 
@@ -127,6 +128,7 @@ export const OFFICER_MODULE_PERMISSION_BY_HREF = Object.freeze({
   "programs/programs.html": "programs.manage",
   "organizational-chart/organizational-chart.html": "organization.view",
   "complaints/complaints.html": "complaints.view",
+  "reports-analytics/reports-analytics.html": "dashboard.view",
   "overview/overview.html": "dashboard.view"
 });
 
