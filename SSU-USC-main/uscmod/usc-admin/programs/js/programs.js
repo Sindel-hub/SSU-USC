@@ -5,10 +5,10 @@ import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=cen
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=combined-activities-1";
-import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
-import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
+import { trackedOfficerAction, completeActivityFromCard, activityAttributionText } from '../../../shared/officer-activity-client.js';
+import { classifyEngagement, activityCompletionOpens, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=combined-activities-1";
-import { hasOfficerPermission } from "../../shared/js/officer-rbac.js?v=combined-activities-1";
+import { hasOfficerPermission, canConfirmActivity } from "../../shared/js/officer-rbac.js?v=combined-activities-1";
 import { db, auth } from "../../../firebase/firebase-config.js";
 import { secureUpload, hydrateMediaImages } from "../../../shared/security-client.js?v=program-media-1";
 import {
@@ -321,6 +321,7 @@ export function mountActivityWorkspace(root, portal) {
     recentEventsList.innerHTML = filteredEvents
       .map((eventItem) => {
         const status = getEventStatus(eventItem);
+        const completionOpens = activityCompletionOpens(eventItem);
         const statusColor = STATUS_DEFINITIONS.find((entry) => entry.name === status).color;
         const reminderText = eventItem.reminderEnabled ? "Reminders on" : "Reminders off";
         const mode = safeText(eventItem.registrationMode, "none").toLowerCase();
@@ -389,6 +390,9 @@ export function mountActivityWorkspace(root, portal) {
             <div class="event-card-actions">
               <button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>
               ${participantButton}
+              ${status === "Awaiting completion" && eventItem.status === "Published" && canConfirmActivity("programs.manage") &&
+                completionOpens !== null && completionOpens <= Date.now() ?
+                `<button class="mini-btn light" type="button" data-complete-activity="${escapeHtml(eventItem.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> Complete Program</button>` : ""}
               ${hasOfficerPermission("programs.manage") ? `<div class="event-card-menu">
                 <button class="mini-btn light" type="button" data-toggle-card-actions aria-expanded="false" aria-controls="activity-actions-${escapeHtml(eventItem.id)}">More actions</button>
                 <div id="activity-actions-${escapeHtml(eventItem.id)}" class="event-card-menu-options" inert>
@@ -656,6 +660,11 @@ export function mountActivityWorkspace(root, portal) {
   });
 
   recentEventsList?.addEventListener("click", async (event) => {
+    const completeButton = event.target.closest("[data-complete-activity]");
+    if (completeButton) {
+      await completeActivityFromCard(completeButton, "programs");
+      return;
+    }
     const editButton = event.target.closest('[data-edit-event]');
     if (editButton) {
       const saved = lastEvents.find(row => row.id === editButton.dataset.editEvent);

@@ -22,12 +22,27 @@ export async function trackedOfficerAction(data) {
   }
 }
 
+export async function completeActivityFromCard(button, module) {
+  const activity = module === 'programs' ? 'program' : 'event';
+  const title = button.closest('.list-item')?.querySelector('.item-title')?.textContent?.trim();
+  if (!window.confirm(`Mark ${title || 'this ' + activity} as complete? It will count as conducted in Reports & Analytics.`)) return;
+  button.disabled = true;
+  try {
+    const result = await trackedOfficerAction({ module, action: 'complete', recordId: button.dataset.completeActivity });
+    if (!result) throw new Error('Sign in with an authorized officer account to confirm completion.');
+    button.textContent = 'Completed';
+  } catch (error) {
+    button.disabled = false;
+    window.alert(error.message || 'Unable to confirm completion. Please try again.');
+  }
+}
+
 export function activityHistoryHref(module, recordId) {
   return '../officer-tracklist/officer-tracklist.html?' + new URLSearchParams({ module, record: recordId });
 }
 
 export function activityAttributionText(attribution = {}) {
-  const verbs = { created: 'Created by', published: 'Published by', updated: 'Updated by', removed: 'Removed by', restored: 'Restored by' };
+  const verbs = { created: 'Created by', published: 'Published by', updated: 'Updated by', completed: 'Completed by', removed: 'Removed by', restored: 'Restored by' };
   return Object.entries(verbs).flatMap(([key, label]) => {
     const actor = attribution[key];
     return actor?.name ? [label + ' ' + [actor.name, actor.position, actor.administration].filter(Boolean).join(' · ')] : [];

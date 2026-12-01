@@ -180,7 +180,7 @@ function initialize() {
         .map(row => ({ value: row.source + "/" + row.id, label: label(row.source) + " · " + row.title + " · " + date(row.date) })));
       for (const field of ACADEMIC_LEVELS) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
       const node = panel("Events & Participation");
-      displayMetrics(node, p.totals, { events: "Events conducted", programs: "Programs conducted", scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" });
+      displayMetrics(node, p.totals, { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation", scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" });
       const level = lastFilters.yearLevel ? "section" : lastFilters.program ? "yearLevel" : lastFilters.college ? "program" : "college";
       node.append(element("h3", `${label(level)} · Registered / Completed`));
       chart(node, p.groups[level], { compare: true, keys: ["registered", "completed"], choose: tab === "participation" ? row => {

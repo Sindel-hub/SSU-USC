@@ -17,7 +17,7 @@ export function consolidatedNarrative({ report, metadata }) {
   ]]];
   if (participation) {
     sections.push(["II. Events and Student Participation", [
-      `The council recorded ${participation.events} events and ${participation.programs} programs conducted. Schedule-based completions shown separately: ${count(participation.scheduleCompleted)}. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
+      `The council recorded ${participation.events} events and ${participation.programs} programs conducted. Awaiting officer confirmation: ${count(participation.awaitingCompletion ?? participation.scheduleCompleted)}. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
       `There were ${participation.uniqueRegistered} distinct registered students and ${participation.uniqueAttending} distinct students with completed attendance.`,
       ...report.participation.groups.college.map(row => `${row.label}: ${row.completed} of ${row.registered} registrations completed attendance (${percent(row.rate)}).`),
     ]]);

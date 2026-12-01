@@ -27,15 +27,6 @@ export function monthsBetween(start, end) {
     month = manilaDate(period.end).slice(0, 7);
   }
 }
-export function activityScheduleEnd(date, { startTime, endTime }) {
-  if (!date) return null;
-  const validTime = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
-  if ((startTime && !validTime(startTime)) || (endTime && !validTime(endTime)) ||
-      (startTime && endTime && endTime < startTime)) return null;
-  if (!endTime) return date + DAY;
-  const [hour, minute] = endTime.split(":").map(Number);
-  return date + (hour * 60 + minute) * 60000;
-}
 export function participationTotals(rows) {
   const metrics = attendanceStatistics(rows, { complete: false });
   const identity = row => {

@@ -9,6 +9,7 @@ const load = () => Promise.all([
   import("../shared/event-participation-model.mjs"),
   import("../shared/governance-model.mjs"),
   import("../shared/officer-permissions.js"),
+  import("../shared/engagement-report-model.mjs"),
 ]);
 const fail = (code, message) => { throw new ServiceError(code, message); };
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -46,7 +47,7 @@ const range = (query, field, start, end) => query.where(field, ">=", start).wher
 
 function createConsolidatedReportingHandler({ db, requireActiveRole, history, clock = Date.now }) {
   return async function consolidatedReport(request) {
-    const [model, reporting, eventModel, governance, permissionModel] = await load();
+    const [model, reporting, eventModel, governance, permissionModel, engagement] = await load();
     const profile = await requireActiveRole(request, ["officer", "admin"], { useOfficerProfile: true });
     const admin = profile.role === "admin" && request.auth.token.role === "admin";
     const permissions = permissionModel.effectiveOfficerPermissions(profile, { legacyFullAccess: false });
@@ -192,13 +193,14 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         const cancelled = status === "cancelled" || status === "canceled";
         if (!cancelled && !["published", "archived", "completed"].includes(status)) continue;
         const date = periodDay(event.eventDate || event.archivedEventDate);
-        const recorded = ["completed", "archived"].includes(status) ? stamp(event.completedAtMs || event.completedAt) : 0;
+        const recorded = !cancelled ? stamp(event.completedAtMs || event.completedAt) : 0;
         const association = recorded || date;
         if (!inRange(association)) continue;
-        const scheduledEnd = model.activityScheduleEnd(date, event);
+        const scheduledEnd = engagement.activityScheduleEnd({ ...event, eventDate: event.eventDate || event.archivedEventDate });
         const scheduledComplete = scheduledEnd != null && scheduledEnd <= cutoff;
-        const attendanceClose = stamp(event.timeOutClosesAtMs);
-        let completion = recorded, basis = recorded ? "Recorded completion" : "";
+        const completion = recorded || (status === "completed" ? date : 0);
+        const basis = recorded ? "Recorded completion" : completion ? "Saved Completed status" :
+          scheduledComplete && !cancelled ? "Awaiting officer confirmation" : "";
         const registrations = cancelled ? [] : await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
           ["uid", "studentUid", "academicSnapshot", "studentId", "fullName", "college", "department", "program", "yearLevel", "section",
             "registeredAtMs", "registeredAt", "timeInAtMs", "timeOutAtMs", "attendanceClosesAtMs", "schemaVersion"], 1600);
@@ -208,22 +210,17 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           timeInAtMs: row.timeInAtMs != null && row.timeInAtMs <= cutoff ? row.timeInAtMs : null,
           timeOutAtMs: row.timeOutAtMs != null && row.timeOutAtMs <= cutoff ? row.timeOutAtMs : null,
         })).filter(row => stamp(row.registeredAtMs || row.registeredAt) && stamp(row.registeredAtMs || row.registeredAt) <= cutoff), cutoff, false);
-        if (!completion && !cancelled) {
-          if (status === "completed" && date && date <= cutoff) basis = "Saved Completed status";
-          else if (attendanceClose && attendanceClose <= cutoff && sourceRows.some(row => row.timeInAtMs != null)) basis = "Attendance window closed with recorded attendance";
-          if (basis) completion = date;
-        }
         catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association,
-          completion: recorded, conducted: Boolean(completion), basis: basis || (scheduledComplete && !cancelled ? "Scheduled end passed" : ""),
-          status: cancelled ? "Cancelled" : completion || scheduledComplete ? "Completed" :
+          completion: recorded, conducted: Boolean(completion), basis,
+          status: cancelled ? "Cancelled" : completion ? "Completed" : scheduledComplete ? "Awaiting completion" :
             date > cutoff ? "Scheduled" : "Ongoing" });
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
         rows.push(...sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
           .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status })));
       }
-      if (catalog.some(item => item.basis === "Scheduled end passed")) limitation("Schedule-based completions appear in the activity list. Conducted totals require a saved completion or recorded attendance after the attendance window has closed.");
+      if (catalog.some(item => item.status === "Awaiting completion")) limitation("Activities awaiting officer confirmation appear separately. Conducted totals include recorded completions and existing saved Completed statuses.");
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
-      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), scheduleCompleted: catalog.filter(item => item.basis === "Scheduled end passed").length, ...model.participationTotals(rows) };
+      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), awaitingCompletion: catalog.filter(item => item.status === "Awaiting completion").length, ...model.participationTotals(rows) };
       if (totals.pending || rows.some(item => item.status === "Checked In")) limitation("Some student attendance records are still provisional.", true);
       const groups = Object.fromEntries(model.ACADEMIC_LEVELS.map(field => [field, model.participationGroups(rows, field)]));
       const details = rows.filter(row => scope[row.source + "Details"]).map(row => ({

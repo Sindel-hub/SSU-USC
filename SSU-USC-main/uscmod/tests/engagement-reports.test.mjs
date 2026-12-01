@@ -1,28 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {classifyEngagement,buildEngagementReport,reportDocument,registrationSummary} from '../shared/engagement-report-model.mjs';
-const at=(hour,minute=0)=>new Date(2026,9,19,hour,minute).getTime();
+const at=(hour,minute=0)=>Date.UTC(2026,9,19,hour-8,minute);
 const base={id:'one',title:'Leadership workshop',eventDate:'2026-10-19',startTime:'09:00',endTime:'11:00',status:'Published',registrationMode:'internal',venue:'Hall',hostOrganization:'Partner',publishedAtMs:at(7)};
 
-test('statuses use local schedule boundaries, with explicit cancellation/completion respected',()=>{
+test('statuses use Manila schedule boundaries, with explicit cancellation/completion respected',()=>{
  assert.equal(classifyEngagement(base,at(8,59)),'Upcoming');
  assert.equal(classifyEngagement(base,at(9)),'Active');
  assert.equal(classifyEngagement(base,at(10,59)),'Active');
- assert.equal(classifyEngagement(base,at(11)),'Completed');
+ assert.equal(classifyEngagement(base,at(11)),'Awaiting completion');
  for(const status of ['Cancelled','canceled','CANCELLED'])assert.equal(classifyEngagement({...base,status},at(10)),'Cancelled');
  assert.equal(classifyEngagement({...base,status:'Completed'},at(8)),'Completed');
+ assert.equal(classifyEngagement({...base,completedAtMs:at(11)},at(12)),'Completed');
 });
 test('date-only records are active for their full local day and invalid dates are unscheduled',()=>{
  const allDay={...base,startTime:'',endTime:''};
  assert.equal(classifyEngagement(allDay,at(0)),'Active');
- assert.equal(classifyEngagement(allDay,new Date(2026,9,19,23,59,59,999).getTime()),'Active');
- assert.equal(classifyEngagement(allDay,new Date(2026,9,20).getTime()),'Completed');
+ assert.equal(classifyEngagement(allDay,Date.UTC(2026,9,19,15,59,59,999)),'Active');
+ assert.equal(classifyEngagement(allDay,Date.UTC(2026,9,19,16)),'Awaiting completion');
  for(const change of [{eventDate:''},{eventDate:'2026-02-30'},{startTime:'25:00'},{endTime:'08:00'}])assert.equal(classifyEngagement({...base,...change},at(10)),'Unscheduled');
 });
 test('breakdown totals reconcile with records, and schedule progress is separate from participation',()=>{
  const records=[base,{...base,id:'two',eventDate:'2027-01-01'},{...base,id:'three',eventDate:'2020-01-01'},{...base,id:'four',status:'Cancelled'},{...base,id:'five',eventDate:''}];
  const report=buildEngagementReport(records,new Map(),{now:at(10)});
- assert.deepEqual(report.breakdown,{Active:1,Upcoming:1,Completed:1,Cancelled:1,Unscheduled:1});
+ assert.deepEqual(report.breakdown,{Active:1,Upcoming:1,'Awaiting completion':1,Completed:0,Cancelled:1,Unscheduled:1});
  assert.equal(Object.values(report.breakdown).reduce((a,b)=>a+b,0),report.total);
  assert.equal(report.items[0].scheduleElapsedPercent,50);
  assert.equal(report.items[0].participantCount,null);
@@ -56,7 +57,7 @@ test('generated HTML preserves real records, completion caveats and timestamp wh
  const report=buildEngagementReport([record],new Map(),{now:at(10)});
  const html=reportDocument(report);
  assert.match(html,/&lt;script&gt;/);assert.doesNotMatch(html,/<script>|<img src=x/);
- assert.match(html,/External registrations/);assert.match(html,/not independently verified/);assert.match(html,/Leadership|Venue|Hall/);
+ assert.match(html,/External registrations/);assert.match(html,/Officer confirmation is pending/);assert.match(html,/Leadership|Venue|Hall/);
  assert.match(report.generatedAt,/2026-10-19/);
  assert.equal(report.items[0].updatedAt,null);
 });

@@ -1,6 +1,7 @@
 export const STATUS_DEFINITIONS = Object.freeze([
   { name: 'Active', color: '#258666', icon: 'fa-solid fa-circle-play' },
   { name: 'Upcoming', color: '#3478b7', icon: 'fa-regular fa-calendar' },
+  { name: 'Awaiting completion', color: '#956511', icon: 'fa-regular fa-clock' },
   { name: 'Completed', color: '#7c79b4', icon: 'fa-regular fa-circle-check' },
   { name: 'Cancelled', color: '#bd6676', icon: 'fa-solid fa-ban' },
   { name: 'Unscheduled', color: '#8898aa', icon: 'fa-regular fa-circle-question' }
@@ -12,23 +13,35 @@ export function timestampMillis(value) {
 }
 function dateBoundary(day, time, end = false) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || ''))) return null;
-  const [y,m,d] = day.split('-').map(Number);
-  const date = new Date(y,m-1,d);
-  if (date.getFullYear()!==y || date.getMonth()!==m-1 || date.getDate()!==d) return null;
+  const base = Date.parse(day + 'T00:00:00+08:00');
+  if (!Number.isFinite(base) || new Date(base + 28800000).toISOString().slice(0, 10) !== day) return null;
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
-  const [hour,minute] = time ? time.split(':').map(Number) : end ? [23,59] : [0,0];
-  date.setHours(hour,minute,end && !time ? 59 : 0,end && !time ? 999 : 0);
-  return date.getTime() + (end && !time ? 1 : 0);
+  if (!time) return base + (end ? 86400000 : 0);
+  const [hour, minute] = time.split(':').map(Number);
+  return base + (hour * 60 + minute) * 60000;
+}
+export function activityScheduleEnd(record) {
+  const start = dateBoundary(record.eventDate, record.startTime);
+  const end = dateBoundary(record.eventDate, record.endTime, true);
+  if (start === null || end === null || end < start) return null;
+  return end;
+}
+export function activityCompletionOpens(record) {
+  const end = activityScheduleEnd(record);
+  if (end === null) return null;
+  return Math.max(end, ...['registrationClosesAtMs', 'timeInClosesAtMs', 'timeOutClosesAtMs']
+    .map(field => timestampMillis(record[field]) || 0));
 }
 export function classifyEngagement(record, now = Date.now()) {
   const saved = String(record.status || '').trim().toLowerCase();
   if (['cancelled','canceled'].includes(saved)) return 'Cancelled';
-  if (saved === 'completed') return 'Completed';
+  const completed = timestampMillis(record.completedAtMs ?? record.completedAt);
+  if (saved === 'completed' || (completed > 0 && completed <= now)) return 'Completed';
   const start = dateBoundary(record.eventDate,record.startTime);
   const end = dateBoundary(record.eventDate,record.endTime,true);
   if (start == null || end == null || end < start) return 'Unscheduled';
   if (now < start) return 'Upcoming';
-  if (now >= end) return 'Completed';
+  if (now >= end) return 'Awaiting completion';
   return 'Active';
 }
 export function escapeReportHtml(value = '') {
@@ -39,6 +52,7 @@ export function buildEngagementReport(records, registrations, { kind = 'events',
   const breakdown = Object.fromEntries(STATUS_DEFINITIONS.map(s=>[s.name,0]));
   const items = selected.map(record=>{
     const currentStatus = classifyEngagement(record,now);
+    const hasSavedStatus = ['Cancelled', 'Completed'].includes(currentStatus);
     breakdown[currentStatus]++;
     const mode = String(record.registrationMode || 'none').toLowerCase();
     const start = dateBoundary(record.eventDate,record.startTime);
@@ -53,7 +67,7 @@ export function buildEngagementReport(records, registrations, { kind = 'events',
     })).sort((a,b)=>a.fullName.localeCompare(b.fullName) || a.studentId.localeCompare(b.studentId)) : [];
     return {
       id: String(record.id), title: String(record.title || 'Untitled'), status: currentStatus,
-      statusBasis: ['cancelled','canceled','completed'].includes(String(record.status || '').trim().toLowerCase()) ? 'Saved status' : 'Saved schedule (local time)',
+      statusBasis: hasSavedStatus ? 'Saved status' : 'Saved schedule (Asia/Manila)',
       scheduleElapsedPercent,
       savedStatus: String(record.status || ''), eventDate: String(record.eventDate || ''), startTime: String(record.startTime || ''), endTime: String(record.endTime || ''),
       venue: String(record.venue || ''), hostOrganization: String(record.hostOrganization || ''), category: String(record.category || ''),
@@ -61,11 +75,12 @@ export function buildEngagementReport(records, registrations, { kind = 'events',
       registrationMode: mode, registrationDeadline: timestampMillis(record.registrationDeadline),
       registrationAvailability: availability, participantCount: availability==='ready' ? (entry.count ?? participants.length) : null, participants,
       publishedAt: timestampMillis(record.publishedAtMs ?? record.publishedAt), updatedAt: timestampMillis(record.updatedAt),
-      completion: currentStatus==='Completed' ? (String(record.status || '').trim().toLowerCase()==='completed' ? 'Marked completed in the saved record.' : 'Scheduled end has passed; completion and attendance are not independently verified.') : null
+      completion: currentStatus === 'Completed' ? 'Completion is recorded.' :
+        currentStatus === 'Awaiting completion' ? 'The scheduled end has passed. Officer confirmation is pending.' : null
     };
   });
   return {
-    kind, generatedAt: new Date(now).toISOString(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    kind, generatedAt: new Date(now).toISOString(), timeZone: 'Asia/Manila',
     scope: { recordId: recordId || null, status }, total: items.length, breakdown,
     knownPortalRegistrations: items.reduce((n,r)=>n+(r.participantCount ?? 0),0),
     pendingOrUnavailable: items.filter(r=>['loading','unavailable'].includes(r.registrationAvailability)).length,
