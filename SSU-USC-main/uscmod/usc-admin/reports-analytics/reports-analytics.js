@@ -300,8 +300,12 @@ function initialize() {
       complaintChart(node, c);
       if (c.currentSummary) compactMetrics(node, c.currentSummary, ["total", "verifiedResolutionRate"], { total: "Total complaints" });
       const balances = collapsible(node, "Complaint reconciliation");
-      displayMetrics(balances, c.totals, { opening: "Beginning unresolved", ending: "Ending unresolved" });
-      if (c.currentSummary) compactMetrics(balances, c.currentSummary, ["assigned", "unassigned"]);
+      const complaintMetrics = { ...c.totals };
+      if (c.currentSummary) {
+        complaintMetrics.assigned = c.currentSummary.assigned;
+        complaintMetrics.unassigned = c.currentSummary.unassigned;
+      }
+      displayMetrics(balances, complaintMetrics, { opening: "Beginning unresolved", ending: "Ending unresolved" });
       if (!general) {
         const byDepartment = new Map();
         for (const row of c.departments) byDepartment.set(row.department, (byDepartment.get(row.department) || 0) + row.count);
