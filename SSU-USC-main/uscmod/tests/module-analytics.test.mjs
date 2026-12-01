@@ -64,10 +64,10 @@ const rows = [
 test("registered attendance denominator includes missing time-out, not unregistered eligible students", () => {
   const s = attendanceSummary(rows, event, 3000);
   assert.equal(s.registered, 3);
-  assert.equal(s.attended, 1);
+  assert.equal(s.attended, 2);
   assert.equal(s.incomplete, 1);
   assert.equal(s.absent, 1);
-  assert.equal(s.attendanceRate, (1 / 3) * 100);
+  assert.equal(s.attendanceRate, (2 / 3) * 100);
   assert.equal(s.finalized, true);
 });
 test("upcoming and ongoing windows show pending, and legacy records never invent absences", () => {
@@ -77,15 +77,21 @@ test("upcoming and ongoing windows show pending, and legacy records never invent
       .absent,
     null,
   );
+  const mixed = attendanceSummary([
+    { registered: true, status: "Registered" },
+    { registered: true, status: "Absent" },
+  ], event, 3000);
+  assert.equal(mixed.absent, 1);
+  assert.equal(mixed.absenceRate, null);
 });
-test("live checked-in and awaiting counts are separate and neither counts as attended", () => {
+test("live check-ins count as attendance while registrations awaiting a scan do not", () => {
   const live = attendanceSummary([
     { registered: true, status: "Registered" },
     { registered: true, status: "Checked In", timeInAtMs: 800 },
     { registered: true, status: "Completed", timeInAtMs: 400, timeOutAtMs: 900 },
   ], event, 1000);
   assert.equal(live.registered, 3);
-  assert.equal(live.attended, 1);
+  assert.equal(live.attended, 2);
   assert.equal(live.checkedIn, 1);
   assert.equal(live.awaiting, 1);
   assert.equal(live.absent, null);
@@ -122,7 +128,7 @@ test("year slots distinguish unavailable, no registrations, and registered non-a
   assert.equal(years[0].registered, 0);
   assert.equal(years[0].attendanceRate, null);
   assert.equal(years[3].registered, 3);
-  assert.equal(years[3].attendanceRate, (1 / 3) * 100);
+  assert.equal(years[3].attendanceRate, (2 / 3) * 100);
 });
 
 test("switching to a program without the selected year clears that incompatible year", () => {

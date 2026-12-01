@@ -244,6 +244,31 @@ test("large activity reports include every registration in totals and export onl
   assert.equal(completed.rowCount, 7);
   assert.equal(completed.getCell("B7").value, "00000");
 });
+test("activity workbooks distinguish students who attended from registered no-shows", () => {
+  const rows = [
+    { uid: "first", fullName: "Synthetic no-show", status: "Absent" },
+    { uid: "second", status: "Incomplete", timeInAtMs: 1000 },
+    { uid: "third", status: "Completed", timeInAtMs: 1000, timeOutAtMs: 2000 },
+  ].map((row) => ({ ...row, registered: true, college: "CAS" }));
+  const workbook = buildReportingWorkbook(ExcelJS, {
+    type: "attendance",
+    rows,
+    atMs: 3000,
+    closed: true,
+    complete: false,
+    activityAttendance: {},
+    recordsMode: "all",
+  });
+  const metrics = new Map();
+  workbook.getWorksheet("Summary").eachRow((row) => {
+    metrics.set(row.getCell(1).value, row.getCell(2).value);
+  });
+  assert.equal(metrics.get("Actual student-event attendances"), 2);
+  assert.equal(metrics.get("Completed"), 1);
+  assert.equal(metrics.get("Absent"), 1);
+  assert.equal(workbook.getWorksheet("By Department").getCell("C7").value, 2);
+  assert.ok(workbook.getWorksheet("Individual Attendance Records").getColumn(3).values.includes("Synthetic no-show"));
+});
 const { createReportingHandlers } = require("../server/reporting.cjs");
 const {
   createEligibilityHandlers,

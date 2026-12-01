@@ -218,6 +218,56 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  if (process.argv.includes("--absence")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push("reports.generate");
+    const activities = [["events", "assembly"], ["programs", "service"]];
+    const views = [];
+    for (const [source, eventId] of activities) {
+      for (const uid of ["first", "second", "other"]) {
+        await f.h.participationRegister(f.req(uid, { source, eventId }));
+      }
+      const registration = (uid) => f.records.get(source + "/" + eventId + "/registrations/" + uid);
+      delete registration("first").schemaVersion;
+      delete registration("first").attendanceClosesAtMs;
+      registration("second").timeInAtMs = f.now;
+      Object.assign(registration("other"), { timeInAtMs: f.now - 500, timeOutAtMs: f.now });
+
+      const page = await pageFor("operator", "/usc-admin/" + source + "/" + source + ".html");
+      await page.locator('[data-record-id="' + eventId + '"] [data-open-analytics]').click();
+      const panel = page.locator(".module-analytics-panel:visible");
+      const count = (label) => panel.locator(".ma-summary article", { hasText: label }).locator("strong");
+      await count("Attended").waitFor();
+      assert.equal(await count("Registered").innerText(), "3");
+      assert.equal(await count("Attended").innerText(), "2");
+      assert.equal(await count("Pending attendance").innerText(), "2");
+      await panel.locator("[data-record-status]").selectOption("Absent");
+      await panel.getByText("No matching students.").waitFor();
+      views.push({ source, eventId, page, panel, count });
+    }
+    f.advance(900000);
+    for (const { source, eventId, page, panel, count } of views) {
+      await page.bringToFront();
+      await page.evaluate(({ source, eventId }) => {
+        window.dispatchEvent(new CustomEvent("usc-attendance-changed", { detail: { source, eventId } }));
+      }, { source, eventId });
+      await count("Absent").waitFor({ timeout: 20000 });
+      const records = panel.locator(".ma-records tbody");
+      assert.equal(await count("Absent").innerText(), "1");
+      assert.equal(await count("Attended").innerText(), "2");
+      assert.equal(await records.locator("tr").count(), 1);
+      assert.match(await records.innerText(), /Synthetic first/i);
+      await panel.locator(".ma-records").screenshot({ path: path.join(output, source + "-absent-records.png") });
+      await panel.locator(".ma-summary").screenshot({ path: path.join(output, source + "-attendance-summary.png") });
+      await panel.locator("[data-record-status]").selectOption("Incomplete");
+      assert.match(await records.innerText(), /Synthetic second/i);
+      await page.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS: Events and Programs list registered no-shows by name under Absent as the window closes.");
+    return;
+  }
   if (process.argv.includes("--complaint-feedback")) {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
     fs.mkdirSync(output, { recursive: true });

@@ -543,20 +543,26 @@ test("new publications cannot bypass required internal schedules or downgrade co
     /Configure internal/,
   );
 });
-test("adding attendance schedules does not invent absence for legacy registration records", async () => {
+test("legacy registrations in a monitored window become absent, while earlier records stay pending", async () => {
   const f = participationFixture();
   f.records.set("events/assembly/registrations/first", {
     studentUid: "first",
     registeredAtMs: f.now,
     studentId: "990001",
   });
+  f.records.set("events/assembly/registrations/other", {
+    studentUid: "other",
+    registeredAtMs: f.schedule.registrationOpensAtMs - 1,
+  });
   await f.register("second");
+  assert.equal((await f.h.participationHistory(f.req("first"))).rows[0].status, "Registered");
   f.advance(20000);
   const legacy = await f.h.participationHistory(f.req("first"));
-  assert.equal(legacy.rows[0].status, "Registered");
+  assert.equal(legacy.rows[0].status, "Absent");
   const roster = await f.h.participationRoster(f.req("operator"));
-  assert.equal(roster.totals.registered, 2);
-  assert.equal(roster.totals.absent, 1);
+  assert.equal(roster.rows.find((row) => row.uid === "other").status, "Registered");
+  assert.equal(roster.totals.registered, 3);
+  assert.equal(roster.totals.absent, 2);
 });
 test("registration and attendance validate and stamp the same trusted instant at closing boundaries", async () => {
   const f = participationFixture(),
