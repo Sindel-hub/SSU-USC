@@ -6,12 +6,21 @@ body.student-app-shell .bulletin-page-main .bulletin-page-card {
   --announcement-media-height:300px;
   box-sizing:border-box; height:var(--announcement-card-height) !important;
   min-height:var(--announcement-card-height) !important; max-height:var(--announcement-card-height) !important;
-  overflow:hidden !important; border-radius:20px; background:#fff; border:1px solid #dfe9f2 !important; box-shadow:0 7px 22px #1449730f !important;
+  overflow:hidden !important; border-radius:20px; background:#fff;
   font-family:"Segoe UI",Tahoma,Geneva,Verdana,sans-serif;
 }
 body.student-app-shell #dashboardHome .bulletin-card,
+body.student-app-shell .bulletin-page-main .bulletin-page-card {
+  border: 0;
+  box-shadow: var(--student-card-shadow);
+}
+body.student-app-shell #dashboardHome .bulletin-card {
+  flex: 0 0 auto;
+  width: 100%;
+}
 body.officer-reference-dashboard #officerBulletinPreview {
   flex:0 0 auto !important; width:100%; max-width:440px; margin-inline:auto !important; align-self:center;
+  border:1px solid #dfe9f2 !important; box-shadow:0 7px 22px #1449730f !important;
 }
 body.student-app-shell #dashboardHome .announcement-card-shell,
 body.officer-reference-dashboard #officerBulletinPreview,

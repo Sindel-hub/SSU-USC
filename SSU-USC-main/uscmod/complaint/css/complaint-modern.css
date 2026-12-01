@@ -2,8 +2,8 @@
 .complaint-student-shell .complaint-module-shell { padding: 12px 4px 28px; }
 .complaint-student-shell .complaint-layout-grid { grid-template-columns: minmax(0, 1fr) 260px; gap: 24px; align-items: start; }
 .complaint-student-shell .complaint-main-card {
-  background: #fff; border: 1px solid #e1e8f0; border-radius: 20px;
-  box-shadow: 0 8px 28px rgba(20, 48, 80, .06);
+  background: #fff; border: 0; border-radius: 20px;
+  box-shadow: var(--student-card-shadow);
 }
 .complaint-student-shell .complaint-intro-bar {
   background: linear-gradient(120deg, #f1f7ff, #fff);
@@ -44,7 +44,7 @@
 .complaint-student-shell .submit-green:hover:not(:disabled) { background: #204d80; }
 .complaint-student-shell :is(.submit-green, .complaint-track-link):focus-visible { outline: 3px solid #3474b9; outline-offset: 3px; }
 .complaint-student-shell .complaint-side-stack { display: grid; gap: 16px; order: 0; }
-.complaint-student-shell :is(.side-info-card, .side-classification-card, .side-status-card) { background: #fff; border: 1px solid #e1e8f0; padding: 20px; border-radius: 16px; box-shadow: none; }
+.complaint-student-shell :is(.side-info-card, .side-classification-card, .side-status-card) { background: #fff; border: 0; padding: 20px; border-radius: 16px; box-shadow: var(--student-card-shadow); }
 .complaint-student-shell .complaint-side-stack h3 { font-size: 16px; font-weight: 700; color: #203b59; margin-bottom: 12px; }
 .complaint-student-shell .complaint-side-stack :is(p, .classification-guide-item span) { font-size: 14px; color: #52657a; line-height: 1.6; }
 .complaint-student-shell .complaint-track-link { display: inline-flex; gap: 8px; align-items: center; margin-top: 12px; min-height: 36px; font-size: 14px; font-weight: 600; color: #285c96; }
