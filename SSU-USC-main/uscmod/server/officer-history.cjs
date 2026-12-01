@@ -135,6 +135,8 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
             uid: doc.id, fullName: p.fullName || p.displayName || "Unnamed officer", studentId: p.studentId || "",
             position: term?.position || p.officePosition || "Not assigned", department: term?.department || p.college || p.department || "Not recorded",
             accountStatus: p.accountStatus || "pending", isActive: p.isActive !== false, studentStanding: p.studentStanding || "active",
+            canRecordAppointment: !p.officerAssignmentId && p.accountStatus === "approved" && p.isActive !== false &&
+              (!p.studentStanding || p.studentStanding === "active"),
             term: term ? { administration: term.administration, startsAtMs: term.startsAtMs, endsAtMs: term.endsAtMs, termPolicy: term.termPolicy || "fixed", inductionAtMs: term.inductionAtMs ?? term.startsAtMs, expectedEndMonth: expectedMonth(term), expectedEndsAtMs: term.expectedEndsAtMs ?? term.endsAtMs, actualEndsAtMs: term.actualEndsAtMs ?? term.completedAtMs ?? null, deactivationReason: term.completionReason || "",
               status: term.status === "completed" ? "completed" : term.startsAtMs > clock() ? "scheduled" : !active(term, clock()) ? "expired" : term.termPolicy === POLICY && awaitingTurnover(term, clock()) ? "awaiting-turnover" : "active",
               authSyncPending: term.authSyncPending === true } : null

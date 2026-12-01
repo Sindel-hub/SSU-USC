@@ -28,6 +28,8 @@ const firestore = `
 async function main() {
   const f = await governanceFixture();
   const { president, secretary, pio, rep } = f;
+  Object.assign(f.records.get("users/operator"), { fullName: "Legacy President", officePosition: "President" });
+  await f.adminAuth.createUser({ uid: "operator", email: "operator@example.invalid" });
   f.records.set("events/assembly", { status: "Completed", title: "Student Leadership Summit",
     venue: "Training Hall", description: "Council leadership workshops and student consultations.",
     eventDate: "2026-11-21", startTime: "08:00", endTime: "11:30" });
@@ -64,7 +66,7 @@ async function main() {
       let data = await readFile(file);
       const extension = path.extname(file);
       if (extension === ".html") data = data.toString()
-        .replace(/<script[^>]*src="[^"]*(?:auth-guard|app-config|nav-active|admin-auth|officer-rbac|profile-manager|notifications|student-shell|student-sidebar)[^"]*"[^>]*><\/script>/g, "")
+        .replace(/<script[^>]*src="[^"]*(?:auth-guard|app-config|nav-active|admin-(?:only-)?auth|officer-rbac|profile-manager|notifications|student-shell|student-sidebar)[^"]*"[^>]*><\/script>/g, "")
         .replaceAll("usc-officer-access-pending", "usc-officer-access-ready");
       return send(contentTypes[extension] || "application/octet-stream", data);
     } catch (error) {
@@ -82,7 +84,11 @@ async function main() {
       const page = await browser.newPage({ viewport: { width, height: 1050 }, acceptDownloads: true });
       page.setDefaultTimeout(9000);
       page.on("pageerror", error => errors.push(error.message));
-      await page.addInitScript(uid => { window.TEST_UID = uid; window.USC_AUTH_READY = Promise.resolve(true); }, uid);
+      await page.addInitScript(uid => {
+        window.TEST_UID = uid;
+        window.USC_AUTH_READY = Promise.resolve(true);
+        if (uid === "admin") sessionStorage.setItem("studentProfile", JSON.stringify({ uid, role: "admin" }));
+      }, uid);
       await page.route("**/*", route => {
         const url = route.request().url();
         if (url.startsWith("https://www.gstatic.com/")) return route.fulfill({ contentType: "text/javascript", body: firestore });
@@ -144,6 +150,19 @@ async function main() {
     await secretaryPage.locator("[data-org-image]").waitFor({ state: "visible" });
     assert.ok(await secretaryPage.locator("[data-org-update]").isHidden());
     await click(secretaryPage, "Create meeting");
+    for (const width of [1440, 390]) {
+      await secretaryPage.setViewportSize({ width, height: 1050 });
+      const compact = await topDialog(secretaryPage).getByRole("checkbox").evaluateAll(boxes =>
+        boxes.length > 0 && boxes.every(box => {
+          const checkbox = box.getBoundingClientRect();
+          const label = box.closest("label").getBoundingClientRect();
+          return checkbox.width === 18 && checkbox.height === 18 &&
+            Math.abs(checkbox.x - label.x) < 1 && label.height >= 44;
+        }));
+      assert.equal(compact, true, "Roster uses compact checkboxes and full-size labels");
+      await capture(secretaryPage, width === 390 ? "meeting-roster-mobile.png" : "meeting-roster.png");
+    }
+    await secretaryPage.setViewportSize({ width: 1440, height: 1050 });
     await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
     await topDialog(secretaryPage).getByLabel("Synthetic other · Public Information Officer").uncheck();
     await topDialog(secretaryPage).getByLabel("Synthetic another-rep · USC Representative").uncheck();
@@ -237,7 +256,9 @@ async function main() {
     const legacyPage = await open("operator", personalPath);
     await legacyPage.locator("#myOfficerQR svg").waitFor();
     await legacyPage.getByText(/A verified appointment is required/).waitFor();
-    assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).count(), 0);
+    await legacyPage.getByText(/Ask a system administrator to verify your term in Officer Management/).waitFor();
+    assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).isDisabled(), true);
+    await capture(legacyPage, "appointment-required.png");
     await legacyPage.close();
     await click(representativePage, "Submit accomplishment");
     await fill(representativePage, { Title: "Department consultation", Date: "2026-11-21",
@@ -334,8 +355,54 @@ async function main() {
     assert.ok(await repChart.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await repChart.locator("[data-governance-public]").scrollIntoViewIfNeeded();
     await capture(repChart, "representative-mobile.png");
+
+    const outgoing = f.records.get("users/" + president).officerAssignmentId;
+    await f.history.handlers.officerAssignmentManage(f.req("admin", {
+      action: "complete", assignmentId: outgoing, reason: "Synthetic council turnover",
+    }));
+    const adminPage = await open("admin", "/usc-admin/admin-dashboard/officer-management.html");
+    const legacyRow = adminPage.getByRole("row").filter({ hasText: "Legacy President" });
+    await legacyRow.getByText("No term recorded", { exact: false }).waitFor();
+    await legacyRow.scrollIntoViewIfNeeded();
+    await capture(adminPage, "legacy-president-directory.png");
+    await click(legacyRow, "Record appointment");
+    assert.equal(await adminPage.locator("#assignmentPosition").inputValue(), "President");
+    assert.equal(await adminPage.locator("#candidateStudentId").inputValue(), "");
+    await adminPage.getByLabel("Academic year", { exact: true }).fill("2026-2027");
+    await adminPage.getByLabel("Authorization reference").fill("Synthetic appointment resolution");
+    await adminPage.locator("#termStart").fill("2026-11-20T10:00");
+    await adminPage.locator("#appointmentConfirmed").check();
+    await capture(adminPage, "record-president-appointment.png");
+    await click(adminPage, "Create officer assignment");
+    await adminPage.getByText(/Assignment created/).waitFor();
+    await legacyRow.getByText("2026-2027", { exact: true }).waitFor();
+    assert.equal(await legacyRow.getByRole("button", { name: "Record appointment" }).count(), 0);
+
+    const appointed = await open("operator", personalPath);
+    await appointed.locator("#myOfficerQR svg").waitFor();
+    const submit = appointed.getByRole("button", { name: "Submit accomplishment", exact: true });
+    await submit.scrollIntoViewIfNeeded();
+    await capture(appointed, "president-accomplishments.png");
+
+    await appointed.route("**/api/management", route => {
+      if (route.request().postDataJSON()?.data?.command !== "personalQr") return route.continue();
+      return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "QR service unavailable in fixture." } } });
+    });
+    await appointed.reload();
+    await appointed.getByText("QR service unavailable in fixture.", { exact: true }).waitFor();
+    await submit.click();
+    await fill(appointed, {
+      Title: "President accountability test", Date: "2026-11-21",
+      "Individual contribution": "Prepared the meeting agenda.", "Actual outcome": "The council reviewed the agenda.",
+    });
+    await topDialog(appointed).getByLabel("Supporting PDF (private)").setInputFiles({
+      name: "agenda.pdf", mimeType: "application/pdf", buffer: pdf,
+    });
+    await click(topDialog(appointed), "Save draft");
+    await click(find(appointed, "President accountability test"), "Submit for review");
+    await find(appointed, "President accountability test").getByText("For consolidation").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Secretary, President, PIO, Representative and student governance flows passed with isolated synthetic accounts.");
+    console.log("Governance roles, compact meeting roster, and legacy President appointment and submission passed with isolated synthetic accounts.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

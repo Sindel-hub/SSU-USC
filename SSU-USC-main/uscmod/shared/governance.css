@@ -93,7 +93,18 @@ body.student-app-shell .gov-student-toolbar h1 { white-space: normal; overflow: 
 .gov-form :is(.gov-full,.gov-actions,.gov-status,.gov-field:has(textarea),p) { grid-column: 1 / -1; }
 .gov-form :is(fieldset,legend) { border: 0; padding: 0; margin: 0; }
 .gov-form legend { padding-bottom: 6px; font-weight: 650; }
-.gov-check { display: flex; gap: 7px; margin: 6px 0; }
+/* Keep the meeting roster on native checkboxes despite the portal's full-width field styles. */
+body.officer-app-shell .gov-form .gov-check {
+  display: flex !important; align-items: center; gap: 10px; min-height: 44px;
+  margin: 0 !important; cursor: pointer;
+}
+body.officer-app-shell .gov-form .gov-check input[type="checkbox"] {
+  flex: 0 0 18px; width: 18px !important; height: 18px !important; min-height: 0 !important;
+  margin: 0 !important; padding: 0 !important; accent-color: var(--gov-blue);
+}
+body.officer-app-shell .gov-form .gov-check input:focus-visible {
+  outline: 2px solid #228bb5 !important; outline-offset: 2px;
+}
 .gov-field { min-width: 0; display: grid; gap: 5px; font-size: .88rem; font-weight: 650; }
 .gov-field :is(input,select,textarea) { width: 100%; box-sizing: border-box; font: inherit; font-weight: 400; color: var(--gov-text); min-height: 38px; padding: 7px 9px; border: 1px solid #c4d9ea; background: white; border-radius: 8px; }
 .gov-field textarea { resize: vertical; }

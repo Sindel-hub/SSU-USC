@@ -12,8 +12,9 @@ test('officer roster includes legacy and restricted officers, excludes students 
  legacy(f,'removed3',{accountRemoved:true});legacy(f,'removing4',{accountRemovalPending:true});
  const result=await list(f);assert.deepEqual(result.items.map(p=>p.uid),['legacy1','legacy2']);
  assert.equal(result.items[0].term,null);assert.equal(result.items[0].position,'Secretary');
+ assert.equal(result.items[0].canRecordAppointment,true);assert.equal(result.items[1].canRecordAppointment,false);
  assert.equal(result.items[1].studentStanding,'graduated');assert.equal(result.items[1].isActive,false);
- assert.deepEqual(Object.keys(result.items[0]).sort(),['uid','fullName','studentId','position','department','accountStatus','isActive','studentStanding','term'].sort());
+ assert.deepEqual(Object.keys(result.items[0]).sort(),['uid','fullName','studentId','position','department','accountStatus','isActive','studentStanding','canRecordAppointment','term'].sort());
  assert.doesNotMatch(JSON.stringify(result),/secret@example|never-return|officerPermissions/);
 });
 test('roster follows promotions and term completion without treating historical officers as currently registered',async()=>{
@@ -26,7 +27,8 @@ test('roster follows promotions and term completion without treating historical 
 });
 test('roster never borrows a term belonging to another identity',async()=>{
  const f=historyFixture();await f.assign();legacy(f,'legacy1',{officerAssignmentId:'assignment-first'});
- assert.equal((await list(f)).items.find(p=>p.uid==='legacy1').term,null);
+ const row=(await list(f)).items.find(p=>p.uid==='legacy1');
+ assert.equal(row.term,null);assert.equal(row.canRecordAppointment,false);
 });
 test('roster paginates beyond fifty records without skipping eligible accounts or repeating identities',async()=>{
  const f=historyFixture();

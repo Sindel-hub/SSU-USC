@@ -113,6 +113,26 @@ function renderAssignments() {
   $('moreAssignments').hidden = !state.assignmentNext;
   $('financialReportPanel').hidden = !state.assignments.some(a => a.officerUid === profile.uid && a.position === 'Treasurer' && a.status === 'active' && a.startsAtMs <= Date.now() && a.actualEndsAtMs == null && (a.termPolicy === 'until-turnover' || a.endsAtMs > Date.now()) && a.permissions.includes('reports.generate'));
 }
+function showCandidate(candidate) {
+  const studentId = $('candidateStudentId');
+  state.candidate = candidate;
+  studentId.required = !candidate || Boolean(candidate.studentId);
+  $('candidateSummary').textContent = candidate
+    ? [candidate.fullName, candidate.studentId].filter(Boolean).join(' · ')
+    : 'Select an existing account first.';
+}
+function recordAppointment(officer) {
+  $('candidateStudentId').value = officer.studentId;
+  showCandidate(officer);
+  $('assignmentPosition').value = officer.position;
+  renderPermissions();
+  if (officer.position === 'USC Representative' && state.departments.includes(officer.department)) {
+    $('assignmentDepartment').value = officer.department;
+  }
+  $('appointmentAuthorization').value = '';
+  $('appointmentConfirmed').checked = false;
+  $('administrationPeriod').focus();
+}
 function renderOfficerDirectory() {
   const rows = $('registeredOfficerRows'); rows.replaceChildren();
   const statusLabels = { approved: 'Approved', suspended: 'Suspended', pending: 'Pending', active: 'Active term', expired: 'Expired term', completed: 'Completed term', scheduled: 'Scheduled term', 'awaiting-turnover': 'Active — awaiting turnover' };
@@ -122,7 +142,12 @@ function renderOfficerDirectory() {
     const termCell = node('td');
     if (officer.term) {
       termCell.append(node('strong', officer.term.administration), node('span', termDates(officer.term), 'history-officer-dates'));
-    } else termCell.textContent = 'No term recorded';
+    } else {
+      termCell.textContent = 'No term recorded';
+      if (officer.canRecordAppointment && Object.hasOwn(state.positions, officer.position)) {
+        termCell.append(node('br'), button('Record appointment', () => recordAppointment(officer)));
+      }
+    }
     const accessCell = node('td');
     const blocked = officer.accountStatus !== 'approved' || !officer.isActive || officer.studentStanding !== 'active';
     accessCell.append(node('span', statusLabels[officer.accountStatus] || 'Pending', `history-officer-badge${blocked ? ' is-restricted' : ''}`));
@@ -201,10 +226,14 @@ async function loadActivities(assignment = state.selected, more = false, show = 
 $('appointmentPanel').hidden = !admin; $('officeScopeLabel').hidden = admin || profile.role !== 'officer';
 $('backLink').href = admin ? '/usc-admin/admin-dashboard/admin-dashboard.html' : profile.role === 'officer' ? '/usc-admin/overview/overview.html' : '/dashboard/dashboard.html';
 $('assignmentPosition').addEventListener('change', renderPermissions);
-$('candidateStudentId').addEventListener('input', () => { state.candidate = null; $('candidateSummary').textContent = 'Select an existing account first.'; });
+$('candidateStudentId').addEventListener('input', () => showCandidate(null));
 $('findOfficerCandidate').addEventListener('click', event => run(event.currentTarget, async () => {
-  state.candidate = await call('officerCandidateFind', { studentId: $('candidateStudentId').value.trim() });
-  $('candidateSummary').textContent = `${state.candidate.fullName} · ${state.candidate.studentId}`; status('Student account found. Review the appointment and permissions.');
+  const studentId = $('candidateStudentId').value.trim();
+  const previous = state.candidate;
+  const candidate = await call('officerCandidateFind', { studentId });
+  if (state.candidate !== previous || $('candidateStudentId').value.trim() !== studentId) return;
+  showCandidate(candidate);
+  status('Student account found. Review the appointment and permissions.');
 }));
 function updateExpectedEnd() {
   const match = /^(\d{4})\s*[-–—]\s*(\d{4})$/.exec($('administrationPeriod').value.trim());
