@@ -1,7 +1,7 @@
 .student-mobile-controls { display: none; }
 
 @media (max-width: 820px) {
-  body.student-app-shell.student-mobile-navigation #dashboardHome .student-module-toolbar {
+  body.student-app-shell.student-mobile-navigation .student-module-toolbar {
     position: relative;
     min-height: 56px;
     gap: 8px;
@@ -11,7 +11,7 @@
     background: #f9fcff;
     box-shadow: 0 5px 16px #315d7812;
   }
-  body.student-app-shell.student-mobile-navigation #dashboardHome #studentModuleTitle {
+  body.student-app-shell.student-mobile-navigation .student-module-toolbar #studentModuleTitle {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -93,39 +93,57 @@
     color: inherit;
   }
   .student-mobile-results a:is(:hover,:focus-visible) { background: #eaf4fb; }
-  body.student-app-shell.student-mobile-navigation #dashboardHome .dashboard-user-area {
+  body.student-app-shell.student-mobile-navigation .dashboard-user-area {
     display: flex;
     gap: 3px;
     flex: 0 0 auto;
   }
-  .student-mobile-navigation #dashboardHome .usc-settings-trigger {
+  .student-mobile-navigation .usc-settings-trigger {
     background: #fff;
     border-color: #d8e7f1;
     border-radius: 10px;
     color: #245581;
     margin: 0;
   }
-  .student-mobile-navigation #dashboardHome .header-user-name,
-  .student-mobile-navigation #dashboardHome .usc-profile-trigger-chevron { display: none !important; }
+  .student-mobile-navigation .header-user-name,
+  .student-mobile-navigation .usc-profile-trigger-chevron { display: none !important; }
 
-  body.student-app-shell.student-mobile-navigation #dashboardHome .student-sidebar > .sidebar-logout {
+  body.student-app-shell.student-mobile-navigation .student-sidebar > .sidebar-logout {
     position: static;
     height: auto;
     justify-content: flex-start;
   }
-  body.student-app-shell.student-mobile-navigation #dashboardHome .student-sidebar .student-nav {
+  body.student-app-shell.student-mobile-navigation .student-sidebar .student-nav {
     align-items: stretch !important;
     overflow: hidden auto !important;
   }
-  body.student-app-shell.student-mobile-navigation #dashboardHome .student-sidebar .student-nav-link {
+  body.student-app-shell.student-mobile-navigation .student-sidebar .student-nav-link {
     flex-direction: row;
     justify-content: flex-start !important;
   }
-  body.student-app-shell.student-mobile-navigation #dashboardHome .student-sidebar :is(.student-nav-link,.sidebar-logout) span {
+  body.student-app-shell.student-mobile-navigation .student-sidebar :is(.student-nav-link,.sidebar-logout) span {
     display: block !important;
     font: inherit !important;
     text-align: start;
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 820px) {
+  .student-mobile-navigation .student-module-column > h1.student-mobile-module-title {
+    display: block !important;
+  }
+  .student-mobile-navigation .student-module-column > .student-mobile-module-title {
+    margin: 14px 6px 8px;
+    color: #1754a6;
+    font-size: clamp(18px, 4.6vw, 24px);
+    line-height: 1.25;
+  }
+}
+
+@media (max-width: 820px) {
+  body.student-app-shell.events-module-shell.student-mobile-navigation .student-module-column {
+    grid-template-rows: auto auto minmax(0, 1fr);
   }
 }

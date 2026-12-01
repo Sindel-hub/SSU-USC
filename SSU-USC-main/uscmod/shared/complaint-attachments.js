@@ -1,6 +1,8 @@
 import { db } from "../firebase/firebase-config.js";
 import {
   collection,
+  doc,
+  getDoc,
   getDocs,
   orderBy,
   query
@@ -93,4 +95,59 @@ export function downloadBlob(blob, filename = "attachment") {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+export async function prepareComplaintFeedbackPhoto(file) {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 10 * 1024 * 1024)
+    throw new Error("Choose a JPEG, PNG, or WebP photo up to 10 MB.");
+  const photo = new Image();
+  const url = URL.createObjectURL(file);
+  try {
+    photo.src = url;
+    await photo.decode();
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d");
+    let scale = Math.min(1, 1440 / Math.max(photo.naturalWidth, photo.naturalHeight));
+    for (let attempt = 0; attempt < 5; attempt++, scale *= 0.72) {
+      canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(photo, 0, 0, canvas.width, canvas.height);
+      const image = canvas.toDataURL("image/jpeg", 0.82).split(",", 2)[1];
+      if (image?.length && image.length <= 327680) return image;
+    }
+    throw new Error("This photo could not be resized. Choose a smaller image.");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+export function appendComplaintFeedbackPhoto(container, complaintId, photoId) {
+  if (typeof photoId !== "string" || !/^[a-zA-Z0-9_-]{1,128}$/.test(photoId)) return;
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "complaint-proof-button";
+  button.textContent = "View proof photo";
+  const status = document.createElement("span");
+  status.setAttribute("role", "status");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    status.textContent = "";
+    try {
+      const result = await getDoc(doc(db, "complaints", complaintId, "feedbackPhotos", photoId));
+      const image = result.data()?.image;
+      if (typeof image !== "string" || image.length > 327680 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image))
+        throw new Error("Photo unavailable.");
+      const preview = new Image();
+      preview.className = "complaint-proof-image";
+      preview.alt = "Photo attached by USC as proof of complaint resolution";
+      preview.src = "data:image/jpeg;base64," + image;
+      button.replaceWith(preview);
+    } catch {
+      status.textContent = "The photo could not be loaded. Try again.";
+      button.disabled = false;
+    }
+  });
+  container.append(button, status);
 }

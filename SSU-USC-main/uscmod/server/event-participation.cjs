@@ -571,8 +571,7 @@ function createEventParticipationHandlers({
                 durationMs: now - c.registration.timeInAtMs,
                 status: "Completed",
               };
-        // Existing registrations enter monitored attendance only after a verified scan.
-        // Old registrations must not become retrospective absences when schedules are added.
+        // Keep the attendance deadline with the record when an older registration is scanned.
         patch.reportUpdatedAtMs = now;
         patch.schemaVersion = 1;
         patch.attendanceClosesAtMs = c.event.timeOutClosesAtMs;
@@ -642,6 +641,7 @@ function createEventParticipationHandlers({
               ).map((snap) => [snap.id, snap.data()]),
             )
           : null;
+      const nowMs = clock();
       for (const doc of docs) {
         const item = doc.data();
         let record = item;
@@ -672,7 +672,7 @@ function createEventParticipationHandlers({
           timeInAtMs: record?.timeInAtMs ?? null,
           timeOutAtMs: record?.timeOutAtMs ?? null,
           durationMs: m.attendanceDuration(record),
-          status: m.participationStatus(record, event, clock()),
+          status: m.participationStatus(record, event, nowMs),
         });
       }
       const regs = r.event.collection("registrations");
@@ -686,7 +686,26 @@ function createEventParticipationHandlers({
         everChecked = checked.data().count,
         finished = completed.data().count;
       const closed =
-        Boolean(event.timeOutClosesAtMs) && clock() >= event.timeOutClosesAtMs;
+        Boolean(event.timeOutClosesAtMs) && nowMs >= event.timeOutClosesAtMs;
+      let absent = 0;
+      if (closed) {
+        if (monitored.data().count === registered) {
+          absent = Math.max(0, registered - everChecked);
+        } else {
+          // Mixed historical rosters need the same cutoff check as their individual rows.
+          const records = await regs.select(
+            "schemaVersion",
+            "registeredAtMs",
+            "registeredAt",
+            "attendanceClosesAtMs",
+            "timeInAtMs",
+            "timeOutAtMs",
+          ).get();
+          absent = records.docs.filter((doc) =>
+            m.participationStatus(doc.data(), event, nowMs) === "Absent",
+          ).length;
+        }
+      }
       const recent = (
         await r.event
           .collection("attendance_audit")
@@ -711,11 +730,9 @@ function createEventParticipationHandlers({
           checkedOut: finished,
           completed: finished,
           incomplete: closed ? everChecked - finished : 0,
-          absent: closed
-            ? Math.max(0, monitored.data().count - everChecked)
-            : 0,
+          absent,
         },
-        nowMs: clock(),
+        nowMs,
       };
     },
     async participationHistory(request) {

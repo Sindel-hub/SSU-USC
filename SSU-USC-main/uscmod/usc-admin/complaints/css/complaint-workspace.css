@@ -206,3 +206,48 @@ body.officer-app-shell.complaint-management-page #complaintReferenceSearch .comp
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > button[type=submit] {grid-column:1/-1;}
   body.officer-app-shell #complaintReferenceSearch .complaint-reference-controls > #clearComplaintReference {grid-column:1/-1;}
 }
+
+.case-review, .case-feedback, .case-delete-actions {
+  grid-column: 1 / -1;
+}
+.case-review, .case-feedback {
+  display: grid;
+  gap: 14px;
+  padding: 18px 0;
+  border-top: 1px solid #dbe7f2;
+}
+.case-review .case-section-heading, .case-feedback h4 {
+  padding: 0;
+  border: 0;
+  margin: 0;
+  color: #23496d;
+  font-size: 17px;
+}
+body.officer-app-shell .case-review .review-fields-grid > .field > label {
+  min-height: 0;
+}
+.case-feedback .field, .case-review .field { margin: 0; }
+.case-review output {
+  display: block;
+  overflow-wrap: anywhere;
+  color: #244b70;
+}
+.case-review small, .case-feedback small { color: #526a81; line-height: 1.45; }
+.case-review-actions, .case-feedback .row-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0;
+}
+.case-feedback-message:empty, .case-delete-actions:not(:has(button:not([hidden]))) { display: none; }
+.case-feedback-message { margin: 0; color: #23496d; }
+.complaint-proof-button {
+  display: block;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid #c2d9eb;
+  border-radius: 8px;
+  background: #edf6fd;
+  color: #205688;
+  cursor: pointer;
+}
+.complaint-proof-image { display: block; width: min(100%, 480px); height: auto; margin-top: 12px; border-radius: 8px; }

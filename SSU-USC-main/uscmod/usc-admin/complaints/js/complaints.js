@@ -6,8 +6,8 @@ import { hostedManagementCall } from '../../../shared/hosted-management-client.j
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
 import { departmentName, sortComplaints } from "./complaint-inbox-model.mjs";
 import { db } from "../../../firebase/firebase-config.js";
-import { callSecure } from "../../../shared/security-client.js?v=complaint-review-compat-3";
-import { complaintAttachmentMeta, downloadBlob, isImageAttachment, loadComplaintAttachmentBlob } from "../../../shared/complaint-attachments.js";
+import { callSecure } from "../../../shared/security-client.js?v=feedback-proof-1";
+import { appendComplaintFeedbackPhoto, complaintAttachmentMeta, downloadBlob, isImageAttachment, loadComplaintAttachmentBlob, prepareComplaintFeedbackPhoto } from "../../../shared/complaint-attachments.js?v=feedback-proof-1";
 import {
   collection,
   doc,
@@ -90,6 +90,8 @@ const detailReply = document.getElementById("detailReply");
 const complaintThread = document.getElementById("complaintThread");
 const detailAttachmentPreview = document.getElementById("detailAttachmentPreview");
 
+const feedbackPhoto = document.getElementById("detailFeedbackPhoto");
+const feedbackMessage = document.getElementById("caseFeedbackMessage");
 const updateStatusBtn = document.getElementById("updateStatusBtn");
 const sendReplyBtn = document.getElementById("sendReplyBtn");
 const deleteComplaintBtn = document.getElementById("deleteComplaintBtn");
@@ -218,6 +220,9 @@ function getSelectedComplaint() {
 }
 
 function selectComplaint(id) {
+  if (detailReply && selectedComplaintId !== id) detailReply.value = "";
+  if (feedbackPhoto) feedbackPhoto.value = "";
+  if (feedbackMessage) feedbackMessage.textContent = "";
   selectedComplaintId = id;
   renderInbox();
   renderDetails();
@@ -393,6 +398,9 @@ function renderThread(selected) {
       `;
     })
     .join("");
+  complaintThread.querySelectorAll(".msg-body").forEach((body, index) => {
+    appendComplaintFeedbackPhoto(body, selected.id, threadEntries[index]?.photoId);
+  });
 }
 
 
@@ -633,6 +641,12 @@ if (updateStatusBtn) {
       return;
     }
 
+    if (nextStatus === "Resolved" && previousStatus !== "Resolved") {
+      feedbackMessage.textContent = "Send feedback with a proof photo to resolve this complaint.";
+      detailReply.focus();
+      return;
+    }
+
     if (nextStatus === previousStatus && nextClassification === previousClassification) {
       alert("No review changes to save.");
       return;
@@ -707,43 +721,50 @@ if (sendReplyBtn) {
     const selected = getSelectedComplaint();
     if (!selected || !detailReply || !detailStatus || !detailClassification) return;
 
+    feedbackMessage.textContent = "";
     const feedbackText = detailReply.value.trim();
     const classification = normalizeClassification(detailClassification.value);
-
+    const file = feedbackPhoto.files[0];
     if (!feedbackText) {
-      alert("Please type the USC feedback first.");
+      feedbackMessage.textContent = "Write the feedback to send to the student.";
+      detailReply.focus();
       return;
     }
     if (!classification) {
-      alert("Assign the complaint classification before sending USC feedback.");
+      feedbackMessage.textContent = "Choose a classification before sending feedback.";
       detailClassification.focus();
       return;
     }
 
-    let nextStatus = safeText(detailStatus.value, selected.status || "Under Review");
-    if (nextStatus === "Submitted") {
-      nextStatus = "Under Review";
-      detailStatus.value = nextStatus;
-      updateStatusFlow(nextStatus);
+    const previousStatus = safeText(selected.status, "Submitted");
+    const chosenStatus = safeText(detailStatus.value, previousStatus);
+    const nextStatus = chosenStatus === "Submitted" ? "Under Review" : chosenStatus;
+    if (nextStatus === "Resolved" && previousStatus !== "Resolved" && !file) {
+      feedbackMessage.textContent = "Attach a proof photo to resolve this complaint.";
+      feedbackPhoto.focus();
+      return;
     }
 
     setButtonLoading(sendReplyBtn, true, "Sending...", "Send Feedback");
-
     try {
+      const image = file ? await prepareComplaintFeedbackPhoto(file) : null;
       await callSecure("updateComplaintCase", {
         complaintId: selected.id,
         complaintRef: safeText(selected.complaintRef, selected.id),
-        previousStatus: safeText(selected.status, "Submitted"),
+        previousStatus,
         previousClassification: complaintClassificationForRecord(selected),
         status: nextStatus,
         classification,
-        feedback: feedbackText
+        feedback: feedbackText,
+        ...(image ? { feedbackPhoto: image } : {})
       });
-      detailReply.value = "";
-      alert("USC feedback sent. The student can now view it in their Tracklist.");
+      if (selectedComplaintId === selected.id) {
+        detailReply.value = "";
+        feedbackPhoto.value = "";
+        feedbackMessage.textContent = "Feedback sent. The student can view it in their Tracklist.";
+      }
     } catch (error) {
-      console.error("Error sending USC feedback:", error);
-      alert(error?.message || "Failed to send USC feedback.");
+      if (selectedComplaintId === selected.id) feedbackMessage.textContent = error?.message || "Failed to send feedback.";
     } finally {
       setButtonLoading(sendReplyBtn, false, "Sending...", "Send Feedback");
     }

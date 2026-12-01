@@ -225,9 +225,20 @@ test('complaint activity is private, retry-safe and records real changes for leg
   await f.assign('second', 'Public Information Officer');
   f.records.set('complaints/case', { status: 'Under Review', studentUid: 'confidential', subject: 'Private subject', thread: [{ classification: 'Student Level' }] });
   const data = { module: 'complaints', action: 'review', operationId: 'resolution', recordId: 'case', input: { status: 'Resolved', feedback: 'Private reply' } };
+  await assert.rejects(f.h.officerModuleAction(f.req('first', data, 'student')), { code: 'failed-precondition' });
+  assert.equal(f.records.get('complaints/case').status, 'Under Review');
+  await assert.rejects(f.h.officerModuleAction(f.req('first', {
+    ...data, input: { ...data.input, feedbackPhoto: 'aW52YWxpZA==' },
+  }, 'student')), { code: 'invalid-argument' });
+  const image = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQABADASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAb/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJ0AhG3/2Q==';
+  data.input.feedbackPhoto = image;
   await f.h.officerModuleAction(f.req('first', data, 'student'));
   await f.h.officerModuleAction(f.req('first', data, 'student'));
-  assert.equal(f.records.get('complaints/case').thread.length, 2);
+  const thread = f.records.get('complaints/case').thread;
+  assert.equal(thread.length, 2);
+  assert.equal(thread[1].photoId, 'resolution');
+  assert.deepEqual(f.records.get('complaints/case/feedbackPhotos/resolution'), { image });
+  assert.equal(JSON.stringify(thread).includes(image), false);
   const { items, summary } = await f.h.officerActivityList(f.req('first', {}, 'student'));
   assert.equal(summary.total, 2);
   assert.deepEqual(new Set(items.map(row => row.action)), new Set(['Resolved', 'Responded']));

@@ -45,10 +45,19 @@ export function eligibleForEvent(event, profile) {
 export function participationStatus(record, event, now = Date.now()) {
   if (!record) return "Not Registered";
   if (record.timeOutAtMs != null) return "Completed";
-  const closing = milliseconds(
-    record.attendanceClosesAtMs ||
-      (record.schemaVersion === 1 ? event.timeOutClosesAtMs : 0),
-  );
+  let closing = milliseconds(record.attendanceClosesAtMs);
+  if (!closing) {
+    // Older portal registrations can lack a saved cutoff. Use the activity's
+    // schedule only when the registration belongs to its monitored window.
+    const opens = milliseconds(event.registrationOpensAtMs);
+    const closes = milliseconds(event.registrationClosesAtMs);
+    const registeredAt = milliseconds(record.registeredAtMs || record.registeredAt);
+    const hasMonitoredRegistration = event.participationVersion === 1 &&
+      event.registrationMode === "internal" &&
+      opens > 0 && registeredAt >= opens && registeredAt < closes;
+    if (record.schemaVersion === 1 || hasMonitoredRegistration)
+      closing = milliseconds(event.timeOutClosesAtMs);
+  }
   const closed = closing > 0 && now >= closing;
   if (record.timeInAtMs != null) return closed ? "Incomplete" : "Checked In";
   return closed ? "Absent" : "Registered";

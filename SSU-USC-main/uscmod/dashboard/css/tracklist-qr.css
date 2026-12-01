@@ -48,3 +48,21 @@
 }
 
 .track-hero-qr .participation-qr svg,.student-qr-modal-code svg {display:block;width:100%;height:auto;background:#fff;border-radius:8px;}
+
+.qr-save-fallback {
+  margin-block: 10px;
+  color: #245581;
+}
+.qr-save-fallback summary { cursor: pointer; font-weight: 600; }
+.qr-save-fallback img {
+  display: block;
+  width: min(100%, 260px);
+  height: auto;
+  margin: 8px auto;
+  -webkit-touch-callout: default;
+  user-select: auto;
+}
+.participation-dialog :is(#downloadStudentQR,#downloadOfficerQR):not(:disabled) {
+  background: #1b4985;
+  color: white;
+}

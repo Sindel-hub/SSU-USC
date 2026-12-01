@@ -1,7 +1,7 @@
 
 import { auth, db } from "../../firebase/firebase-config.js";
 import { collection, doc, getDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
-import { complaintAttachmentMeta, downloadBlob, loadComplaintAttachmentBlob } from "../../shared/complaint-attachments.js";
+import { appendComplaintFeedbackPhoto, complaintAttachmentMeta, downloadBlob, loadComplaintAttachmentBlob } from "../../shared/complaint-attachments.js?v=feedback-proof-1";
 
 const uscAuthAllowed = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 if (uscAuthAllowed !== true) await new Promise(() => {});
@@ -337,7 +337,7 @@ function renderOfficerReplies(complaint) {
   const officerEntries = thread
     .filter(entry => clean(entry?.by).toLowerCase() === 'officer')
     .filter(entry => clean(entry?.kind).toLowerCase() !== 'classification')
-    .filter(entry => !parseStatusFromMessage(entry?.message))
+    .filter(entry => entry?.kind === 'feedback' || !parseStatusFromMessage(entry?.message))
     .sort((a, b) => (toDate(a?.at)?.getTime() || 0) - (toDate(b?.at)?.getTime() || 0));
 
   if (!officerEntries.length) {
@@ -357,6 +357,9 @@ function renderOfficerReplies(complaint) {
         <p>${escapeHtml(clean(entry?.message, ''))}</p>
       </div>
     </article>`).join('');
+  host.querySelectorAll('.officer-reply-content').forEach((body, index) => {
+    appendComplaintFeedbackPhoto(body, complaint.id, officerEntries[index].photoId);
+  });
 }
 
 function openComplaintDetails(complaintId) {

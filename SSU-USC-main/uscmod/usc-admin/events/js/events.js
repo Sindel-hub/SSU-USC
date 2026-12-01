@@ -1,9 +1,10 @@
+import { revealActivityComposer } from "../../shared/js/activity-composer.js";
 import { mountActivityCardActions } from "../../shared/js/activity-card-actions.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=centered-title-1";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
-import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=compact-actions-1";
+import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=square-scanner-1";
 import { trackedOfficerAction, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=centered-title-1";
@@ -35,6 +36,7 @@ let eventsFeedReady = false;
 const eventsCollection = collection(db, "events");
 
 const eventForm = document.getElementById("eventForm");
+const composer = document.getElementById("eventFormCard");
 const participationForm = bindParticipationForm(eventForm);
 if (hasOfficerPermission("events.manage")) {
   mountParticipationOfficer("events");
@@ -651,9 +653,6 @@ recentEventsList?.addEventListener("click", async (event) => {
     const fields = { title: eventTitleInput, eventDate: eventDateInput, venue: eventVenueInput, startTime: eventStartTimeInput, endTime: eventEndTimeInput, category: eventCategoryInput, description: eventDescriptionInput };
     for (const [key, input] of Object.entries(fields)) if (input) input.value = saved[key] || '';
     participationForm.fill(saved);
-    const composer = document.getElementById('eventFormCard');
-    if (composer) composer.open = true;
-    scrollToEventFormBtn?.setAttribute('aria-expanded', 'true');
     const heading = composer?.querySelector('summary h2');
     if (heading) heading.textContent = 'Edit event';
     if (clearEventBtn) clearEventBtn.textContent = 'Cancel edit';
@@ -664,8 +663,7 @@ recentEventsList?.addEventListener("click", async (event) => {
       setEventImagePreview(existingImage);
       if (eventImagePreviewWrap) hydrateMediaImages(eventImagePreviewWrap).catch(console.warn);
     }
-    eventTitleInput.focus({ preventScroll: true });
-    composer?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+    revealActivityComposer(composer, eventTitleInput);
     return;
   }
 
@@ -716,19 +714,14 @@ document.addEventListener("keydown", (event) => {
 
 clearEventBtn?.addEventListener("click", resetEventForm);
 
-document.getElementById("eventFormCard")?.addEventListener("toggle", (event) => {
-  scrollToEventFormBtn?.setAttribute("aria-expanded", String(event.target.open));
+composer?.addEventListener("toggle", () => {
+  scrollToEventFormBtn?.setAttribute("aria-expanded", String(composer.open));
 });
 
 scrollToEventFormBtn?.addEventListener("click", () => {
   if (savingRecord) return;
   if (editingEventId) resetEventForm();
-  document.getElementById("eventFormCard").open = true;
-  eventTitleInput.focus({ preventScroll: true });
-  document.getElementById("eventFormCard")?.scrollIntoView({
-    behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
-    block: "start"
-  });
+  revealActivityComposer(composer, eventTitleInput);
 });
 
 window.addEventListener("beforeunload", releaseEventImageObjectUrl);

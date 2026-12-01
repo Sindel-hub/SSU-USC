@@ -112,12 +112,6 @@
 .participation-close {
   float: right;
 }
-.participation-camera {
-  width: 100%;
-  max-width: 480px;
-  background: #10263a;
-  border-radius: 10px;
-}
 .participation-qr svg {
   max-width: 100%;
   height: auto;
@@ -506,9 +500,11 @@ body:has(.participation-dialog[open]) {
 .participation-camera {
   display: block;
   margin: 18px auto;
-  max-width: 640px;
-  max-height: 50dvh;
-  object-fit: contain;
+  box-sizing: border-box;
+  width: min(100%, 360px, 46dvh);
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #10263a;
   border: 1px solid #203d59;
   border-radius: 14px;
 }
@@ -690,8 +686,7 @@ body:has(.participation-dialog[open]) {
   .participation-dialog [data-scanner] > video {
     grid-column: 1;
     grid-row: 3 / span 3;
-    width: 100%;
-    max-height: 340px;
+    justify-self: center;
     margin: 0;
   }
   .participation-dialog [data-scanner] > [data-identity] {
@@ -715,9 +710,6 @@ body:has(.participation-dialog[open]) {
   margin: 0;
   padding: 0;
   border: 0;
-}
-.participation-camera-dialog .participation-camera {
-  max-height: 32dvh;
 }
 .participation-export-dialog {
   width: min(760px, calc(100vw - 24px));

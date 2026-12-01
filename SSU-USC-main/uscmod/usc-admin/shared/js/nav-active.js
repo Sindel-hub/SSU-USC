@@ -213,7 +213,7 @@ function bindResponsiveSidebar() {
   if (!sidebar.id) sidebar.id = 'officerModuleSidebar';
   const style = document.createElement('link');
   style.rel = 'stylesheet';
-  style.href = new URL('../css/officer-mobile-navigation.css?v=portal', OFFICER_NAV_SCRIPT_URL).href;
+  style.href = new URL('../css/officer-mobile-navigation.css?v=admin-drawer-1', OFFICER_NAV_SCRIPT_URL).href;
   const header = document.createElement('header');
   header.className = 'officer-mobile-nav-header';
   header.style.setProperty('display', 'none', 'important');

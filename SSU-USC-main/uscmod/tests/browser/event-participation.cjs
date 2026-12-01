@@ -194,12 +194,17 @@ const server = http.createServer(async (req, res) => {
         body: "export const mountEngagementAnalytics=()=>({setRecords(){},setError(){},update(){}});",
       }),
     );
-    await page.route("**/shared/js/officer-rbac.js*", (route) =>
-      route.fulfill({
+    await page.route("**/shared/js/officer-rbac.js*", (route) => {
+      const pageUrl = new URL(route.request().frame().url());
+      // The real permission module reveals the initially hidden activity forms and buttons.
+      if (["/usc-admin/events/events.html", "/usc-admin/programs/programs.html"].includes(pageUrl.pathname)) {
+        return route.continue();
+      }
+      return route.fulfill({
         contentType: "text/javascript",
         body: "export const hasOfficerPermission=()=>true;",
-      }),
-    );
+      });
+    });
     await page.route("https://cdnjs.cloudflare.com/**", (route) =>
       route.abort(),
     );
@@ -213,6 +218,292 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  if (process.argv.includes("--absence")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push("reports.generate");
+    const activities = [["events", "assembly"], ["programs", "service"]];
+    const views = [];
+    for (const [source, eventId] of activities) {
+      for (const uid of ["first", "second", "other"]) {
+        await f.h.participationRegister(f.req(uid, { source, eventId }));
+      }
+      const registration = (uid) => f.records.get(source + "/" + eventId + "/registrations/" + uid);
+      delete registration("first").schemaVersion;
+      delete registration("first").attendanceClosesAtMs;
+      registration("second").timeInAtMs = f.now;
+      Object.assign(registration("other"), { timeInAtMs: f.now - 500, timeOutAtMs: f.now });
+
+      const page = await pageFor("operator", "/usc-admin/" + source + "/" + source + ".html");
+      await page.locator('[data-record-id="' + eventId + '"] [data-open-analytics]').click();
+      const panel = page.locator(".module-analytics-panel:visible");
+      const count = (label) => panel.locator(".ma-summary article", { hasText: label }).locator("strong");
+      await count("Attended").waitFor();
+      assert.equal(await count("Registered").innerText(), "3");
+      assert.equal(await count("Attended").innerText(), "2");
+      assert.equal(await count("Pending attendance").innerText(), "2");
+      await panel.locator("[data-record-status]").selectOption("Absent");
+      await panel.getByText("No matching students.").waitFor();
+      views.push({ source, eventId, page, panel, count });
+    }
+    f.advance(900000);
+    for (const { source, eventId, page, panel, count } of views) {
+      await page.bringToFront();
+      await page.evaluate(({ source, eventId }) => {
+        window.dispatchEvent(new CustomEvent("usc-attendance-changed", { detail: { source, eventId } }));
+      }, { source, eventId });
+      await count("Absent").waitFor({ timeout: 20000 });
+      const records = panel.locator(".ma-records tbody");
+      assert.equal(await count("Absent").innerText(), "1");
+      assert.equal(await count("Attended").innerText(), "2");
+      assert.equal(await records.locator("tr").count(), 1);
+      assert.match(await records.innerText(), /Synthetic first/i);
+      await panel.locator(".ma-records").screenshot({ path: path.join(output, source + "-absent-records.png") });
+      await panel.locator(".ma-summary").screenshot({ path: path.join(output, source + "-attendance-summary.png") });
+      await panel.locator("[data-record-status]").selectOption("Incomplete");
+      assert.match(await records.innerText(), /Synthetic second/i);
+      await page.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS: Events and Programs list registered no-shows by name under Absent as the window closes.");
+    return;
+  }
+  if (process.argv.includes("--complaint-feedback")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push(
+      "complaints.view", "complaints.review", "complaints.classify", "complaints.status", "complaints.feedback",
+    );
+    f.records.set("complaints/proof-case", {
+      studentUid: "first", studentName: "Synthetic first", identityMode: "account",
+      complaintRef: "PROOF-01", subject: "Synthetic classroom repair", details: "A loose fixture needs repair.",
+      category: "Facilities and Infrastructure", status: "Under Review", classification: "Student Level",
+      createdAt: f.now, thread: [],
+    });
+    const review = await pageFor("operator", "/usc-admin/complaints/complaints.html");
+    await review.unroute("**/shared/security-client.js*");
+    await review.route("**/shared/security-client.js*", route => route.fulfill({
+      contentType: "text/javascript",
+      body: `import { hostedManagementCall } from "/shared/hosted-management-client.js";
+        export const callSecure = (name, input) => hostedManagementCall("officerModuleAction", {
+          module: "complaints", action: "review", recordId: input.complaintId, input, operationId: crypto.randomUUID(),
+        });`,
+    }));
+    await review.reload();
+    await review.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+    await review.getByRole("button", { name: "PROOF-01" }).click();
+    await review.locator("#detailStatus").selectOption("Resolved");
+    await review.getByRole("button", { name: "Save Review" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /proof photo/ }).waitFor();
+    await review.locator("#detailReply").fill("The fixture has been secured.");
+    await review.getByRole("button", { name: "Send Feedback" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /Attach a proof photo/ }).waitFor();
+    await review.locator("#detailFeedbackPhoto").setInputFiles({
+      name: "synthetic-proof.png", mimeType: "image/png",
+      buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAADAAAAAYCAIAAAAzn+mLAAAAN0lEQVR4nO3OMQHAIADAMMDOJCIGq/v39GRHoiDz2Wf8ybod+BIqQkWoCBWhIlSEilARKkJFqLyT4AF1BKvk7gAAAABJRU5ErkJggg==", "base64"),
+    });
+    await review.locator(".case-feedback").screenshot({ path: path.join(output, "officer-complaint-feedback.png") });
+    await review.getByRole("button", { name: "Send Feedback" }).click();
+    await review.locator("#caseFeedbackMessage").filter({ hasText: /Feedback sent/ }).waitFor();
+    const saved = f.records.get("complaints/proof-case");
+    assert.equal(saved.status, "Resolved");
+    const { photoId } = saved.thread[0];
+    const proof = f.records.get(`complaints/proof-case/feedbackPhotos/${photoId}`);
+    assert.match(proof.image, /^\/9j\//);
+
+    const student = await pageFor("first", "/dashboard/tracklist.html", { width: 390, height: 844 });
+    await student.locator('.track-card-link[data-open-modal="trackComplaintsModal"]').click();
+    await student.locator('[data-view-complaint="proof-case"]').click();
+    await student.getByRole("button", { name: "View proof photo" }).click();
+    await student.locator(".complaint-proof-image").waitFor();
+    assert.equal(await student.locator(".complaint-proof-image").evaluate(image => image.decode().then(() => image.naturalWidth)), 48);
+    await student.locator(".officer-reply-content").screenshot({ path: path.join(output, "student-complaint-proof.png") });
+    assert.deepEqual(errors, []);
+    console.log("Complaint review requires a photo, saves it with the officer response, and shows it in the student Tracklist.");
+    return;
+  }
+
+  async function checkAttendanceScanner(source, eventId) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    const students = ["first", "second"];
+    const payloads = await Promise.all(students.map(async uid => {
+      const request = f.req(uid, { source, eventId });
+      await f.h.participationRegister(request);
+      return (await f.h.participationQR(request)).payload;
+    }));
+    const page = await pageFor("operator", `/usc-admin/${source}/${source}.html`, { width: 390, height: 844 });
+    if (source === "programs") {
+      await page.addInitScript(() => {
+        Object.defineProperty(HTMLVideoElement.prototype, "requestVideoFrameCallback", { value: undefined });
+      });
+      await page.reload();
+    }
+    let lookups = 0;
+    page.on("request", request => {
+      if (request.url().endsWith("/api/management") &&
+        request.postDataJSON()?.action === "participationLookup") lookups++;
+    });
+    await page.locator(`[data-manage-attendance="${eventId}"]`).click();
+    await page.locator("[data-scanner-tab]").click();
+    await page.locator("[data-mode]").selectOption("in");
+    await page.addScriptTag({ url: base + "/vendor/qr/qrcode.js" });
+    await page.evaluate(({ payloads, portrait }) => {
+      const width = portrait ? 1080 : 1920;
+      const height = portrait ? 1920 : 1080;
+      const cameraFrame = Object.assign(document.createElement("canvas"), { width, height });
+      const context = cameraFrame.getContext("2d");
+      globalThis.paintScannerFrame = (index, offCenter = false) => {
+        context.fillStyle = "#aaa";
+        context.fillRect(0, 0, width, height);
+        if (index == null) return;
+        const qr = globalThis.qrcode(0, "M");
+        qr.addData(payloads[index]);
+        qr.make();
+        const size = qr.getModuleCount();
+        const cell = 4, side = (size + 8) * cell;
+        const x = (width - side) / 2 + (offCenter && !portrait ? 405 : 0);
+        const y = (height - side) / 2 + (offCenter && portrait ? 405 : 0);
+        context.fillStyle = "#fff";
+        context.fillRect(x, y, side, side);
+        context.fillStyle = "#000";
+        for (let row = 0; row < size; row++)
+          for (let col = 0; col < size; col++)
+            if (qr.isDark(row, col)) context.fillRect(x + (col + 4) * cell, y + (row + 4) * cell, cell, cell);
+      };
+      globalThis.paintScannerFrame(null);
+      globalThis.decodeCalls = 0;
+      const decode = globalThis.jsQR;
+      globalThis.jsQR = (...args) => {
+        globalThis.decodeCalls++;
+        return decode(...args);
+      };
+      setInterval(() => context.clearRect(0, 0, 1, 1), 33);
+      Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+        value: async () => cameraFrame.captureStream(30),
+      });
+      Object.defineProperty(navigator.mediaDevices, "enumerateDevices", {
+        value: () => new Promise(resolve => {
+          globalThis.finishDeviceList = () => resolve([{ kind: "videoinput", deviceId: "test-camera", label: "Synthetic camera" }]);
+        }),
+      });
+    }, { payloads, portrait: source === "programs" });
+
+    await page.locator("[data-start]").click();
+    const scanner = page.locator(".participation-camera-dialog");
+    const video = scanner.locator("video");
+    await scanner.getByText(/Camera ready/).waitFor();
+    await page.waitForFunction(() => globalThis.decodeCalls >= 2);
+    const checkSquare = async () => {
+      const { width, height } = await video.boundingBox();
+      assert.ok(width > 100 && Math.abs(width - height) <= 1);
+    };
+    await checkSquare();
+    await scanner.screenshot({ path: path.join(output, `${source}-scanner-square-mobile.png`) });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await checkSquare();
+    await page.evaluate(() => globalThis.paintScannerFrame(0));
+
+    const profile = page.getByRole("dialog", { name: "Confirm student identity" });
+    const first = f.records.get("users/first").fullName;
+    const second = f.records.get("users/second").fullName;
+    await profile.getByRole("heading", { name: first, exact: true }).waitFor();
+    const firstRegistration = () => f.records.get(`${source}/${eventId}/registrations/first`);
+    assert.equal(firstRegistration().timeInAtMs, undefined);
+    // The scan and lookup completed even though the delayed camera list was still unresolved.
+    assert.equal(await page.locator("[data-camera] option").count(), 0);
+    await page.evaluate(() => globalThis.finishDeviceList());
+    await page.locator("[data-camera] option").waitFor({ state: "attached" });
+    await profile.locator("[data-confirm]").click();
+    await scanner.getByRole("status").filter({ hasText: first + " — Time-in" }).waitFor();
+    assert.equal(firstRegistration().timeInOfficerUid, "operator");
+
+    const count = await page.evaluate(() => globalThis.decodeCalls);
+    await page.waitForFunction(count => globalThis.decodeCalls >= count + 6, count);
+    assert.equal(lookups, 1, "Holding the same QR in view must not start another lookup");
+    await page.evaluate(() => globalThis.paintScannerFrame(1, true));
+    await profile.getByRole("heading", { name: second, exact: true }).waitFor();
+    assert.equal(lookups, 2);
+    assert.equal(f.records.get(`${source}/${eventId}/registrations/second`).timeInAtMs, undefined);
+    await profile.locator("[data-confirm]").click();
+    await scanner.getByRole("status").filter({ hasText: second + " — Time-in" }).waitFor();
+    assert.equal(f.records.get(`${source}/${eventId}/registrations/second`).timeInOfficerUid, "operator");
+    const track = await video.evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
+    await scanner.getByLabel("Close camera scanner").click();
+    assert.equal(await track.evaluate(track => track.readyState), "ended");
+    console.log(`PASS: ${source} square scanner, nonblocking camera list, small and off-center QR detection, and consecutive confirmations.`);
+    await page.context().close();
+  }
+
+  if (process.argv.includes("--attendance-scanner")) {
+    await checkAttendanceScanner("events", "assembly");
+    await checkAttendanceScanner("programs", "service");
+    assert.deepEqual(errors, []);
+    return;
+  }
+
+  async function checkComposerScroll(source, recordId, viewport) {
+    const page = await pageFor("operator", `/usc-admin/${source}/${source}.html`, viewport);
+    await page.unroute("**/shared/engagement-analytics.js*");
+    await page.reload();
+    await page.locator("#engagementAnalytics .engagement-open").waitFor();
+
+    const summary = page.locator(".event-composer > summary");
+    const measurePage = () => page.evaluate(() => ({
+      height: document.scrollingElement.scrollHeight,
+      footer: Math.round(document.querySelector(".officer-shared-footer").getBoundingClientRect().bottom + scrollY),
+    }));
+    const resetScroll = () => page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector(".main").scrollTop = 0;
+    });
+    const waitForForm = () => page.waitForFunction(() => {
+      const workspace = document.querySelector(".main");
+      const title = document.querySelector("#eventTitle");
+      if (document.activeElement !== title) return false;
+      const bounds = title.getBoundingClientRect();
+      const desktop = getComputedStyle(workspace).overflowY === "auto";
+      return desktop
+        ? window.scrollY === 0 && workspace.scrollTop > 0 && bounds.top >= workspace.getBoundingClientRect().top &&
+          bounds.bottom <= workspace.getBoundingClientRect().bottom
+        : window.scrollY > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight;
+    });
+
+    const collapsed = await measurePage();
+    assert.equal(collapsed.height, collapsed.footer);
+
+    await summary.click();
+    assert.equal(await page.locator(".event-composer").getAttribute("open"), "");
+    const expanded = await measurePage();
+    assert.equal(expanded.height, expanded.footer);
+    if (viewport.width > 820) assert.deepEqual(expanded, collapsed);
+
+    await summary.click();
+    await resetScroll();
+    await page.locator("#scrollToEventFormBtn").click();
+    await waitForForm();
+    assert.deepEqual(await measurePage(), expanded);
+
+    await summary.click();
+    await resetScroll();
+    await page.locator(`[data-record-id="${recordId}"] [data-toggle-card-actions]`).click();
+    await page.locator(`[data-edit-event="${recordId}"]`).click();
+    await waitForForm();
+    const editing = await measurePage();
+    assert.equal(editing.height, editing.footer);
+    if (viewport.width > 820) assert.deepEqual(editing, collapsed);
+    await page.close();
+  }
+
+  for (const [source, recordId] of [["events", "assembly"], ["programs", "service"]]) {
+    for (const viewport of [{ width: 1440, height: 820 }, { width: 390, height: 844 }]) {
+      await checkComposerScroll(source, recordId, viewport);
+    }
+  }
+  console.log("PASS: Create, Edit, and native form expansion keep the footer at the page end in Events and Programs.");
+  assert.deepEqual(errors, []);
+  if (process.argv.includes("--composer-scroll")) return;
+
   f.records.set("complaints/qr-layout", {studentUid:"first",subject:"Synthetic Tracklist concern",complaintRef:"QR-LAYOUT-001",status:"Submitted",createdAt:new Date(f.now).toISOString(),studentDepartment:"College of Arts and Sciences"});
   const student = await pageFor("first", "/dashboard/my-qr.html");
   await student
@@ -287,9 +578,35 @@ const server = http.createServer(async (req, res) => {
     .getByRole("button", { name: "Download QR Code", exact: true })
     .click();
   const download = await downloadPromise;
-  assert.equal(download.suggestedFilename(), "my-student-qr.svg");
+  assert.equal(download.suggestedFilename(), "my-student-qr.png");
+  const png = fs.readFileSync(await download.path());
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  await student.addScriptTag({ url: base + "/vendor/qr/jsQR.js" });
+  const decodedPng = await student.evaluate(async data => {
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+    const context = canvas.getContext("2d");
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height);
+    return globalThis.jsQR(pixels.data, pixels.width, pixels.height)?.data;
+  }, png.toString("base64"));
+  assert.equal(decodedPng, (await f.h.participationQR(f.req("first"))).payload);
+  await student.getByText("Save image manually", { exact: true }).click();
+  assert.ok(await student.locator(".qr-save-fallback img").isVisible());
+  if (process.argv.includes("--mobile-qr")) {
+    const output = "/workspace/review-artifacts/event-program-composer-scroll";
+    fs.mkdirSync(output, { recursive: true });
+    await student.locator(".qr-save-fallback").screenshot({ path: path.join(output, "mobile-qr-save.png") });
+  }
   await student.keyboard.press("Escape");
   f.records.delete("complaints/qr-layout");
+  if (process.argv.includes("--mobile-qr")) {
+    assert.deepEqual(errors, []);
+    console.log("Mobile student QR downloaded as a scannable PNG, and the manual save image was visible.");
+    return;
+  }
   const events = await pageFor("first", "/dashboard/events.html");
   await events.locator('[data-participate-event="assembly"]').click();
   await events.locator('[data-register-event="assembly"]').click();

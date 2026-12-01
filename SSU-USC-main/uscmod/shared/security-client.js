@@ -441,10 +441,13 @@ async function browserDeleteComplaintCase(data = {}) {
   }
 
   const chunks = await getDocs(collection(db, "complaints", complaintId, "attachmentChunks"));
-  if (chunks.size > 450) throw new Error("This complaint contains too many attachment records to delete safely in one operation.");
+  const photoIds = [...new Set((Array.isArray(complaint.thread) ? complaint.thread : [])
+    .map(entry => entry?.photoId).filter(id => typeof id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(id)))];
+  if (chunks.size + photoIds.length > 450) throw new Error("This complaint contains too many attachment records to delete safely in one operation.");
 
   const batch = writeBatch(db);
   chunks.forEach((chunk) => batch.delete(chunk.ref));
+  for (const photoId of photoIds) batch.delete(doc(db, "complaints", complaintId, "feedbackPhotos", photoId));
   batch.delete(complaintRef);
   const now = serverTimestamp();
   batch.set(doc(collection(db, "complaint_case_logs")), {
@@ -1223,6 +1226,7 @@ export async function callSecure(name, data = {}) {
     if (name === "updateComplaintCase") {
       const tracked = await trackedOfficerAction({ module: "complaints", action: "review", recordId: data.complaintId, input: data });
       if (tracked) return tracked;
+      if (data.feedbackPhoto != null) throw new Error("Sign in as a USC officer to send a feedback photo.");
     }
     if (name === "deleteComplaintCase" && auth.currentUser) {
       const p = (await getDoc(doc(db, "users", auth.currentUser.uid))).data();

@@ -1,4 +1,4 @@
-import { connectTracklistQr } from "./tracklist-qr.js";
+import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { listenAttendanceChanges } from "./attendance-updates.js";
 import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";

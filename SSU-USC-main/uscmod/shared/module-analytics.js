@@ -103,6 +103,8 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         return !previous || JSON.stringify(row) !== JSON.stringify(previous);
       });
       const updated = JSON.stringify(next.event) !== JSON.stringify(event);
+      const cutoff = next.event.timeOutClosesAtMs;
+      const justClosed = cutoff > 0 && now < cutoff && next.nowMs >= cutoff;
       const oldStatuses = rows.map((row) => row.status).join("|");
       for (const row of next.rows)
         registrationsByUid.set(registrationKey(row), row);
@@ -120,6 +122,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       if (
         changed ||
         updated ||
+        justClosed ||
         oldStatuses !== rows.map((row) => row.status).join("|") ||
         !dialog.querySelector(".ma-summary")
       ) {
@@ -311,7 +314,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     const metrics = [
       ["Registered", summary.registered],
       ["Attended", summary.attended],
-      summary.finalized ? ["Absent", summary.absent] : ["Pending attendance", summary.pending],
+      summary.absent != null ? ["Absent", summary.absent] : ["Pending attendance", summary.pending],
     ];
     dialog.querySelector(".ma-charts").innerHTML = `<div class="ma-report-heading"><h3>${esc(event.title)}</h3><p>${[event.eventDate || event.archivedEventDate, [event.startTime, event.endTime].filter(Boolean).join(" – "), event.venue].filter(Boolean).map(esc).join(" · ")}</p></div>
       <div class="ma-scope-bar">
@@ -395,7 +398,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
           [
             ["Registered", "Awaiting attendance"],
             ["Checked In", "Checked In"],
-            ["Completed", "Attended"],
+            ["Completed", "Completed attendance"],
             ["Incomplete", "Incomplete attendance"],
             ["Absent", "Absent"],
           ].map(([value, label]) =>

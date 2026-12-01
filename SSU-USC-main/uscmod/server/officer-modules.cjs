@@ -4,6 +4,13 @@ const { ServiceError } = require("./settings.cjs");
 const {captureNeeded,queueEligibility}=require("./reporting-eligibility.cjs");
 const { id, text, actorAttribution } = require("./officer-history.cjs");
 const fail = message => { throw new ServiceError("invalid-argument", message); };
+function complaintProof(value) {
+  if (typeof value !== "string" || value.length > 327680 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) fail("Choose a valid resolution photo.");
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.length < 32 || bytes.toString("base64") !== value || bytes[0] !== 255 || bytes[1] !== 216 || bytes[2] !== 255 ||
+      bytes.at(-2) !== 255 || bytes.at(-1) !== 217) fail("Choose a valid JPEG resolution photo.");
+  return value;
+}
 function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp, clock = Date.now }) {
   const permissions = { announcements: "bulletin.manage", events: "events.manage", programs: "programs.manage", complaints: "complaints.review" };
   async function validate(module, input, previous = null) {
@@ -96,6 +103,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           if (!snap.exists) throw new ServiceError("not-found", "Complaint not found.");
           const before = snap.data(), patch = {};
           const feedback = input.feedback || input.reply;
+          if (input.feedbackPhoto != null && !feedback) fail("Write a message to send with the photo.");
           if (feedback && before.thread !== undefined && !Array.isArray(before.thread)) fail("This case has an invalid feedback history.");
           const thread = Array.isArray(before.thread) ? before.thread : [];
           const previousClassification = before.classification || [...thread].reverse().find(entry => entry?.classification)?.classification;
@@ -113,13 +121,21 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           if (feedback && (patch.status || priorStatus) === "Submitted" && a.permissions.includes("complaints.status")) patch.status = "Under Review";
           const status = patch.status || priorStatus;
           if (["In Progress", "Resolved", "Closed"].includes(status) && !["Student Level", "Administrative Level", "Crisis Level"].includes(patch.classification || previousClassification)) fail("Classify the complaint before progressing its status.");
+          if (status === "Resolved" && status !== priorStatus && (!feedback || !input.feedbackPhoto)) {
+            throw new ServiceError("failed-precondition", "Send resolution feedback with a photo before marking this complaint resolved.");
+          }
           if (feedback) {
             if (!a.permissions.includes("complaints.feedback")) throw new ServiceError("permission-denied", "Complaint feedback permission is required.");
             const message = text(feedback, "feedback", 4000);
             const classification = patch.classification || previousClassification;
             if (!["Student Level", "Administrative Level", "Crisis Level"].includes(classification)) fail("Classify the complaint before sending feedback.");
             if (thread.length >= 200) fail("This case has reached the feedback limit; contact the administrator.");
-            patch.thread = [...thread, { by: "Officer", kind: "feedback", actorUid: a.officerUid, classification, message, at: Timestamp.fromMillis(clock()) }];
+            const entry = { by: "Officer", kind: "feedback", actorUid: a.officerUid, classification, message, at: Timestamp.fromMillis(clock()) };
+            if (input.feedbackPhoto != null) {
+              entry.photoId = id(operationId);
+              tx.create(db.doc(`complaints/${documentId}/feedbackPhotos/${entry.photoId}`), { image: complaintProof(input.feedbackPhoto) });
+            }
+            patch.thread = [...thread, entry];
           }
           if (!Object.keys(patch).length) {
             result = { ok: true, unchanged: true, status, classification: previousClassification || "" };

@@ -64,9 +64,10 @@ export function compareParticipationRecords(a, b, sort) {
 }
 export function attendanceSummary(rows, event, now) {
   const registered = rows.filter((r) => r.registered),
-    attended = registered.filter((r) => r.status === "Completed").length,
+    attended = registered.filter((r) => r.timeInAtMs != null).length,
     closed =
       Number(event.timeOutClosesAtMs) > 0 && now >= event.timeOutClosesAtMs,
+    absent = registered.filter((r) => r.status === "Absent").length,
     finalized =
       closed &&
       registered.every((r) =>
@@ -75,9 +76,7 @@ export function attendanceSummary(rows, event, now) {
   return {
     registered: registered.length,
     attended,
-    absent: finalized
-      ? registered.filter((r) => r.status === "Absent").length
-      : null,
+    absent: closed && (finalized || absent > 0) ? absent : null,
     incomplete: registered.filter((r) => r.status === "Incomplete").length,
     checkedIn: registered.filter((r) => r.status === "Checked In").length,
     awaiting: registered.filter((r) => r.status === "Registered").length,
@@ -85,12 +84,7 @@ export function attendanceSummary(rows, event, now) {
       (r) => !["Completed", "Incomplete", "Absent"].includes(r.status),
     ).length,
     attendanceRate: ratio(attended, registered.length),
-    absenceRate: finalized
-      ? ratio(
-          registered.filter((r) => r.status === "Absent").length,
-          registered.length,
-        )
-      : null,
+    absenceRate: finalized ? ratio(absent, registered.length) : null,
     finalized,
   };
 }

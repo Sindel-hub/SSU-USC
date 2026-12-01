@@ -1,7 +1,6 @@
 import { describeReportFilters, reportTimestamp, reportTitle } from "./reporting-narrative.mjs";
 import {
   attendanceStatistics,
-  ratio,
   complaintMetrics,
   complaintBreakdown,
   complaintStatusKey,
@@ -135,11 +134,6 @@ export function buildReportingWorkbook(
   if (type === "attendance") {
     const stats = attendanceStatistics(rows, { complete, closed });
     if (activityAttendance) {
-      stats.attended = stats.completed;
-      stats.attendanceRate = ratio(stats.completed, stats.registered);
-      stats.uniqueAttendees = new Set(
-        rows.filter((row) => row.status === "Completed").map((row) => row.uid),
-      ).size;
       summary.addRow([
         "Report status",
         closed ? "Final" : "Preliminary — attendance is not finalized",
@@ -237,15 +231,14 @@ export function buildReportingWorkbook(
       a.localeCompare(b),
     )) {
       const s = attendanceStatistics(group, { complete, closed }),
-        attended = activityAttendance ? s.completed : s.attended,
         rate = activityAttendance
-          ? ratio(s.completed, s.registered)
+          ? s.attendanceRate
           : s.participationRate,
         r = breakdown.addRow([
           ...JSON.parse(key).map(safe),
           s.eligible ?? "N/A",
           s.registered,
-          attended,
+          s.attended,
           s.completed,
           s.incomplete,
           s.absent,
@@ -282,13 +275,13 @@ export function buildReportingWorkbook(
           a.localeCompare(b),
         )) {
           const stats = attendanceStatistics(group, { complete, closed });
-          const rate = ratio(stats.completed, stats.registered);
+          const rate = stats.attendanceRate;
           const row = ws.addRow([
             ...JSON.parse(key).map(safe),
             stats.registered,
-            stats.completed,
+            stats.attended,
             stats.incomplete,
-            closed ? stats.absent : "N/A",
+            closed || stats.absent > 0 ? stats.absent : "N/A",
             stats.checkedIn,
             stats.counts.Registered,
             rate == null ? "N/A" : rate / 100,
