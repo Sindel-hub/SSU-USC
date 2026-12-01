@@ -64,18 +64,22 @@ test("shared snapshot produces genuine PDF and XLSX with consistent totals and f
   const totals = { ...participationTotals(rows), events:1, programs:1 };
   const dataset = {
     report: { ...november, cutoff: now, generatedBy: "Synthetic", organization: "SSU-USC", role: "President", councilTerm: "2026-2027",
-      limits: ["Synthetic input"], filters: { type: "participation" },
+      limits: ["Synthetic input"], filters: { type: "general" },
+      complaints: { totals: { received: 4 }, counts: { Resolved: 2 }, departments: [], details: [],
+        currentSummary: { total: 14, verifiedResolutionRate: 2 / 14 * 100, assigned: 0, unassigned: 14 } },
       participation: { totals, groups: { college: [], program: [], yearLevel: [], section: [] }, details: [],
         catalog: [{ title: "=1+1", source: "events", date, completion: date, status: "Completed" }], trend: [] } },
     metadata: { status: "Finalized", version: 1, generatedAt: now },
   };
   const narrative = consolidatedNarrative(dataset);
   assert.match(narrative.sections.flat(2).join(" "), /83.33%/);
+  assert.match(narrative.sections.flat(2).join(" "), /includes 14 cases.*14\.29%/);
   const pdf = await writeNarrativePdf(PDF, narrative);
   assert.ok((await PDF.PDFDocument.load(pdf)).getPageCount());
   const workbook = new Excel.Workbook();
   await workbook.xlsx.load(await consolidatedWorkbook(Excel, dataset).xlsx.writeBuffer());
   assert.equal(workbook.getWorksheet("Events and Programs").getCell("A2").value, "=1+1");
   assert.ok(workbook.getWorksheet("General Summary").getSheetValues().some(row => row?.includes("83.33%")));
+  assert.equal(workbook.getWorksheet("Current Complaint Snapshot").getCell("B2").value, 14);
   assert.equal(workbook.getWorksheet("Authorized Complaint Records"), undefined);
 });
