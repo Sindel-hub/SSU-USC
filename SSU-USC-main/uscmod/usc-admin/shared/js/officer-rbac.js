@@ -86,6 +86,9 @@ function labelFor(permission) {
 // inside the destination module are still enforced separately.
 function decorateAnchor(anchor) {
   if (!(anchor instanceof HTMLAnchorElement) || anchor.matches(".general-analytics-item[data-summary]")) return;
+  if (anchor.hasAttribute("data-activity-mode")) return;
+  if (anchor.hasAttribute("data-activity-home") &&
+      (hasOfficerPermission("events.manage") || hasOfficerPermission("programs.manage"))) return;
   const permission = permissionForOfficerHref(anchor.getAttribute("href") || "");
   if (!permission || hasOfficerPermission(permission)) return;
 

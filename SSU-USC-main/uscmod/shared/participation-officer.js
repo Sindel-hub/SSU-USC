@@ -18,7 +18,7 @@ const escape = (value) =>
         char
       ],
   );
-export function mountParticipationOfficer(source) {
+export function mountParticipationOfficer(source, { root, portal }) {
   const dialog = document.createElement("dialog");
   dialog.className = "participation-dialog";
   dialog.innerHTML =
@@ -28,19 +28,19 @@ export function mountParticipationOfficer(source) {
     ) +
     '</select></label><button type="button" data-refresh>Refresh</button></div><div class="participation-scroll"><table class="participation-table"><thead><tr><th>Student</th><th>Time-in / out</th><th>Duration</th><th>Status</th></tr></thead><tbody></tbody></table></div><button type="button" data-more hidden>Load more</button></section><section class="participation-card" data-scanner hidden><h3>Attendance scanner</h3><div class="participation-controls"><label>Mode<select data-mode><option value="">Choose scanning mode</option><option value="in">Time-in</option><option value="out">Time-out</option></select></label><label>Camera<select data-camera></select></label><button type="button" data-start>Start camera</button><button type="button" data-stop>Stop camera</button></div><video class="participation-camera" autoplay muted playsinline hidden></video><canvas hidden></canvas><div data-identity></div><button type="button" data-confirm hidden>Confirm Identity and Record Attendance</button><button type="button" data-next>Scan next student</button><h4>Recent attendance activity</h4><ul data-recent></ul></section>';
   styleParticipationDialog(dialog);
-  document.body.append(dialog);
+  portal.append(dialog);
   const cameraDialog = document.createElement("dialog");
   cameraDialog.className = "participation-dialog participation-camera-dialog";
   cameraDialog.innerHTML =
     '<button type="button" class="participation-close" aria-label="Close camera scanner">×</button><h2>Scan attendance</h2>';
   styleParticipationDialog(cameraDialog);
-  document.body.append(cameraDialog);
+  portal.append(cameraDialog);
   const profileDialog = document.createElement("dialog");
   profileDialog.className = "participation-dialog";
   profileDialog.setAttribute("aria-label", "Confirm student identity");
   profileDialog.innerHTML = '<h2>Confirm student identity</h2><p data-identity-error role="status"></p><button type="button" data-cancel-profile autofocus>Cancel</button>';
   styleParticipationDialog(profileDialog);
-  document.body.append(profileDialog);
+  portal.append(profileDialog);
   const identityPanel = dialog.querySelector("[data-identity]");
   const confirmButton = dialog.querySelector("[data-confirm]");
   profileDialog.querySelector("[data-identity-error]").before(identityPanel);
@@ -231,7 +231,7 @@ export function mountParticipationOfficer(source) {
     message.textContent = "Ready for the next student.";
   };
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
+    if (root.isConnected && document.hidden) {
       stop();
       clearIdentity();
       requestVersion++;
@@ -420,7 +420,7 @@ export function mountParticipationOfficer(source) {
     }
   };
   function buttons() {
-    for (const button of document.querySelectorAll(
+    for (const button of root.querySelectorAll(
       "[data-view-participants]",
     )) {
       if (button.parentElement.querySelector("[data-manage-attendance]"))
@@ -435,11 +435,11 @@ export function mountParticipationOfficer(source) {
   }
   const observer = new MutationObserver(buttons);
   observer.observe(
-    document.getElementById("recentEventsList") || document.body,
+    root.querySelector("#recentEventsList"),
     { childList: true, subtree: true },
   );
   buttons();
-  document.addEventListener("click", (event) => {
+  root.addEventListener("click", (event) => {
     const button = event.target.closest("[data-manage-attendance]");
     if (!button) return;
     stop();

@@ -1,0 +1,57 @@
+.event-workspace-header {
+  flex-wrap: wrap;
+}
+
+.activity-mode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.activity-mode-switch a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 6.5rem;
+  min-height: 2.65rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid #c6d7e8;
+  border-radius: 999px;
+  background: #fff;
+  color: #214872;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.activity-mode-switch a:hover {
+  background: #edf6ff;
+}
+
+.activity-mode-switch a[aria-current="page"] {
+  background: #22549a;
+  border-color: #22549a;
+  color: #fff;
+}
+
+.activity-mode-switch a:focus-visible {
+  outline: 2px solid #22549a;
+  outline-offset: 2px;
+}
+
+.activity-mode-status:empty {
+  display: none;
+}
+
+.activity-mode-status {
+  color: #8c2843;
+  margin: 0.5rem 1rem;
+}
+
+@media (max-width: 540px) {
+  .activity-mode-switch {
+    margin-inline-start: 0;
+  }
+
+}

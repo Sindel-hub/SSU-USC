@@ -1,7 +1,7 @@
 import {openActivityAnalytics} from './module-analytics.js?v=centered-title-1';
 import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
-export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false }) {
+export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false, portal = document.body }) {
   let analyticsOpen = false;
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
@@ -23,7 +23,7 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
     <div class="engagement-report-controls"><label>${plural}<select data-record><option value="">All ${noun}s</option></select></label><label>Status<select data-filter><option value="all">All statuses</option>${STATUS_DEFINITIONS.map(s=>`<option>${s.name}</option>`).join('')}</select></label></div>
     <div class="engagement-report-body"><p data-report-summary role="status"></p><div data-report-items></div></div>
     <footer class="engagement-report-footer"><details class="engagement-status-export"><summary>Additional status report formats</summary><div class="engagement-status-export-controls"><label>Report format<select data-format><option value="html">Printable HTML</option><option value="json">JSON data</option></select></label><button type="button" class="engagement-generate" data-rbac-permission="reports.generate">Generate Status Report</button><p class="engagement-export-message" role="status"></p></div></details></footer>`;
-  document.body.append(dialog);
+  portal.append(dialog);
   const recordSelect=dialog.querySelector('[data-record]'), statusSelect=dialog.querySelector('[data-filter]');
   const exportMessage=dialog.querySelector('.engagement-export-message');
   const currentReport=(overrides={})=>buildEngagementReport(records,registrations,{kind,recordId:recordSelect.value,status:statusSelect.value,...overrides});
