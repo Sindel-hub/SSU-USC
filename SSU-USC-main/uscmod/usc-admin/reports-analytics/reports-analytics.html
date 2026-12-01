@@ -7,7 +7,7 @@
     <title>Reports &amp; Analytics | SSU-USC</title>
     <link rel="stylesheet" href="../shared/css/usc-theme.css?v=officer-readable-1" />
 
-    <link rel="stylesheet" href="../shared/css/officer-ui.css?v=instant-shell-2" />
+    <link rel="stylesheet" href="../shared/css/officer-ui.css?v=reports-nav-1" />
     <link
     rel="stylesheet"
     href="../shared/css/officer-responsive.css?v=officer-readable-1"
@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 <link rel="stylesheet" href="../../shared/profile-manager.css" />
 <link rel="stylesheet" href="../../dashboard/css/student-pages.css?v=student-layout-2" />
-<link rel="stylesheet" href="reports-analytics.css" />
+<link rel="stylesheet" href="reports-analytics.css?v=charts-1" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -25,7 +25,7 @@
 
 <body class="officer-app-shell officer-reports-page">
     <div class="page">
-        <div class="page-label">Dashboard</div>
+        <div class="page-label">Reports &amp; Analytics</div>
 
         <div class="app-shell">
             <header class="top-banner">
@@ -131,16 +131,25 @@
                         <a class="nav-btn" data-activity-home href="../events/events.html?mode=last"><span class="icon"><i class="fa-regular fa-calendar"></i></span><span>Events &amp; Programs</span></a>
                         <a class="nav-btn" href="../organizational-chart/organizational-chart.html"><span class="icon"><i class="fa-solid fa-users"></i></span><span>Governance &amp; Transparency</span></a>
                         <a class="nav-btn" href="../complaints/complaints.html"><span class="icon"><i class="fa-solid fa-message"></i></span><span>Complaints Management</span></a>
-                        <a class="nav-btn" href="../reports-analytics/reports-analytics.html"><span class="icon"><i class="fa-solid fa-chart-column"></i></span><span>Reports &amp; Analytics</span></a>
+                        <a class="nav-btn active" href="../reports-analytics/reports-analytics.html" aria-current="page"><span class="icon"><i class="fa-solid fa-chart-column"></i></span><span>Reports &amp; Analytics</span></a>
                         <a class="nav-btn" href="../officer-tracklist/officer-tracklist.html"><span class="icon"><i class="fa-solid fa-clipboard-check"></i></span><span>My O-Tracklists</span></a>
                     </nav>
                     <button class="nav-btn logout-btn" type="button" onclick="logoutOfficer()"><span class="icon"><i class="fa-solid fa-right-from-bracket"></i></span><span>Logout</span></button>
                 </aside>
 
 <section class="main reports-workspace" aria-labelledby="reports-title">
-  <header class="reports-heading">
-    <h1 id="reports-title">Reports &amp; Analytics</h1>
-    <p>Operational figures, historical comparisons, and report generation</p>
+  <header class="hero reports-heading">
+    <div class="hero-left">
+      <div class="hero-title">
+        <div class="module-hero-heading">
+          <span class="module-hero-icon" aria-hidden="true"><span class="reports-heading-mark"><i></i><i></i><i></i></span></span>
+          <div>
+            <h1 id="reports-title">Reports &amp; Analytics</h1>
+            <p>Participation, complaints, and council activity</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </header>
   <nav class="reports-tabs" aria-label="Reporting sections">
     <button type="button" data-tab="general" aria-current="page">General Analytics</button>
@@ -149,7 +158,8 @@
     <button type="button" data-tab="council">Student Council Activities</button>
     <button type="button" data-tab="generate">Report Generation</button>
   </nav>
-  <form id="reportFilters" class="reports-filters">
+  <form id="reportFilters" class="reports-filter-panel" hidden>
+    <div class="reports-filters">
     <label data-show="generate" hidden>Report type<select name="type">
       <option value="general">General Consolidated Report</option>
       <option value="participation">Events &amp; Participation</option>
@@ -162,22 +172,27 @@
     <label data-period="monthly">Month<input name="month" type="month" required></label>
     <label data-period="custom" hidden>Start date<input name="from" type="date"></label>
     <label data-period="custom" hidden>End date (exclusive)<input name="until" type="date"></label>
-    <label data-show="participation">Activity type<select name="source"><option value="">Events and Programs</option>
+    <button type="submit" class="reports-primary">Preview report</button>
+    </div>
+    <details id="reportAdvanced" class="reports-advanced" hidden>
+    <summary>Filters</summary>
+    <div class="reports-filters">
+    <label data-show="participation" hidden>Activity type<select name="source"><option value="">Events and Programs</option>
       <option value="events">Events only</option><option value="programs">Programs only</option></select></label>
-    <label data-show="participation">Specific activity<select name="activity"><option value="">All activities</option></select></label>
-    <label data-show="participation complaints">Department<select name="college"><option value="">All departments</option></select></label>
-    <label data-show="participation">Academic program<select name="program"><option value="">All programs</option></select></label>
-    <label data-show="participation">Year level<select name="yearLevel"><option value="">All years</option></select></label>
-    <label data-show="participation">Section<select name="section"><option value="">All sections</option></select></label>
-    <label data-show="complaints">Complaint status<select name="complaintStatus"><option value="">All statuses</option></select></label>
-    <label data-show="council">Council category<select name="council"><option value="">All authorized categories</option>
+    <label data-show="participation" hidden>Specific activity<select name="activity"><option value="">All activities</option></select></label>
+    <label data-show="participation complaints" hidden>Department<select name="college"><option value="">All departments</option></select></label>
+    <label data-show="participation" hidden>Academic program<select name="program"><option value="">All programs</option></select></label>
+    <label data-show="participation" hidden>Year level<select name="yearLevel"><option value="">All years</option></select></label>
+    <label data-show="participation" hidden>Section<select name="section"><option value="">All sections</option></select></label>
+    <label data-show="complaints" hidden>Complaint status<select name="complaintStatus"><option value="">All statuses</option></select></label>
+    <label data-show="council" hidden>Council category<select name="council"><option value="">All authorized categories</option>
       <option value="council">Council accomplishments</option><option value="officer">Officer accomplishments</option>
       <option value="meetings">Officer attendance</option><option value="announcements">Communication activities</option>
       <option value="surveys">Needs Assessment</option><option value="document">Governance documents</option></select></label>
-    <button type="submit" class="reports-primary">Preview report</button>
+    </div>
+    </details>
   </form>
-  <p id="reportsStatus" role="status" aria-live="polite"></p>
-  <div id="reportsContent" aria-live="polite"></div>
+  <p id="reportsStatus" role="status" aria-live="polite">Loading report…</p>
   <section id="reportGeneration" class="reports-panel" hidden>
     <h2>Generate and download</h2>
     <div class="reports-filters">
@@ -190,12 +205,13 @@
     <h2>Report history</h2>
     <div id="reportHistory"></div>
   </section>
+  <div id="reportsContent" aria-busy="true"></div>
 </section>
 </main>
 <script src="../shared/js/nav-active.js?v=centralized-reporting"></script>
 <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2"></script>
 <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
-<script type="module" src="reports-analytics.js"></script>
+<script type="module" src="reports-analytics.js?v=charts-1"></script>
 </body>
 </html>

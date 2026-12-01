@@ -1,7 +1,7 @@
 import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
-import { COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
+import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS } from "../../shared/reporting-model.mjs";
 
 if (await (globalThis.USC_AUTH_READY || Promise.resolve(false)) === true) initialize();
 function element(tag, content, className) {
@@ -23,7 +23,7 @@ function displayMetrics(parent, metrics, names = {}) {
   for (const [key, value] of Object.entries(metrics)) {
     if (value && typeof value === "object") continue;
     const item = element("div", null, "reports-metric");
-    item.append(element("span", names[key] || label(key)), element("strong", ["rate", "verifiedResolutionRate"].includes(key) ? percent(value) : count(value)));
+    item.append(element("span", names[key] || label(key)), element("strong", ["rate", "verifiedResolutionRate", "officerAttendance"].includes(key) ? percent(value) : count(value)));
     layout.append(item);
   }
   parent.append(layout);
@@ -80,29 +80,93 @@ function table(parent, headings, rows, { search = false, sort = false } = {}) {
   }
   render();
 }
-const colors = { CAS:"#132e55", CONHS:"#bd427a", COENG:"#bd3438", COED:"#1761ab", CIT:"#278044" };
-function chart(parent, rows, { keys, name = row => row.label, choose, asRate = false, compare = false } = {}) {
-  if (!rows.length) return;
-  const list = element("div", null, "reports-chart");
-  const max = asRate ? 100 : Math.max(1, ...rows.flatMap(row => keys.map(key => Number(row[key]) || 0)));
+const seriesColors = ["#1768ad", "#39a4b6", "#e5a23b", "#7365ad"];
+function chart(parent, title, rows, { keys, names = {}, name = row => row.label, choose, asRate = false, columns = false } = {}) {
+  const figure = element("section", null, "reports-chart-card");
+  figure.append(element("h3", title));
+  const values = rows.flatMap(row => keys.map(key => row[key])).filter(Number.isFinite);
+  if (!values.length) {
+    figure.append(element("p", "No figures available for this scope.", "reports-empty"));
+    parent.append(figure);
+    return;
+  }
+  if (keys.length > 1) {
+    const legend = element("ul", null, "reports-legend");
+    keys.forEach((key, i) => {
+      const item = element("li", names[key] || label(key));
+      item.style.setProperty("--series", seriesColors[i]);
+      legend.append(item);
+    });
+    figure.append(legend);
+  }
+  const list = element("div", null, columns ? "reports-columns" : "reports-chart");
+  const max = asRate ? 100 : Math.max(1, ...values);
   for (const row of rows) {
-    const item = element(choose ? "button" : "div", null, "reports-bar");
+    const item = element(choose ? "button" : "div", null, columns ? "reports-column" : "reports-bar");
     if (choose) { item.type = "button"; item.onclick = () => choose(row); }
-    const label = name(row);
-    const colorKey = Object.keys(colors).find(key => label.includes(key));
-    item.style.setProperty("--chart-color", colors[colorKey] || "#1565b3");
+    const category = name(row);
     const track = element("span", null, "reports-bar-track");
     track.setAttribute("aria-hidden", "true");
-    for (const key of keys) {
+    keys.forEach((key, i) => {
       const line = element("span", null, "reports-bar-line");
-      line.style.width = Math.max(0, ((row[key] ?? 0) / max) * 100) + "%";
+      line.style.setProperty("--amount", Math.max(0, (row[key] || 0) / max * 100) + "%");
+      line.style.setProperty("--series", row.color || seriesColors[i]);
       track.append(line);
-    }
-    const values = keys.map(key => asRate ? percent(row[key]) : count(row[key]));
-    item.append(element("span", label), track, element("strong", values.join(compare ? " / " : " · ")));
+    });
+    const display = keys.map(key => asRate ? percent(row[key]) : count(row[key]));
+    const description = keys.map((key, i) => (names[key] || label(key)) + " " + display[i]).join(", ");
+    item.title = category + " · " + description;
+    if (choose) item.setAttribute("aria-label", item.title);
+    item.append(element("span", category, "reports-bar-label"), track, element("strong", display.join(" / ")));
     list.append(item);
   }
-  parent.append(list);
+  figure.append(list);
+  parent.append(figure);
+}
+function complaintChart(parent, complaint) {
+  const section = element("section", null, "reports-chart-card");
+  section.append(element("h3", "Complaint status"));
+  const entries = Object.entries(complaint.counts).filter(([, value]) => Number.isFinite(value));
+  if (!entries.length) {
+    section.append(element("p", "Status history is unavailable for this scope.", "reports-empty"));
+  } else {
+    const total = entries.reduce((sum, [, value]) => sum + value, 0);
+    const wrap = element("div", null, "reports-donut-wrap");
+    const ring = element("div", null, "reports-donut");
+    ring.setAttribute("aria-hidden", "true");
+    ring.append(element("strong", count(total)), element("span", "Cases"));
+    const legend = element("ul", null, "reports-legend reports-legend-counts");
+    let edge = 0;
+    const stops = [];
+    entries.forEach(([key, value], index) => {
+      const color = COMPLAINT_STATUS_COLORS[key] || seriesColors[index % seriesColors.length];
+      if (value > 0) {
+        const next = edge + value / total * 100;
+        stops.push(color + " " + edge + "% " + next + "%");
+        edge = next;
+      }
+      const item = element("li");
+      item.style.setProperty("--series", color);
+      item.append(element("span", key), element("strong", count(value)));
+      legend.append(item);
+    });
+    if (stops.length) ring.style.background = "conic-gradient(" + stops.join(", ") + ")";
+    wrap.append(ring, legend);
+    section.append(wrap);
+  }
+  parent.append(section);
+}
+function collapsible(parent, title) {
+  const details = element("details", null, "reports-disclosure");
+  details.append(element("summary", title));
+  const body = element("div", null, "reports-disclosure-body");
+  details.append(body);
+  parent.append(details);
+  return body;
+}
+function compactMetrics(parent, metrics, keys, names = {}) {
+  displayMetrics(parent, Object.fromEntries(keys.filter(key => Object.hasOwn(metrics, key))
+    .map(key => [key, metrics[key]])), names);
 }
 
 function initialize() {
@@ -111,6 +175,7 @@ function initialize() {
   const controls = form.elements;
   const content = $("reportsContent");
   const status = $("reportsStatus");
+  const advanced = $("reportAdvanced");
   const generatePanel = $("reportGeneration");
   const generate = $("reportGenerate"), finalize = $("reportFinalize");
   let tab = "general", preview, lastFilters, epoch = 0, activities = [];
@@ -131,6 +196,8 @@ function initialize() {
       group.hidden = group.dataset.period !== controls.period.value;
       group.querySelector("input").required = !group.hidden;
     }
+    advanced.hidden = !advanced.querySelector("[data-show]:not([hidden])");
+    if (advanced.hidden) advanced.open = false;
     generatePanel.hidden = tab !== "generate";
   }
   function requestFilters() {
@@ -151,8 +218,8 @@ function initialize() {
     const filters = requestFilters();
     preview = null;
     setActions();
-    content.replaceChildren();
-    status.textContent = "Loading authorized report data…";
+    content.setAttribute("aria-busy", "true");
+    status.textContent = "Loading report…";
     try {
       const result = await call({ action: "preview", filters });
       if (request !== epoch) return;
@@ -163,32 +230,56 @@ function initialize() {
       status.textContent = "";
       if (tab === "generate") void history();
     } catch (error) {
-      if (request === epoch) status.textContent = error.message;
+      if (request === epoch) {
+        content.replaceChildren();
+        status.textContent = error.message;
+      }
+    } finally {
+      if (request === epoch) content.setAttribute("aria-busy", "false");
     }
   }
   function display(report, reportStatus) {
-    content.replaceChildren(element("p", `${date(report.start)} – ${date(report.end - 1)} · Asia/Manila · ${reportStatus} · Cutoff ${time(report.cutoff)}`, "reports-meta"));
-    if (report.limits.length) {
-      const limits = element("ul", null, "reports-limits");
-      for (const item of report.limits) limits.append(element("li", item));
-      content.append(limits);
+    const meta = element("div", null, "reports-context");
+    const period = element("div");
+    period.append(element("strong", date(report.start) + " to " + date(report.end - 1)),
+      element("span", "Cutoff " + time(report.cutoff) + " · Asia/Manila"));
+    meta.append(period, element("span", reportStatus, "reports-state"));
+    content.replaceChildren(meta);
+    const { participation: p, complaints: c, council: g } = report;
+    const general = tab === "general";
+    if (general) {
+      const overview = element("div", null, "reports-overview");
+      const headlines = {};
+      if (p) Object.assign(headlines, { conducted: p.totals.events + p.totals.programs, rate: p.totals.rate });
+      if (c) headlines.received = c.totals.received;
+      if (g?.totals.attendance) headlines.officerAttendance = g.totals.attendance.rate;
+      displayMetrics(overview, headlines, { conducted: "Activities conducted", rate: "Student attendance rate",
+        received: "New complaints", officerAttendance: "Officer attendance rate" });
+      if (Object.keys(headlines).length) content.append(overview);
     }
-    const p = report.participation;
+    const panels = element("div", null, general ? "reports-dashboard" : "reports-detail");
+    content.append(panels);
     if (p) {
       if (!lastFilters.activity) activities = lastFilters.source ? [...activities.filter(row => row.source !== lastFilters.source), ...p.catalog] : p.catalog;
       fill(controls.activity, activities.filter(row => !controls.source.value || row.source === controls.source.value)
         .map(row => ({ value: row.source + "/" + row.id, label: label(row.source) + " · " + row.title + " · " + date(row.date) })));
       for (const field of ACADEMIC_LEVELS) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
       const node = panel("Events & Participation");
-      displayMetrics(node, p.totals, { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation", scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" });
+      node.classList.add("reports-participation");
+      const names = { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation",
+        scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" };
+      if (!general) compactMetrics(node, p.totals, ["events", "programs", "registered", "rate"], names);
       const level = lastFilters.yearLevel ? "section" : lastFilters.program ? "yearLevel" : lastFilters.college ? "program" : "college";
-      node.append(element("h3", `${label(level)} · Registered / Completed`));
-      chart(node, p.groups[level], { compare: true, keys: ["registered", "completed"], choose: tab === "participation" ? row => {
+      if (general) chart(node, "Participation by month", p.trend.length ? p.trend : [{ month: date(report.start).slice(0, 7), ...p.totals }],
+        { keys: ["registered", "completed"], columns: true, name: row => row.month });
+      chart(node, (level === "college" ? "Department" : label(level)) + " participation", p.groups[level], { keys: ["registered", "completed"], choose: tab === "participation" ? row => {
         if (row.label === "Not recorded") return;
+        advanced.open = true;
         controls[level].value = row.label;
         void refresh();
       } : null });
-      if (tab !== "general") {
+      displayMetrics(collapsible(node, "Participation figures"), p.totals, names);
+      if (!general) {
         node.append(element("h3", "Activities"));
         table(node, ["Title", "Type", "Associated date", "Status", "Status basis"], p.catalog.map(row => [row.title, label(row.source), date(row.date), row.status, row.basis]));
         if (p.details.length) {
@@ -197,25 +288,25 @@ function initialize() {
             [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration, time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true });
         }
       }
-      if (p.trend.length > 1) {
-        node.append(element("h3", "Monthly activities · Events / Programs"));
-        chart(node, p.trend, { keys: ["events", "programs"], name: row => row.month });
-        node.append(element("h3", "Monthly participation · Registered / Completed"));
-        chart(node, p.trend, { keys: ["registered", "completed"], name: row => row.month });
-        node.append(element("h3", "Monthly completed attendance rate"));
-        chart(node, p.trend, { keys: ["rate"], asRate: true, name: row => row.month });
+      if (!general && p.trend.length > 1) {
+        chart(node, "Monthly activities", p.trend, { keys: ["events", "programs"], columns: true, name: row => row.month });
+        chart(node, "Monthly completed attendance rate", p.trend, { keys: ["rate"], asRate: true, name: row => row.month });
       }
-      content.append(node);
+      panels.append(node);
     }
-    const c = report.complaints;
     if (c) {
       if (tab === "complaints" || type() === "complaints") fill(controls.college, [...new Set(c.departments.map(row => row.department))]);
       const node = panel("Complaints & Feedback");
-      displayMetrics(node, c.totals, { opening: "Beginning unresolved", ending: "Ending unresolved" });
-      node.append(element("h3", c.currentSummary ? "Current complaint snapshot through cutoff" : "Known statuses at cutoff"));
-      if (c.currentSummary) displayMetrics(node, c.currentSummary, { total: "Total complaints" });
-      displayMetrics(node, c.counts);
-      if (tab !== "general") {
+      complaintChart(node, c);
+      if (c.currentSummary) compactMetrics(node, c.currentSummary, ["total", "verifiedResolutionRate"], { total: "Total complaints" });
+      const balances = collapsible(node, "Complaint reconciliation");
+      displayMetrics(balances, c.totals, { opening: "Beginning unresolved", ending: "Ending unresolved" });
+      if (c.currentSummary) compactMetrics(balances, c.currentSummary, ["assigned", "unassigned"]);
+      if (!general) {
+        const byDepartment = new Map();
+        for (const row of c.departments) byDepartment.set(row.department, (byDepartment.get(row.department) || 0) + row.count);
+        const departments = [...byDepartment].map(([label, cases]) => ({ label, cases })).sort((a, b) => b.cases - a.cases);
+        chart(node, "Complaints by department", departments, { keys: ["cases"] });
         node.append(element("h3", "Department breakdown"));
         const known = c.departments.reduce((sum, row) => sum + row.count, 0);
         table(node, ["Department", "Status", "Count", "Share of known cases"],
@@ -224,16 +315,25 @@ function initialize() {
           c.details.map(row => [row.id, row.department, date(row.received), row.status]), { search: true, sort: true });
       }
       if (c.trend.length > 1) {
-        node.append(element("h3", "Monthly complaints · Received / Resolved / Closed / Ending unresolved"));
-        chart(node, c.trend, { keys: ["received", "resolved", "closed", "ending"], name: row => row.month });
+        chart(node, "Monthly complaint activity", c.trend, { keys: ["received", "resolved", "closed", "ending"], name: row => row.month, columns: true });
       }
-      content.append(node);
+      panels.append(node);
     }
-    const g = report.council;
     if (g) {
       const node = panel("Student Council Activities");
-      displayMetrics(node, g.totals, { council: "Council accomplishments", officer: "Verified officer contributions" });
-      if (g.totals.attendance) displayMetrics(node, g.totals.attendance, { rate: "Officer attendance rate" });
+      const names = { council: "Council accomplishments", officer: "Officer contributions", documents: "Governance documents",
+        announcements: "Announcements", surveys: "Needs Assessment" };
+      const activities = Object.entries(g.totals).filter(([key, value]) => key !== "attendance" && Number.isFinite(value))
+        .map(([key, total]) => ({ label: names[key] || label(key), total }));
+      chart(node, "Council activity", activities, { keys: ["total"] });
+      if (g.totals.attendance) {
+        const stats = g.totals.attendance;
+        const outcomes = [["Attended", "attended", "#1768ad"], ["Notified absences", "notified", "#e5a23b"],
+          ["Unnotified absences", "unnotified", "#7365ad"], ["Unclassified", "unclassified", "#6a819a"]]
+          .map(([label, key, color]) => ({ label, total: stats[key], color }));
+        chart(node, "Officer attendance", outcomes, { keys: ["total"] });
+        if (!general) compactMetrics(node, stats, ["required", "rate"], { rate: "Officer attendance rate" });
+      }
       if (tab !== "general") {
         if (g.records.length) table(node, ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer"],
           g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome, row.officer]));
@@ -249,14 +349,20 @@ function initialize() {
           g.surveys.map(row => [row.title, date(row.date), row.basis, count(row.responses)]));
       }
       if (g.trend.length > 1) {
-        node.append(element("h3", "Monthly council records · Meetings / Accomplishments / Contributions / Announcements"));
-        chart(node, g.trend, { keys: ["meetings", "council", "officer", "announcements"], name: row => row.month });
-        node.append(element("h3", "Monthly officer attendance rate"));
-        chart(node, g.trend.map(row => ({ month: row.month, rate: row.attendance?.rate })), { keys: ["rate"], asRate: true, name: row => row.month });
+        chart(node, "Monthly council records", g.trend, { keys: ["meetings", "council", "officer", "announcements"],
+          names, name: row => row.month, columns: true });
+        chart(node, "Monthly officer attendance rate", g.trend.map(row => ({ month: row.month, rate: row.attendance?.rate })),
+          { keys: ["rate"], asRate: true, name: row => row.month });
       }
-      content.append(node);
+      panels.append(node);
     }
     if (!p && !c && !g) content.append(element("p", "No datasets could be retrieved for this scope."));
+    if (report.limits.length) {
+      const notes = collapsible(content, "Data notes (" + report.limits.length + ")");
+      const list = element("ul", null, "reports-limits");
+      for (const item of report.limits) list.append(element("li", item));
+      notes.append(list);
+    }
   }
   async function download(id) {
     const dataset = await call({ action: "download", id });
@@ -307,12 +413,14 @@ function initialize() {
     visibility();
     epoch++;
     preview = null;
+    content.setAttribute("aria-busy", "false");
     status.textContent = "Filters changed. Preview to apply them.";
     setActions();
   };
   document.querySelector(".reports-tabs").onclick = event => {
     const button = event.target.closest("[data-tab]");
-    if (!button) return;
+    if (!button || button.dataset.tab === tab) return;
+    content.replaceChildren();
     for (const sibling of button.parentElement.children) sibling.removeAttribute("aria-current");
     button.setAttribute("aria-current", "page");
     tab = button.dataset.tab;
@@ -320,5 +428,6 @@ function initialize() {
     void refresh();
   };
   visibility();
+  form.hidden = false;
   void refresh();
 }
