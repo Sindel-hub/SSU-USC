@@ -29,6 +29,11 @@ body.officer-app-shell:is(.event-management-page, .program-management-page, .com
   box-shadow: none;
 }
 
+/* Keep the visually hidden filter labels inside their scrollable workspace. */
+body.officer-app-shell:is(.event-management-page, .program-management-page) .event-list-toolbar {
+  position: relative;
+}
+
 /* Bottom rules separate sections without adding to their dimensions. */
 body.officer-app-shell:is(.event-management-page, .program-management-page, .complaint-management-page)
   .main :is(.hero:has(#engagementAnalytics, .complaint-chart-panel), .complaint-chart-panel, .engagement-chart-panel,

@@ -194,12 +194,17 @@ const server = http.createServer(async (req, res) => {
         body: "export const mountEngagementAnalytics=()=>({setRecords(){},setError(){},update(){}});",
       }),
     );
-    await page.route("**/shared/js/officer-rbac.js*", (route) =>
-      route.fulfill({
+    await page.route("**/shared/js/officer-rbac.js*", (route) => {
+      const pageUrl = new URL(route.request().frame().url());
+      // The real permission module reveals the initially hidden activity forms and buttons.
+      if (["/usc-admin/events/events.html", "/usc-admin/programs/programs.html"].includes(pageUrl.pathname)) {
+        return route.continue();
+      }
+      return route.fulfill({
         contentType: "text/javascript",
         body: "export const hasOfficerPermission=()=>true;",
-      }),
-    );
+      });
+    });
     await page.route("https://cdnjs.cloudflare.com/**", (route) =>
       route.abort(),
     );
@@ -213,6 +218,68 @@ const server = http.createServer(async (req, res) => {
     );
     return page;
   }
+  async function checkComposerScroll(source, recordId, viewport) {
+    const page = await pageFor("operator", `/usc-admin/${source}/${source}.html`, viewport);
+    await page.unroute("**/shared/engagement-analytics.js*");
+    await page.reload();
+    await page.locator("#engagementAnalytics .engagement-open").waitFor();
+
+    const summary = page.locator(".event-composer > summary");
+    const measurePage = () => page.evaluate(() => ({
+      height: document.scrollingElement.scrollHeight,
+      footer: Math.round(document.querySelector(".officer-shared-footer").getBoundingClientRect().bottom + scrollY),
+    }));
+    const resetScroll = () => page.evaluate(() => {
+      window.scrollTo({ top: 0, behavior: "instant" });
+      document.querySelector(".main").scrollTop = 0;
+    });
+    const waitForForm = () => page.waitForFunction(() => {
+      const workspace = document.querySelector(".main");
+      const title = document.querySelector("#eventTitle");
+      if (document.activeElement !== title) return false;
+      const bounds = title.getBoundingClientRect();
+      const desktop = getComputedStyle(workspace).overflowY === "auto";
+      return desktop
+        ? window.scrollY === 0 && workspace.scrollTop > 0 && bounds.top >= workspace.getBoundingClientRect().top &&
+          bounds.bottom <= workspace.getBoundingClientRect().bottom
+        : window.scrollY > 0 && bounds.top >= 0 && bounds.bottom <= innerHeight;
+    });
+
+    const collapsed = await measurePage();
+    assert.equal(collapsed.height, collapsed.footer);
+
+    await summary.click();
+    assert.equal(await page.locator(".event-composer").getAttribute("open"), "");
+    const expanded = await measurePage();
+    assert.equal(expanded.height, expanded.footer);
+    if (viewport.width > 820) assert.deepEqual(expanded, collapsed);
+
+    await summary.click();
+    await resetScroll();
+    await page.locator("#scrollToEventFormBtn").click();
+    await waitForForm();
+    assert.deepEqual(await measurePage(), expanded);
+
+    await summary.click();
+    await resetScroll();
+    await page.locator(`[data-record-id="${recordId}"] [data-toggle-card-actions]`).click();
+    await page.locator(`[data-edit-event="${recordId}"]`).click();
+    await waitForForm();
+    const editing = await measurePage();
+    assert.equal(editing.height, editing.footer);
+    if (viewport.width > 820) assert.deepEqual(editing, collapsed);
+    await page.close();
+  }
+
+  for (const [source, recordId] of [["events", "assembly"], ["programs", "service"]]) {
+    for (const viewport of [{ width: 1440, height: 820 }, { width: 390, height: 844 }]) {
+      await checkComposerScroll(source, recordId, viewport);
+    }
+  }
+  console.log("PASS: Create, Edit, and native form expansion keep the footer at the page end in Events and Programs.");
+  assert.deepEqual(errors, []);
+  if (process.argv.includes("--composer-scroll")) return;
+
   f.records.set("complaints/qr-layout", {studentUid:"first",subject:"Synthetic Tracklist concern",complaintRef:"QR-LAYOUT-001",status:"Submitted",createdAt:new Date(f.now).toISOString(),studentDepartment:"College of Arts and Sciences"});
   const student = await pageFor("first", "/dashboard/my-qr.html");
   await student
