@@ -33,6 +33,25 @@ async function approveMeeting(f, id) {
   await f.act(f.secretary, "meetingSubmit", { id });
   await f.act(f.president, "meetingApprove", { id });
 }
+function moveTo(f, date) {
+  f.advance(Date.parse(date) - f.now);
+}
+async function publishMonth(f, month) {
+  const { previewToken } = await f.read(f.pio, "attendance-preview", { month });
+  return f.act(f.pio, "monthlyAttendancePublish", { month, previewToken });
+}
+async function conduct(f, id, statuses = {}) {
+  await f.act(f.secretary, "meetingOpen", { id });
+  const roster = f.records.get("governance_meetings/" + id).roster;
+  for (const row of roster) if (!statuses[row.uid]) {
+    await scan(f, id, row.uid === f.secretary ? f.president : f.secretary, row.uid);
+  }
+  await f.act(f.secretary, "meetingClose", { id });
+  for (const row of roster) if (statuses[row.uid]) {
+    await f.act(f.secretary, "meetingAbsence", { id, assignmentId: row.assignmentId,
+      status: statuses[row.uid], reason: "Confidential fixture absence evidence." });
+  }
+}
 async function pdf() {
   const file = await pdfLib.PDFDocument.create();
   file.addPage();
@@ -105,19 +124,20 @@ test("finalized required attendance denominators, private absence review, and in
   await assert.rejects(act(president, "meetingAbsence", { id, assignmentId: assignment(rep) }), denied);
   await act(secretary, "meetingAbsence", { id, assignmentId: assignment(secretary), status: ABSENT[0], reason: "Private notice." });
   await act(secretary, "meetingAbsence", { id, assignmentId: assignment(rep), status: ABSENT[1], reason: "Private absence note." });
-  await assert.rejects(act(pio, "meetingPublish", { id }), wrongState);
+  await assert.rejects(act(pio, "meetingPublish", { id }), invalid);
   await approveMeeting(f, id);
   assert.equal((await read("student")).attendance.rate, null);
   assert.equal((await read(rep, "personal")).totals.rate, 0);
   assert.equal((await read("another-rep", "personal")).totals.rate, null);
   const preview = JSON.stringify(await read(pio, "workspace"));
   assert.doesNotMatch(preview, /Private|recordedBy|assignmentId|absenceReason|studentId|scanConfirmations/);
-  await act(pio, "meetingPublish", { id });
+  moveTo(f, "2026-12-01T00:00:00+08:00");
+  await publishMonth(f, "2026-11");
   const details = (await read("student", "public", { term })).attendance;
   assert.equal(details.required, 3);
   assert.equal(details.attended, 1);
   assert.ok(Math.abs(details.rate - 100 / 3) < 0.0001);
-  assert.doesNotMatch(JSON.stringify(details), /Private|uid|roster|absenceReason|Unnotified|Notified/);
+  assert.doesNotMatch(JSON.stringify(details), /Private|uid|roster|absenceReason|assignmentId/i);
   assert.equal((await read("student", "public", { term: "2025–2026" })).attendance.rate, null);
 
   const { id: correction } = await act(rep, "meetingCorrectionRequest", { id, operationId: randomUUID(), reason: "Private correction reason." });
@@ -128,7 +148,7 @@ test("finalized required attendance denominators, private absence review, and in
   await act(president, "correctionApprove", fix);
   assert.equal((await read(rep, "personal")).totals.attended, 1);
   assert.equal((await read("student")).attendance.attended, 1);
-  await act(pio, "meetingPublish", { id });
+  await publishMonth(f, "2026-11");
   assert.equal((await read("student")).attendance.attended, 2);
   const corrected = f.records.get("governance_corrections/" + correction);
   assert.equal(corrected.original.status, "Unnotified Absence");
@@ -261,4 +281,160 @@ test("official PDFs and officer contributions have independent authorization and
   assert.deepEqual(representativeAccess.meetings, []);
   assert.deepEqual(representativeAccess.records, []);
   assert.deepEqual(representativeAccess.delegated, []);
+});
+
+test("November report, Manila cutoff, correction revisions and weighted December totals", async () => {
+  const f = await governanceFixture();
+  const { act, read, president, secretary, rep, pio } = f;
+  const november = "2026-11";
+  const december = "2026-12";
+  const ids = [];
+  const current = month => read(pio, "attendance-preview", { month });
+  const published = month => read("student", "public", { term, month }).then(data => data.attendance);
+  for (const [day, index] of [4, 11, 18, 25].map((day, index) => [day, index])) {
+    moveTo(f, `2026-11-${String(day).padStart(2, "0")}T10:00:00+08:00`);
+    const id = await meeting(f, undefined, { date: `2026-11-${String(day).padStart(2, "0")}`, title: "November meeting " + day,
+      meetingType: MEETING_TYPES[[1, 0, 2, 0][index]] });
+    ids.push(id);
+    await conduct(f, id, index === 1 ? { [rep]: ABSENT[0] } : index === 3 ? { [rep]: ABSENT[1] } : {});
+    if (index !== 3) await approveMeeting(f, id);
+  }
+  const inProgress = await current(november);
+  assert.equal(inProgress.state, "in-progress");
+  assert.equal(inProgress.pending, 1);
+  assert.equal(inProgress.canPublish, false);
+  moveTo(f, "2026-11-30T15:59:59.999Z");
+  await assert.rejects(publishMonth(f, november), wrongState);
+  f.advance(1);
+  assert.equal((await current(november)).state, "pending-approvals");
+  await assert.rejects(publishMonth(f, november), wrongState);
+  await approveMeeting(f, ids[3]);
+  const preview = await current(november);
+  assert.equal(preview.state, "ready");
+  assert.equal(preview.report.required, 12);
+  assert.equal(preview.report.attended, 10);
+  assert.equal(preview.report.rate.toFixed(2), "83.33");
+  assert.equal(preview.report.officers.find(row => row.position === "USC Representative").rate, 50);
+  assert.equal((await read(rep, "personal")).months[0].rate, 50);
+  assert.equal((await read(president, "workspace")).summaries.attended, 10);
+  assert.equal((await read(secretary, "attendance-preview", { month: november })).canPublish, false);
+  assert.equal((await published(november)).rate, null);
+  for (const uid of ["student", rep]) {
+    for (const view of ["attendance-preview", "attendance-publications", "attendance-history"])
+      await assert.rejects(read(uid, view, { month: november }), denied);
+  }
+  const payload = { month: november, previewToken: preview.previewToken };
+  for (const uid of [president, secretary, rep, "student"])
+    await assert.rejects(act(uid, "monthlyAttendancePublish", payload), denied);
+  const attempts = await Promise.allSettled([act(pio, "monthlyAttendancePublish", payload), act(pio, "monthlyAttendancePublish", payload)]);
+  assert.equal(attempts.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(attempts.find(result => result.status === "rejected").reason.code, wrongState.code);
+  assert.equal((await published(november)).cutoff, "2026-11-30");
+  assert.equal((await published(november)).attended, 10);
+  assert.doesNotMatch(JSON.stringify(await published(november)), /confidential|absenceReason|assignmentId|publishedBy|sourceRevision/i);
+
+  const { id: correction } = await act(rep, "meetingCorrectionRequest", {
+    id: ids[1], operationId: randomUUID(), reason: "Confidential justification.",
+  });
+  await act(president, "correctionApprove", { id: correction, status: "Present", reason: "Confidential adjudication." });
+  const revision = await current(november);
+  assert.equal(revision.state, "revision-required");
+  assert.equal(revision.report.rate.toFixed(2), "91.67");
+  assert.equal((await read(rep, "personal")).totals.rate, 75);
+  assert.equal((await published(november)).attended, 10);
+  await assert.rejects(act(pio, "monthlyAttendancePublish", payload), wrongState);
+  await act(pio, "monthlyAttendancePublish", { month: november, previewToken: revision.previewToken });
+  const old = await read(pio, "attendance-publications", { month: november, version: 1 });
+  const revisions = await read(pio, "attendance-publications", { month: november });
+  assert.equal(old.report.attended, 10);
+  assert.deepEqual(revisions.versions.map(row => row.version), [2, 1]);
+  assert.equal((await published(november)).attended, 11);
+  assert.equal((await read("student", "public", { month: november, version: 1 })).attendance.attended, 11);
+
+  for (const day of [9, 16]) {
+    const date = `2026-12-${String(day).padStart(2, "0")}`;
+    moveTo(f, date + "T09:00:00+08:00");
+    const id = await meeting(f, undefined, { date });
+    await conduct(f, id);
+    await approveMeeting(f, id);
+  }
+  assert.equal((await published()).attended, 11);
+  moveTo(f, "2027-01-01T00:00:00+08:00");
+  await publishMonth(f, december);
+  const overall = await published();
+  assert.equal(overall.meetings.length, 6);
+  assert.equal(overall.required, 18);
+  assert.equal(overall.attended, 17);
+  assert.equal(overall.rate.toFixed(2), "94.44");
+  assert.equal(overall.cutoff, "2026-12-31");
+  assert.equal((await published(november)).meetings.length, 4);
+  assert.equal((await current("2026-10")).state, "no-meetings");
+  await assert.rejects(publishMonth(f, "2026-10"), wrongState);
+});
+
+test("legacy publications stay stable, cancelled meetings and former assignments are excluded", async () => {
+  const f = await governanceFixture();
+  const { act, read, president, secretary, pio, rep } = f;
+  const first = await meeting(f);
+  const second = await meeting(f, ["another-rep"], { title: "Representative-only meeting" });
+  await conduct(f, first, { [rep]: ABSENT[1] });
+  await approveMeeting(f, first);
+  await conduct(f, second);
+  await approveMeeting(f, second);
+  const former = await meeting(f, [pio, secretary], { date: "2026-11-29" });
+  await conduct(f, former);
+  await approveMeeting(f, former);
+  // Simulate an older approval which was recorded before service eligibility was saved on each roster row.
+  for (const row of f.records.get("governance_meetings/" + former).roster) delete row.includedInAttendance;
+  const future = f.records.get("officer_assignments/" + assignment(pio));
+  const priorStart = future.startsAtMs;
+  future.startsAtMs = Date.parse("2026-11-30T08:00:00+08:00");
+  const priorReport = await read(president, "attendance-preview", { month: "2026-11" });
+  assert.equal(priorReport.report.meetings.find(row => row.id === former).required, 1);
+  future.startsAtMs = priorStart;
+  f.records.get("governance_meetings/" + former).roster.find(row => row.uid === pio).includedInAttendance = false;
+  await assert.rejects(meeting(f, undefined, { date: "2026-05-31" }), denied);
+  const cancelled = await meeting(f, undefined, { date: "2026-11-30" });
+  await act(secretary, "meetingCancel", { id: cancelled, reason: "Cancelled by the council." });
+  await assert.rejects(act(secretary, "meetingOpen", { id: cancelled }), wrongState);
+  const source = f.records.get("governance_meetings/" + first);
+  const { title, date, meetingType } = source;
+  source.hasDisclosure = true;
+  source.disclosure = { id: first, title, date, term, meetingType, roster: source.roster.map(({ assignmentId, name, position, status }) =>
+    ({ assignmentId, name, position, status: status === ABSENT[1] ? "Absent" : "Present" })) };
+  const legacy = (await read("student")).attendance;
+  assert.equal(legacy.required, 3);
+  assert.equal(legacy.unclassified, 1);
+  assert.equal(legacy.cutoff, "2026-11-21");
+
+  const change = await act(rep, "meetingCorrectionRequest", { id: first, operationId: randomUUID(), reason: "Clerical error." });
+  await act(president, "correctionApprove", { id: change.id, status: "Present", reason: "Verified evidence." });
+  assert.equal((await read("student")).attendance.attended, 2);
+  moveTo(f, "2026-12-01T00:00:00+08:00");
+  await publishMonth(f, "2026-11");
+  const result = (await read("student")).attendance;
+  assert.equal(result.required, 5);
+  assert.equal(result.attended, 5);
+  assert.equal(result.meetings.length, 3);
+  assert.equal(result.officers.filter(row => row.position === "USC Representative").length, 2);
+  assert.equal(result.legacy, false);
+  assert.equal(source.disclosure.roster.at(-1).status, "Absent");
+});
+
+test("constitutional monitoring spans Manila reporting months without publication", async () => {
+  const f = await governanceFixture();
+  for (const date of ["2026-11-11", "2026-11-25", "2026-12-09"]) {
+    moveTo(f, date + "T09:00:00+08:00");
+    const id = await meeting(f, [f.rep], { date });
+    await conduct(f, id, { [f.rep]: ABSENT[1] });
+    await approveMeeting(f, id);
+  }
+  const state = await f.read(f.president, "workspace");
+  assert.equal(state.alerts[0].streak, 3);
+  assert.equal(state.alerts[0].date, "2026-12-09");
+  assert.equal(state.summaries.required, 3);
+  assert.equal((await f.read("student")).attendance.rate, null);
+  await meeting(f, [f.rep], { date: "2026-12-02" });
+  assert.equal((await f.read(f.president, "workspace")).alerts.length, 0);
+
 });

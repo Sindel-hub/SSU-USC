@@ -1,7 +1,7 @@
 "use strict";
 const { ServiceError } = require("./settings.cjs");
 const { id, text } = require("./officer-history.cjs");
-const { active } = require("./officer-term.cjs");
+const { active, POLICY } = require("./officer-term.cjs");
 
 function fail(code, message) { throw new ServiceError(code, message); }
 function allow(condition, message = "Your assigned office cannot perform this action.") {
@@ -19,24 +19,14 @@ function select(value, options, message) {
   if (!options.includes(value)) fail("invalid-argument", message);
   return value;
 }
+function servedOn(assignment, term, stamp) {
+  const end = assignment?.actualEndsAtMs ?? (assignment?.termPolicy === POLICY ? null : assignment?.endsAtMs);
+  return assignment?.administration === term && Number.isSafeInteger(assignment.startsAtMs) &&
+    assignment.startsAtMs <= stamp && (end == null || stamp < end);
+}
 function safeUrl(value) {
   if (typeof value !== "string" || !/^(https?:\/\/|firestore-media:\/\/)/i.test(value)) return "";
   return value;
-}
-function meetingPublic(meeting, ATTENDED) {
-  return {
-    id: meeting.id, title: meeting.title, term: meeting.term, meetingType: meeting.meetingType,
-    date: meeting.date, time: meeting.time, venue: meeting.venue,
-    roster: meeting.roster.map(({ assignmentId, name, position, status }) => ({
-      assignmentId, name, position, status: ATTENDED.includes(status) ? "Present" : "Absent",
-    })),
-  };
-}
-function publicAttendance(meetings, { ATTENDED, attendanceTotals }) {
-  const totals = attendanceTotals(meetings);
-  return { ...totals, meetings: meetings.map(({ roster, ...meeting }) => ({
-    ...meeting, required: roster.length, attended: roster.filter(entry => ATTENDED.includes(entry.status)).length,
-  })) };
 }
 async function queryRows(query, maximum = 1500) {
   const rows = [];
@@ -96,4 +86,4 @@ function common({ db, history, clock }, { ROLES }) {
   return { ref, get, actor, appointment, personalReview, audit };
 }
 
-module.exports = { allow, requireState, fail, date, select, safeUrl, meetingPublic, publicAttendance, queryRows, common, text, id };
+module.exports = { allow, requireState, fail, date, select, safeUrl, servedOn, queryRows, common, text, id };
