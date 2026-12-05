@@ -1,0 +1,8 @@
+.module-loading > :not([data-module-loader]) { visibility: hidden; }
+[data-module-loader] {
+  position: fixed; inset: 0; z-index: 99999; display: grid; place-content: center;
+  justify-items: center; gap: .75rem; padding: 1rem; background: #fff; color: #194c7e;
+  font: 600 1rem/1.4 system-ui, sans-serif;
+}
+[data-module-loader][hidden], [data-module-loader] button[hidden] { display: none !important; }
+[data-module-loader] button { padding: .55rem 1rem; border: 1px solid #aed0eb; border-radius: .5rem; background: #fff; color: #194c7e; }

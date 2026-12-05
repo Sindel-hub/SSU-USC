@@ -251,3 +251,11 @@ body.officer-app-shell .case-review .review-fields-grid > .field > label {
   cursor: pointer;
 }
 .complaint-proof-image { display: block; width: min(100%, 480px); height: auto; margin-top: 12px; border-radius: 8px; }
+
+
+body.officer-app-shell.complaint-management-page .main { background: #fff !important; }
+body.officer-app-shell.complaint-management-page .main .complaint-chart-panel {
+  background: #fff !important; border: 1px solid #e1ebf5 !important;
+  border-radius: 12px !important; box-shadow: 0 5px 16px rgb(44 139 190 / 9%) !important;
+}
+body.complaint-management-page .complaint-inbox-table th { font-weight: 600; }

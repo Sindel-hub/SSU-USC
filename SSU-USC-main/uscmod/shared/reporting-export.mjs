@@ -403,11 +403,6 @@ export function buildReportingWorkbook(
     ]);
     rate.getCell(2).numFmt = "0.00%";
     summary.addRow([
-      "Average resolution time (hours)",
-      s.averageResolutionMs == null ? "N/A" : s.averageResolutionMs / 3600000,
-    ]);
-    summary.addRow(["Valid resolution timestamp samples", s.resolutionSamples]);
-    summary.addRow([
       "Confidentiality",
       "Complainant identity, descriptions and attachments excluded",
     ]);
@@ -426,17 +421,17 @@ export function buildReportingWorkbook(
         const records = rows.filter(row => complaintStatusKey(row.status) === status);
         if (!records.length) continue;
         const cases = sheet(status, [
-          "Reference ID", "Subject", "Department", "Submitted", "Assigned officer",
+          "Reference ID", "Subject", "Department", "Submitted",
           "Status", "Updated", "Resolved", "Category",
-        ], [22, 42, 34, 27, 26, 19, 27, 27, 30]);
+        ], [22, 42, 34, 27, 19, 27, 27, 30]);
         records.sort((a, b) => safe(a.college).localeCompare(safe(b.college)) || a.createdAtMs - b.createdAtMs);
         for (const r of records) {
           const line = cases.addRow([
             safe(r.reference), safe(r.subject), safe(r.college) || "Not recorded",
-            excelDate(r.createdAtMs), safe(r.assignedOfficer), safe(r.status),
+            excelDate(r.createdAtMs), safe(r.status),
             excelDate(r.updatedAtMs), excelDate(r.resolvedAtMs), safe(r.category),
           ]);
-          for (const c of [4, 7, 8]) line.getCell(c).numFmt = "mmm d, yyyy h:mm AM/PM";
+          for (const c of [4, 6, 7]) line.getCell(c).numFmt = "mmm d, yyyy h:mm AM/PM";
         }
       }
     }

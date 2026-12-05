@@ -1374,7 +1374,9 @@ exports.adminResetUserPassword = onCall(callableOptions(), async (request) => {
 });
 
 exports.updateComplaintCase = onCall(callableOptions(), async (request) => {
-  await requireOfficerPermission(request, "complaints.review");
+  const profile = await requireOfficerPermission(request, "complaints.review");
+  if (roleOf(request) !== "admin" && profile.officePosition !== "President")
+    throw new HttpsError("permission-denied", "Only the USC President may manage complaints.");
   const complaintId = cleanText(request.data?.complaintId, 160);
   const nextStatus = cleanText(request.data?.status, 40);
   const classification = cleanText(request.data?.classification, 60);
@@ -1391,6 +1393,14 @@ exports.updateComplaintCase = onCall(callableOptions(), async (request) => {
 
   const ref = db.doc(`complaints/${complaintId}`);
   await db.runTransaction(async (tx) => {
+    if (roleOf(request) !== "admin" && profile.officerAssignmentId) {
+      const assignment = (await tx.get(db.doc("officer_assignments/" + profile.officerAssignmentId))).data();
+      const now = Date.now();
+      if (!assignment || assignment.officerUid !== request.auth.uid || assignment.position !== "President" ||
+          assignment.status !== "active" || !(assignment.startsAtMs <= now) || assignment.actualEndsAtMs != null ||
+          (assignment.termPolicy !== "until-turnover" && !(assignment.endsAtMs > now)))
+        throw new HttpsError("permission-denied", "An active USC President assignment is required.");
+    }
     const snap = await tx.get(ref);
     if (!snap.exists) throw new HttpsError("not-found", "Complaint not found.");
     const before = snap.data();
@@ -1415,6 +1425,11 @@ exports.updateComplaintCase = onCall(callableOptions(), async (request) => {
 
     const patch = { status: effectiveStatus, updatedAt: FieldValue.serverTimestamp() };
     if(effectiveStatus !== previousStatus) {
+      patch.statusUpdatedAt = FieldValue.serverTimestamp();
+      tx.create(db.collection("complaint_case_logs").doc(), {
+        complaintId, statusBefore: previousStatus, statusAfter: effectiveStatus,
+        action: "COMPLAINT_STATUS_UPDATED", actorUid: request.auth.uid, createdAt: FieldValue.serverTimestamp(),
+      });
       if(effectiveStatus === "Resolved") {patch.resolvedAt=FieldValue.serverTimestamp();patch.resolutionOutcome="resolved";}
       else if(effectiveStatus !== "Closed")patch.resolutionOutcome="pending";
     }

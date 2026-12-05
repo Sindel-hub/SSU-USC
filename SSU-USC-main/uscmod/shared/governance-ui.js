@@ -1,3 +1,4 @@
+import { moduleLoaded } from "./module-loading.js";
 import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
 import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric, mutate,
   options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
@@ -7,10 +8,10 @@ import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
 
 const labels = [
-  ["council", "fa-trophy", "Reports on completed council events and programs."],
-  ["attendance", "fa-calendar-check", "Published attendance summaries for official meetings."],
-  ["officer", "fa-users", "Verified accomplishments and contributions by USC officers."],
-  ["document", "fa-file-lines", "Official council minutes, resolutions, and other records."],
+  ["council", "fa-trophy"],
+  ["attendance", "fa-calendar-check"],
+  ["officer", "fa-users"],
+  ["document", "fa-file-lines"],
 ];
 
 function attendanceDetails(initial) {
@@ -79,7 +80,7 @@ async function mountDisclosures(profile, host) {
   const content = el("div", "gov-metrics");
   profile.replaceChildren(el("div", "gov-profile-lead", logo, headline), content);
   const message = status();
-  const heading = el("h2", "", "Transparency & Accountability");
+  const heading = el("h2", "", "Governance & Transparency");
   const grid = el("div", "gov-cards");
   host.replaceChildren(heading, message, grid);
   async function load() {
@@ -91,18 +92,20 @@ async function mountDisclosures(profile, host) {
       content.replaceChildren(metric(data.profile.officers, "Appointed officers"),
         metric(data.profile.councilAccomplishments, "Council accomplishments"),
         metric(data.attendance.rate == null ? "—" : attendanceRate(data.attendance.rate), "Published attendance rate"), metric(data.profile.documents, "Published documents"));
-      grid.replaceChildren(...labels.map(([kind, icon, summary]) => {
+      grid.replaceChildren(...labels.map(([kind, icon]) => {
         const rows = data.records.filter(row => row.kind === kind);
         const count = kind === "attendance" ? data.attendance.meetings.length : rows.length;
         const symbol = el("i", "fa-solid " + icon);
         symbol.setAttribute("aria-hidden", "true");
-        return el("article", "gov-card", el("span", "gov-card-icon", symbol), el("h3", "", RECORD_LABELS[kind]), empty(summary),
+        return el("article", "gov-card", el("span", "gov-card-icon", symbol), el("h3", "", RECORD_LABELS[kind]),
           el("div", "gov-card-bottom", el("span", "gov-count", count + " published"),
             button("View " + RECORD_LABELS[kind].toLowerCase(), () => kind === "attendance"
               ? attendanceDetails(data) : recordList(kind, rows), "gov-link")));
       }));
       message.textContent = "";
+      moduleLoaded("public");
     } catch (error) {
+      moduleLoaded("public", error);
       message.replaceChildren(error.message, " ", button("Try again", load));
     }
   }
@@ -165,7 +168,7 @@ async function mountPersonal(host, uid) {
       [timeLabel(row.requestedAtMs), row.reason, row.reviewReason].filter(Boolean).join(" · "), [], row.status))
       : [empty("You have no attendance correction requests.")]));
     host.replaceChildren(
-      el("div", "gov-section", el("h3", "", "Personal Accountability Overview · " + state.term), overview),
+      el("div", "gov-section", el("h3", "", "Personal Attendance Overview · " + state.term), overview),
       el("div", "gov-section", el("h3", "", "My Attendance Records"), attendance),
       accomplishments,
       el("div", "gov-section", el("h3", "", "Attendance Correction Requests"), requests));
@@ -174,7 +177,7 @@ async function mountPersonal(host, uid) {
   }
 
   async function initialize() {
-    message.textContent = "Loading personal accountability…";
+    message.textContent = "Loading personal attendance…";
     try {
       await load();
     } catch (error) {

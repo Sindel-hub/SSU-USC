@@ -37,8 +37,11 @@
       }
     </style>
   <link rel="stylesheet" href="../../shared/scrollbars.css?v=thumb-only" />
-  </head>
-  <body class="officer-report-page">
+  <link rel="stylesheet" href="../../shared/module-loading.css">
+<script type="module" src="../../shared/module-loading.js"></script>
+</head>
+  <body class="officer-report-page module-loading">
+    <div data-module-loader="complaint-report" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
     <section
       class="main reporting-main"
       id="reportingRoot"

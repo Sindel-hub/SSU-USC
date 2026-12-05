@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 import { COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
 import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
@@ -564,12 +565,14 @@ onSnapshot(
     renderInbox();
     renderDetails();
     scheduleCountRefresh();
+    moduleLoaded("complaints");
     if (loadOlderComplaintsBtn) {
       loadOlderComplaintsBtn.disabled = !hasMoreOlderComplaints;
       loadOlderComplaintsBtn.textContent = hasMoreOlderComplaints ? "Load Older" : "All Loaded";
     }
   },
   (error) => {
+    moduleLoaded("complaints", error);
     console.error("Complaint listener error:", error);
     if (!hasComplaintFilters() && inboxContainer) inboxContainer.textContent = "Unable to load complaints. Refresh to try again.";
   }
@@ -706,6 +709,7 @@ if (deleteComplaintBtn) {
       renderInbox();
       renderDetails();
       scheduleCountRefresh();
+    moduleLoaded("complaints");
       alert("Complaint deleted permanently.");
     } catch (error) {
       console.error("Error deleting complaint:", error);

@@ -1,3 +1,4 @@
+import { moduleLoaded } from "./module-loading.js";
 import "./governance-ui.js";
 import { ABSENT, ATTENDED, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
@@ -9,19 +10,19 @@ function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
   const date = field("Date", "date", { type: "date", required: true });
   const time = field("Start time", "time", { type: "time", required: true });
-  const roster = el("div", "gov-full", empty("Select the date and time to see the required officers."));
+  const roster = el("div", "gov-full", empty("Select the date and time to see the officers."));
   roster.setAttribute("aria-live", "polite");
   let request = 0;
   const showRoster = async () => {
     const revision = ++request;
     const day = date.querySelector("input").value;
     const start = time.querySelector("input").value;
-    roster.replaceChildren(empty(day && start ? "Loading required officers…" : "Select the date and time to see the required officers."));
+    roster.replaceChildren(empty(day && start ? "Loading officers…" : "Select the date and time to see the officers."));
     if (!day || !start) return;
     try {
       const { officers } = await read("meeting-roster", { date: day, time: start });
       if (revision !== request) return;
-      roster.replaceChildren(el("strong", "", "Required officers (" + officers.length + ")"),
+      roster.replaceChildren(el("strong", "", "Officers (" + officers.length + ")"),
         el("ul", "", ...officers.map(officer => el("li", "", officer.name + " · " + officer.position))),
         empty("The roster is confirmed and locked when attendance opens."));
     } catch (error) {
@@ -127,7 +128,7 @@ function scanMeeting(meeting, refresh) {
   body.append(empty("Verify the displayed officer before recording attendance."), camera, video, form, message, identity);
 }
 
-const meetingStatus = row => row.approvedAtMs ? "Approved" : labelStatus(row.status);
+const meetingStatus = row => row.approvedAtMs ? "Approved" : row.status === "review" ? "Pending Approval" : labelStatus(row.status);
 
 function meetingDetails(meeting, role, refresh) {
   const { panel, body } = dialog(meeting.title);
@@ -221,7 +222,7 @@ function attendanceHistory(state, refresh) {
     field("Reporting month", "month", { options: [["", "All months"]] }),
     field("Meeting type", "type", { options: choices("All meeting types", options(MEETING_TYPES)) }),
     field("Approval status", "approval", { options: choices("All statuses", [
-      ["approved", "Approved"], ["review", "Pending approval"], ["returned", "Returned"], ["scheduled", "Scheduled"],
+      ["approved", "Approved"], ["review", "Pending Approval"], ["returned", "Returned"], ["scheduled", "Scheduled"],
       ["open", "Scanning open"], ["closed", "Absence review"], ["cancelled", "Cancelled"],
     ]) }));
   const [term, month, type, approval] = filters.querySelectorAll("select");
@@ -238,8 +239,7 @@ function attendanceHistory(state, refresh) {
     const selected = month.value ? cards.get(month.value) : scope.summaries;
     results.replaceChildren();
     if (selected) results.append(attendanceMetrics(selected, month.value ? "Internal monthly attendance rate" : "Internal overall attendance rate"));
-    results.append(rows.length ? table(["Meeting", "Type", "Date", "Required", "Attended", "Notified absences",
-      "Unnotified absences", "Attendance rate", "Approval", "Reporting month", "Monthly publication"],
+    results.append(rows.length ? table(["Meeting", "Type", "Date", "Required", "Attended", "Attendance rate", "Approval", "Reporting month", "Monthly publication"],
       rows.map(row => {
         const key = row.date.slice(0, 7);
         const card = cards.get(key);
@@ -247,8 +247,7 @@ function attendanceHistory(state, refresh) {
         const reportState = row.status === "cancelled" ? "Excluded" :
           row.legacyPublished && !card?.version ? "Previously published" : publicationLabel(card?.state);
         return [button(row.title, () => meetingDetails(row, term.value === state.term ? state.role : null, refresh), "gov-link"),
-          row.meetingType, dateLabel(row.date), counts.required, counts.attended, counts.notified,
-          counts.unnotified, row.approvedAtMs ? attendanceRate(counts.rate) : "—", meetingStatus(row),
+          row.meetingType, dateLabel(row.date), counts.required, counts.attended, row.approvedAtMs ? attendanceRate(counts.rate) : "—", meetingStatus(row),
           monthLabel(key), reportState];
       })) : empty("No meetings match these filters."));
     if (selected?.officers?.length) results.append(el("details", "gov-worklist", el("summary", "", "Finalized totals by officer"),
@@ -317,8 +316,23 @@ async function mount(host) {
     if (role !== ROLES.representative) {
       const attendance = el("section", "gov-section", el("div", "gov-bar", el("h2", "", "Officer Attendance"),
         secretary ? button("Create meeting", () => createMeeting(refresh), "gov-primary") : null));
-      attendance.append(...(pio ? [monthlyReports(state.attendance, refresh, true)] :
-        [attendanceHistory(state, refresh), monthlyReports(state.attendance, refresh)]));
+      const monthly = monthlyReports(state.attendance, refresh, pio);
+      if (pio) attendance.append(monthly);
+      else {
+        const history = attendanceHistory(state, refresh);
+        const modes = el("div", "gov-attendance-modes");
+        const selectMode = showMonthly => {
+          history.hidden = showMonthly;
+          monthly.hidden = !showMonthly;
+          meetingsButton.setAttribute("aria-pressed", String(!showMonthly));
+          monthlyButton.setAttribute("aria-pressed", String(showMonthly));
+        };
+        const meetingsButton = button("Officer Attendance", () => selectMode(false));
+        const monthlyButton = button("Monthly Attendance Reports", () => selectMode(true));
+        modes.append(meetingsButton, monthlyButton);
+        attendance.append(modes, history, monthly);
+        selectMode(false);
+      }
       const recordList = workspaceRows(pio ? "Approved records" : "Accomplishments and governance documents", records, renderRecord, "No records awaiting action.");
       recordList.open = Boolean(records.length);
       root.append(attendance, recordList);
@@ -335,9 +349,10 @@ async function mount(host) {
   try {
     await refresh();
     message.textContent = "";
+    moduleLoaded("workspace");
   } catch (error) {
-    if (error.code === "permission-denied") host.hidden = true;
-    else message.textContent = error.message;
+    if (error.code === "permission-denied") { host.hidden = true; moduleLoaded("workspace"); }
+    else { message.textContent = error.message; moduleLoaded("workspace", error); }
   }
 }
 

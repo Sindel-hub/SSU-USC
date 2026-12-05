@@ -151,7 +151,7 @@ async function main() {
     assert.ok(await secretaryPage.locator("[data-org-update]").isHidden());
     await click(secretaryPage, "Create meeting");
     await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
-    await topDialog(secretaryPage).getByText("Required officers (5)", { exact: true }).waitFor();
+    await topDialog(secretaryPage).getByText("Officers (5)", { exact: true }).waitFor();
     assert.equal(await topDialog(secretaryPage).getByRole("checkbox").count(), 0);
     assert.equal(await topDialog(secretaryPage).getByLabel("Meeting type").count(), 0);
     for (const width of [1440, 390]) {

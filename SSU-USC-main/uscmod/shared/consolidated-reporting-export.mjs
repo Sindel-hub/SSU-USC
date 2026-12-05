@@ -94,7 +94,6 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
     sheet("Complaint Summary", ["Metric", "Value"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
     if (c.currentSummary) sheet("Current Complaint Snapshot", ["Metric", "Value"], [
       ["Total complaints", c.currentSummary.total], ["Verified resolution rate", percent(c.currentSummary.verifiedResolutionRate)],
-      ["Assigned", c.currentSummary.assigned], ["Unassigned", c.currentSummary.unassigned],
     ]);
     sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
     if (c.unverifiable?.length) sheet("Incomplete Complaint History", ["Record", "Department", "Received"],

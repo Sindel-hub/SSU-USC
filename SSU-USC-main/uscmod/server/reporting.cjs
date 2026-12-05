@@ -102,7 +102,7 @@ function createReportingHandlers({
         admin || (p.officePosition === "President" && has("dashboard.view")),
       canExport,
       complaints,
-      complaintDetails: complaints && has("complaints.review"),
+      complaintDetails: complaints && (admin || p.officePosition === "President") && has("complaints.review"),
       complaintExport: canExport && has("complaints.report"),
       details: {
         events: canExport && has("events.manage"),

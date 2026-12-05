@@ -88,7 +88,7 @@ const sourceName = { events: "Events", programs: "Programs" };
 const date = value => value == null ? "—" : manilaDate(value);
 const time = value => value == null ? "—" : new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 const series = (key, label) => ({ key, label });
-const registrationSeries = [series("registered", "Registered"), series("checkIns", "Checked in"), series("completed", "Completed")];
+const registrationSeries = [series("registered", "Registered"), series("checkIns", "Attended"), series("completed", "Completed")];
 const activitiesSeries = [series("events", "Events"), series("programs", "Programs")];
 const complaintSeries = [series("received", "Received"), series("resolved", "Resolved"), series("closed", "Closed")];
 const activityNames = {
@@ -110,11 +110,11 @@ function participationMetrics(p, detailed) {
   const common = [
     metric("Events conducted", t.events, "fa-calendar-days"),
     metric("Programs conducted", t.programs, "fa-globe"),
-    metric("Student registrations", t.registered, "fa-users"),
+    metric("Registration records", t.registered, "fa-users"),
   ];
   if (detailed) common.push(
-    metric("Unique registered students", t.uniqueRegistered, "fa-user-plus"),
-    metric("Unique attending students", t.uniqueAttending, "fa-user-check"),
+    metric("Registered students", t.uniqueRegistered, "fa-user-plus"),
+    metric("Attending students", t.uniqueAttending, "fa-user-check"),
     rateMetric("Check-in attendance rate", t.checkInRate, "fa-arrow-right-to-bracket", t.checkIns, t.registered, "registrations"),
   );
   common.push(rateMetric("Completed attendance rate", t.rate, "fa-circle-check", t.completed, t.registered, "registrations"));
@@ -126,14 +126,14 @@ function complaintMetrics(c, metrics, detailed, filteredStatus) {
   const snapshot = c.currentSummary;
   const primary = [
     metric("New complaints received", t.received, "fa-inbox", "During the selected period"),
-    rateMetric("Verified resolution rate", snapshot?.verifiedResolutionRate, "fa-circle-check",
-      metrics?.verifiedResolved, snapshot?.total, filteredStatus ? "matching cases at cutoff" : "cases at cutoff"),
+    rateMetric("Verified resolution rate", snapshot?.verifiedResolutionRate ?? (metrics?.cutoffCases > 0 ? metrics.verifiedResolved / metrics.cutoffCases * 100 : null), "fa-circle-check",
+      metrics?.verifiedResolved, snapshot?.total ?? metrics?.cutoffCases, filteredStatus && snapshot ? "matching cases at cutoff" : "cases at cutoff"),
   ];
-  if (detailed) primary.unshift(metric("Beginning unresolved", t.opening, "fa-list"));
+  if (detailed) primary.unshift(metric("Beginning unresolved", t.opening, "fa-list", t.opening == null ? "Incomplete status history" : ""));
   if (detailed) primary.splice(2, 0,
     metric("Resolved during period", t.resolved, "fa-check"),
     metric("Closed during period", t.closed, "fa-box-archive"),
-    metric("Ending unresolved", t.ending, "fa-hourglass-half"),
+    metric("Unresolved at cutoff", t.ending ?? metrics?.openAtCutoff, "fa-hourglass-half"),
   );
   if (detailed && t.reopened != null) primary.push(metric("Reopened during period", t.reopened, "fa-rotate-left"));
   return primary;
@@ -168,7 +168,7 @@ function transitionTrends(parent, c) {
 }
 
 function sourceChart(parent, p, aggregates, filteredSource) {
-  const node = panel("Participation by activity type", "Registration records can appear in more than one activity.");
+  const node = panel("Participation by activity type", "Attended means at least one check-in. Completed requires a check-in and check-out.");
   const groups = aggregates?.bySource || (filteredSource ? [{ source: filteredSource, ...p.totals }] : []);
   bars(node, groups.map(row => ({ ...row, label: sourceName[row.source] })), registrationSeries, {
     emptyLabel: "Separate event and program totals are unavailable for this preview.",
@@ -315,7 +315,7 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
   const records = panel("Activity comparison");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));
   const formatRate = value => Number.isFinite(value) ? percent(value) : "Unavailable";
-  table(records, ["Activity", "Type", "Activity date", "Status", "Status basis", "Registered", "Checked in", "Completed", "Incomplete", "Absent", "Check-in rate", "Completion rate"],
+  table(records, ["Activity", "Type", "Activity date", "Status", "Status basis", "Registered", "Attended", "Completed", "Incomplete", "Absent", "Check-in rate", "Completion rate"],
     p.catalog.map(row => {
       const stats = totals.get(row.source + "/" + row.id);
       return [row.title, sourceName[row.source], date(row.date), row.status, row.basis || "—", stats?.registered, stats?.checkIns,

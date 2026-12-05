@@ -21,9 +21,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=flat-panels" />
+<link rel="stylesheet" href="../../shared/module-loading.css">
+<script type="module" src="../../shared/module-loading.js"></script>
 </head>
 
-<body class="officer-app-shell officer-reports-page">
+<body class="module-loading officer-app-shell officer-reports-page">
+<div data-module-loader="reports" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
     <div class="page">
         <div class="page-label">Reports &amp; Analytics</div>
 
@@ -144,7 +147,7 @@
   </header>
   <nav class="reports-tabs" aria-label="Reporting sections">
     <button type="button" data-tab="general" aria-current="page">General Analytics</button>
-    <button type="button" data-tab="participation">Events &amp; Participation</button>
+    <button type="button" data-tab="participation">Events/Programs &amp; Participation</button>
     <button type="button" data-tab="complaints">Complaints &amp; Feedback</button>
     <button type="button" data-tab="council">Student Council Activities</button>
     <button type="button" data-tab="generate">Report Generation</button>
@@ -157,7 +160,7 @@
     <div class="reports-filters">
     <label data-show="generate" hidden>Report type<select name="type">
       <option value="general">General Consolidated Report</option>
-      <option value="participation">Events &amp; Participation</option>
+      <option value="participation">Events/Programs &amp; Participation</option>
       <option value="complaints">Complaints &amp; Feedback</option>
       <option value="council">Student Council Activities</option>
     </select></label>

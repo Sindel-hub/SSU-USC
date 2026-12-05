@@ -210,7 +210,6 @@ function complaintNarrative({ rows, atMs }) {
       ranking(groups.filter(group => group.label !== "Not recorded"), (a, b) => a.count - b.count, "complaint volume", group => countLabel(group.count, "complaint")),
     ] : ["No departmental comparison is available within this scope."]],
     ["V. Summary of Findings", [
-      s.averageResolutionMs == null ? "No valid submission and resolution timestamp pairs are available to establish an average resolution time." : `The average resolution time was ${(s.averageResolutionMs / 3600000).toFixed(1)} hours, based on ${countLabel(s.resolutionSamples, "dated resolution")}. Records without a valid timestamp pair were excluded from this calculation.`,
       "Closed complaints contribute to the verified resolution rate only when the case records a resolved outcome.",
     ]],
     ["VI. Conclusion and Recommendations", [

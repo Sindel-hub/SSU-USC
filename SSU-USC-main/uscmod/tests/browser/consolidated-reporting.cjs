@@ -211,6 +211,8 @@ async function run() {
     const scoped = name => page.getByRole("heading", { name, exact: true }).locator("../..");
     await busy();
     await assertFullWidthTabs();
+    assert(await page.locator("[data-module-loader]").isHidden());
+    assert.equal(await page.getByText("Preliminary report", { exact: true }).count(), 0);
     assert.equal(await page.locator(".reports-metric").count(), 8);
     assert.equal(await page.locator(".reports-donut").count(), 3);
     await page.getByText("100 of 120 registrations", { exact: true }).waitFor();
@@ -246,7 +248,7 @@ async function run() {
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();
 
-    await open("Events & Participation", "Participation indicators");
+    await open("Events/Programs & Participation", "Participation indicators");
     await capture("participation");
     assert.equal(appliedFilters.month, "2026-11");
     await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();

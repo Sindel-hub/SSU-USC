@@ -148,6 +148,12 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     }
     batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"COE", createdAt:Timestamp.fromMillis(date) });
     await batch.commit();
+    const repPermissions = ["dashboard.view", "organization.view", "complaints.view", "complaints.review", "complaints.status"];
+    await db.doc("users/" + rep).update({ officerPermissions: repPermissions });
+    await db.doc("officer_assignments/" + rep).update({ permissions: repPermissions });
+    await assert.rejects(officerModuleAction({ auth:{ uid:rep, token:{ role:"officer" } }, data:{
+      module:"complaints", action:"review", recordId:id, operationId:"blocked-" + id, input:{ status:"Under Review" },
+    } }), { code:"permission-denied" });
     const filters = { type:"general", month:"2026-11" };
     const preview = await call({ action:"preview", filters });
     assert.equal(preview.report.participation.totals.completed, 2);
@@ -189,6 +195,15 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(live.complaints.currentSummary.total, 3);
     assert.equal(live.complaints.counts.Resolved, 2);
     assert.equal(live.complaints.totals.ending, null);
+    const currentDashboard = await call({ action:"preview", filters:decemberFilters, dashboard:true }, president, "officer");
+    assert.equal(currentDashboard.dashboard.complaints.openAtCutoff, 1);
+    await db.doc("complaint_case_logs/legacy-resolution-" + id).set({
+      action: "COMPLAINT_STATUS_UPDATED", complaintId: "updated-" + id, statusBefore:"Submitted", statusAfter:"Resolved",
+      createdAt: Timestamp.fromMillis(december + 500),
+    });
+    const repaired = await call({ action:"preview", filters:decemberFilters, dashboard:true }, president, "officer");
+    assert.equal(repaired.report.complaints.totals.unknownHistory, 0);
+    assert.equal(repaired.report.complaints.totals.ending, 1);
     assert(indexFailures > 0);
     await officerModuleAction({ auth:{ uid:president, token:{ role:"officer" } }, data:{
       module:"programs", action:"complete", recordId:"schedule-" + id, operationId:"complete-" + id,

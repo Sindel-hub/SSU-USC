@@ -165,7 +165,7 @@ export function isBaselineOfficerPermissionList(value) {
   return normalized.length === DEFAULT_SET.size && normalized.every((item) => DEFAULT_SET.has(item));
 }
 
-export function effectiveOfficerPermissions(profile = {}, { legacyFullAccess = true } = {}) {
+function configuredOfficerPermissions(profile = {}, { legacyFullAccess = true } = {}) {
   const role = String(profile.role || "").trim().toLowerCase();
   if (role === "admin") return [...ALL_OFFICER_PERMISSIONS];
   if (role !== "officer") return [];
@@ -189,6 +189,13 @@ export function effectiveOfficerPermissions(profile = {}, { legacyFullAccess = t
   if (stored) return stored;
   if (knownPosition) return permissionsForOfficerPosition(profile.officePosition);
   return normalizeOfficerPermissions(undefined, { legacyFullAccess });
+}
+
+export function effectiveOfficerPermissions(profile = {}, options) {
+  const permissions = configuredOfficerPermissions(profile, options);
+  const presidentOnly = ["complaints.review", "complaints.classify", "complaints.feedback", "complaints.status"];
+  return profile.role === "admin" || profile.officePosition === "President"
+    ? permissions : permissions.filter(permission => !presidentOnly.includes(permission));
 }
 
 export function officerHasPermission(profile = {}, permission = "") {

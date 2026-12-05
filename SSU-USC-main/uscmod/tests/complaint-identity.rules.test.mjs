@@ -8,6 +8,7 @@ import {
 } from "@firebase/rules-unit-testing";
 import {
   doc,
+  deleteDoc,
   setDoc,
   getDoc,
   writeBatch,
@@ -126,13 +127,13 @@ test("feedback photo is private to the complainant and authorized USC staff", as
   await assertFails(setDoc(proof("reviewer"), { image: "changed" }));
 });
 
-test("legacy officer can delete proof only with its resolved case", async () => {
+test("legacy President can delete proof only with its resolved case", async () => {
   await env.withSecurityRulesDisabled(async ctx => {
     const db = ctx.firestore();
     await setDoc(doc(db, "complaints", "legacy"), { studentUid: "student", status: "Resolved" });
     await setDoc(doc(db, "complaints", "legacy", "feedbackPhotos", "proof"), { image: "synthetic" });
     await setDoc(doc(db, "users", "caseManager"), {
-      role: "officer", isActive: true, accountStatus: "approved",
+      role: "officer", isActive: true, accountStatus: "approved", officePosition: "President",
       officerPermissionSource: "custom", officerPermissions: ["complaints.status"],
     });
   });
@@ -147,4 +148,19 @@ test("legacy officer can delete proof only with its resolved case", async () => 
   caseAndPhoto.delete(photo);
   caseAndPhoto.delete(complaint);
   await assertSucceeds(caseAndPhoto.commit());
+});
+
+
+test("only the President can use legacy officer complaint deletion", async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    const db = ctx.firestore();
+    for (const [uid, officePosition] of [["president", "President"], ["delegate", "USC Representative"]]) {
+      await setDoc(doc(db, "users", uid), { role:"officer", accountStatus:"approved", isActive:true, officePosition,
+        officerPermissionSource:"custom", officerPermissions:["complaints.status"] });
+    }
+    await setDoc(doc(db, "complaints", "closed-case"), { status:"Closed" });
+  });
+  const complaint = uid => doc(env.authenticatedContext(uid, { role:"officer" }).firestore(), "complaints", "closed-case");
+  await assertFails(deleteDoc(complaint("delegate")));
+  await assertSucceeds(deleteDoc(complaint("president")));
 });

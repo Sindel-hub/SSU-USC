@@ -22,6 +22,6 @@ test("browser deletion removes attachment chunks and complaint together", () => 
 });
 
 test("rules only allow terminal complaint deletion", () => {
-  assert.match(rules, /allow delete: if officerHasPermission\("complaints\.status"\) && resource\.data\.status in \["Resolved", "Closed"\]/);
+  assert.match(rules, /allow delete: if complaintManager\(\) && officerHasPermission\("complaints\.status"\) && resource\.data\.status in \["Resolved", "Closed"\]/);
   assert.match(rules, /match \/complaint_case_logs\/\{logId\}/);
 });
