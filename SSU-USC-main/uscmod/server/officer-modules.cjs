@@ -91,6 +91,8 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
       await db.runTransaction(async tx => {
         const a = await history.context(tx, request, permission, { includeLegacy: true });
         if (!a) throw new ServiceError("failed-precondition", "An active officer account is required.");
+        if (module === "complaints" && a.position !== "President")
+          throw new ServiceError("permission-denied", "Only the USC President may manage complaints.");
         const prior = await tx.get(receipt);
         if (prior.exists) {
           const { operation: previous, result: saved } = prior.data();
@@ -143,7 +145,9 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
             tx.create(receipt, { result, operation: { ...operation, documentId } });
             return;
           }
-          if(patch.status){if(patch.status==='Resolved'){patch.resolvedAt=Timestamp.fromMillis(clock());patch.resolutionOutcome='resolved';}else if(patch.status!=='Closed'){patch.resolutionOutcome='pending';}}
+          if(patch.status){patch.statusUpdatedAt=Timestamp.fromMillis(clock());if(patch.status==='Resolved'){patch.resolvedAt=Timestamp.fromMillis(clock());patch.resolutionOutcome='resolved';}else if(patch.status!=='Closed'){patch.resolutionOutcome='pending';}}
+          if (!patch.status && priorStatus === "Submitted" && before.createdAt?.toMillis?.() === before.updatedAt?.toMillis?.()
+              && before.createdAt?.toMillis?.() > 0) patch.statusUnchangedSinceSubmission = true;
           tx.update(ref, { ...patch, updatedAt: Timestamp.fromMillis(clock()) });
           // Deliberately no complaint text, student identity, classification or attachment snapshot.
           if (patch.status) history.append(tx, a, { module: "Complaints", action: patch.status === "Resolved" ? "Resolved" : "Status updated", status, previousStatus: priorStatus, recordId: documentId });

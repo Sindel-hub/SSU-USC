@@ -5,6 +5,7 @@ import fs from "node:fs";
 const read = (relative) => fs.readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
 const studentHtml = read("complaint/complaint.html");
 const officerHtml = read("usc-admin/complaints/complaints.html");
+const hostedWorkflow = read("server/officer-modules.cjs");
 const officerJs = read("usc-admin/complaints/js/complaints.js");
 const securityJs = read("shared/security-client.js");
 const tracklistHtml = read("dashboard/tracklist.html");
@@ -23,13 +24,12 @@ test("complaint classification is assigned by USC after student submission", () 
 });
 
 test("officer workflow saves classification and sends one-way USC feedback", () => {
-  assert.match(officerHtml, /USC Feedback/);
+  assert.match(officerHtml, /USC Feedback/i);
   assert.match(officerHtml, /Send Feedback/);
   assert.match(officerJs, /classification:\s*nextClassification/);
   assert.match(officerJs, /feedback:\s*feedbackText/);
-  assert.match(officerJs, /nextStatus === "Submitted"/);
-  assert.match(officerJs, /nextStatus = "Under Review"/);
-  assert.match(officerJs, /Assign the complaint classification before sending USC feedback/);
+  assert.match(hostedWorkflow, /\(patch.status \|\| priorStatus\) === "Submitted".*patch.status = "Under Review"/);
+  assert.match(officerJs, /Choose a classification before sending feedback/);
 });
 
 test("browser and trusted backend enforce supported complaint classification levels", () => {

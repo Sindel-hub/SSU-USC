@@ -12,9 +12,7 @@ body.officer-app-shell:is(.event-management-page, .program-management-page, .com
   .main :is(.hero:has(#engagementAnalytics, .complaint-chart-panel), .complaint-chart-panel, .engagement-chart-panel,
   .module-management-grid > .card, .module-card-head, .event-list-toolbar,
   .event-registration-config, .participation-schedule-group,
-  .event-library .empty-state),
-.governance-module > .gov-section,
-.governance-module .gov-cards > .gov-card {
+  .event-library .empty-state) {
   background: transparent !important;
   border-color: transparent !important;
   border-radius: 0 !important;
@@ -38,9 +36,7 @@ body.officer-app-shell:is(.event-management-page, .program-management-page) .eve
 body.officer-app-shell:is(.event-management-page, .program-management-page, .complaint-management-page)
   .main :is(.hero:has(#engagementAnalytics, .complaint-chart-panel), .complaint-chart-panel, .engagement-chart-panel,
   .module-management-grid > .card, .event-list-toolbar, .event-registration-config,
-  .participation-schedule-group, #eventForm > .event-form-section),
-.governance-module > .gov-section,
-.governance-module .gov-cards > .gov-card {
+  .participation-schedule-group, #eventForm > .event-form-section) {
   box-shadow: inset 0 -1px 0 #d9e6f2 !important;
 
   @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
@@ -54,7 +50,7 @@ body.officer-app-shell:is(.event-management-page, .program-management-page, .com
 }
 
 
-.governance-module > .gov-section,.governance-module .gov-cards > .gov-card {border-bottom:0;}
+
 .gov-title .module-hero-heading {
   display:grid; grid-template-columns:50px minmax(0,1fr); gap:13px; align-items:center;
 }

@@ -5,11 +5,11 @@
   --reports-line: #dbe7f2;
   --reports-surface: #fff;
   --reports-wash: #f2f7fc;
-  --reports-shadow: 0 3px 12px rgb(24 69 109 / 5%);
+  --reports-shadow: 0 3px 12px rgb(44 139 190 / 9%);
   container-type: inline-size;
   color: var(--reports-ink);
   font: 400 14px/1.45 "Roboto", Arial, sans-serif;
-  background: #f7fafd !important;
+  background: #fff !important;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
@@ -251,3 +251,5 @@
 
 .reports-filter-tools { margin-top: 5px; align-items: center; }
 .reports-workspace .reports-filter-tools .reports-chart-link { min-height: 25px; }
+
+.reports-table th, .reports-table th button { font-weight: 600; }

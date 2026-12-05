@@ -3,7 +3,7 @@ import { attendanceStatistics, attendanceBreakdown, ratio, COMPLAINT_STATUSES, c
 export const MANILA_OFFSET = 8 * 3600000;
 export const DAY = 86400000;
 export const REPORT_TYPES = ["general", "participation", "complaints", "council"];
-export const REPORT_LABELS = { general: "General Consolidated Report", participation: "Events & Participation", complaints: "Complaints & Feedback", council: "Student Council Activities" };
+export const REPORT_LABELS = { general: "General Consolidated Report", participation: "Events/Programs & Participation", complaints: "Complaints & Feedback", council: "Student Council Activities" };
 export const ACADEMIC_LEVELS = ["college", "program", "yearLevel", "section"];
 export const manilaDate = time => new Date(time + MANILA_OFFSET).toISOString().slice(0, 10);
 export function midnight(value) {
@@ -68,7 +68,9 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
       [JSON.stringify([item.at, item.from, item.to]), item])).values()];
     let observed = "Submitted", status = observed, opening = observed;
     let unknown = !historyComplete || !complaint.created ||
-      (!history.length && complaint.updated > complaint.created);
+      (!history.length && complaint.updated > complaint.created &&
+        !(complaint.statusUnchangedSinceSubmission && complaint.status === "Submitted" && !complaint.statusUpdated));
+    let resolutionVerified = false;
     let resolved = 0, closed = 0, without = 0, reopened = 0;
     for (const transition of history) {
       const to = complaintStatusKey(transition.to);
@@ -81,7 +83,10 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
         if (unresolved(observed) && to === "Closed") without++;
         if (!unresolved(observed) && unresolved(to)) reopened++;
       }
-      if (transition.at < end) status = to;
+      if (transition.at < end) {
+        status = to;
+        if (to !== "Closed") resolutionVerified = to === "Resolved";
+      }
       observed = to;
     }
     // Validate the full observed audit chain against the current record, but
@@ -100,7 +105,7 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
     totals.closed += closed;
     totals.closedWithoutResolution += without;
     totals.reopened += reopened;
-    rows.push({ id: complaint.id, department: complaint.department, status, received: complaint.created });
+    rows.push({ id: complaint.id, department: complaint.department, status, resolutionVerified, received: complaint.created });
   }
   // With missing histories, received is still evidenced. Balances and transition totals are unknown.
   if (totals.unknownHistory || !historyComplete) {

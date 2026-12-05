@@ -42,6 +42,10 @@ service cloud.firestore {
       return officerHasPermission(permission)
         && (isAdmin() || !("officerAssignmentId" in ownProfile()));
     }
+    function complaintManager() {
+      return isAdmin() || (isOfficer() && ownProfile().officePosition == "President"
+        && (!("officerAssignmentId" in ownProfile()) || ownOfficerAssignment().position == "President"));
+    }
     function isOfficerOrAdmin() { return isOfficer() || isAdmin(); }
     // Recommended default access per USC office/position. Explicit admin custom
     // permissions still override these defaults. This also repairs officers made
@@ -478,7 +482,7 @@ service cloud.firestore {
             && request.resource.data.thread.size() == resource.data.get("thread", []).size() + 1
             && request.resource.data.thread.size() <= 200));
       // A complaint becomes deletable only after it has reached a terminal workflow state.
-      allow delete: if officerHasPermission("complaints.status") && resource.data.status in ["Resolved", "Closed"]
+      allow delete: if complaintManager() && officerHasPermission("complaints.status") && resource.data.status in ["Resolved", "Closed"]
         && legacyModuleWriter("complaints.status");
 
       // One server-written JPEG per feedback entry. Only a direct photo read is exposed.
@@ -489,7 +493,7 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid())
           || officerHasPermission("complaints.view")
           || officerHasPermission("complaints.feedback"));
-        allow delete: if legacyModuleWriter("complaints.status")
+        allow delete: if complaintManager() && legacyModuleWriter("complaints.status")
           && get(/databases/$(database)/documents/complaints/$(complaintId)).data.status in ["Resolved", "Closed"]
           && !existsAfter(/databases/$(database)/documents/complaints/$(complaintId));
       }
@@ -511,7 +515,7 @@ service cloud.firestore {
           && request.resource.data.payload.size() <= 850000
           && request.resource.data.keys().hasOnly(["studentUid", "index", "payload"]);
         allow update: if false;
-        allow delete: if isOfficerOrAdmin()
+        allow delete: if complaintManager()
           && exists(/databases/$(database)/documents/complaints/$(complaintId))
           && get(/databases/$(database)/documents/complaints/$(complaintId)).data.status in ["Resolved", "Closed"];
       }
@@ -520,7 +524,7 @@ service cloud.firestore {
     // Minimal immutable complaint case audit. No complaint body or voter-sensitive data is stored here.
     match /complaint_case_logs/{logId} {
       allow read: if isAdmin();
-      allow create: if officerHasPermission("complaints.review")
+      allow create: if complaintManager() && officerHasPermission("complaints.review")
         && request.resource.data.actorUid == uid()
         && request.resource.data.action in ["COMPLAINT_STATUS_UPDATED", "COMPLAINT_REVIEW_UPDATED", "COMPLAINT_DELETED"]
         && request.resource.data.complaintId is string

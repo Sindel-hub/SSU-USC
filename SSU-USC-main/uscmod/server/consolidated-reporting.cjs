@@ -272,7 +272,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (enabled.complaints) result.complaints = await unavailable("Complaints & Feedback", async () => {
       const collection = db.collection("complaints");
       const cases = scope.representativeDepartment ? collection.where("studentDepartment", "==", scope.representativeDepartment) : collection;
-      const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "updatedAt", "resolvedAt",
+      const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "updatedAt", "statusUpdatedAt", "statusUnchangedSinceSubmission", "resolvedAt",
         "resolutionOutcome", "assignedOfficerUid", "assignedTo", "category"];
       const current = observedEnd === now + 1;
       const source = current ? await bounded(cases, fields, 2200, row => stamp(row.createdAt) <= now)
@@ -282,12 +282,20 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         ["action", "status", "recordId", "createdAtMs", "previousStatus"], 0, now + 1, 3000));
       const rows = source.map(row => ({ id: row.id, created: stamp(row.createdAt), status: row.status || "Submitted",
         department: safeText(row.college || row.department || row.studentCollege || row.studentDepartment) || "Not recorded", updated: stamp(row.updatedAt),
-        resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
+        statusUpdated: stamp(row.statusUpdatedAt), statusUnchangedSinceSubmission: row.statusUnchangedSinceSubmission === true, resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
         category: safeText(row.category) }))
         .filter(row => !filter.college || row.department === filter.college);
+      const legacy = await unavailable("Legacy complaint status history", () => bounded(
+        db.collection("complaint_case_logs").where("createdAt", "<=", new Date(now)).orderBy("createdAt"),
+        ["action", "complaintId", "statusBefore", "statusAfter", "createdAt"], 3000));
       const transitions = (logs || []).filter(row => ["Status updated", "Resolved"].includes(row.action))
         .map(row => ({ id: row.recordId, at: row.createdAtMs, to: row.status, from: row.previousStatus }));
-      const balance = (from, until) => model.complaintBalance(rows, transitions, { start: from, end: until, cutoff: now, historyComplete: logs !== null });
+      for (const row of legacy || []) {
+        if (row.statusBefore && row.statusAfter && row.statusBefore !== row.statusAfter) transitions.push({
+          id: row.complaintId, at: stamp(row.createdAt), from: row.statusBefore, to: row.statusAfter,
+        });
+      }
+      const balance = (from, until) => model.complaintBalance(rows, transitions, { start: from, end: until, cutoff: now, historyComplete: logs !== null && legacy !== null });
       const { totals, counts, rows: atCutoff, unverifiable } = balance(start, observedEnd);
       // The operational module computes a current snapshot from complaint documents.
       // Closed historical periods use reconstructed statuses only.
@@ -298,7 +306,16 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const selected = visible.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
       const metrics = current ? reporting.complaintMetrics(selected.map(row => ({ ...row, createdAtMs: row.created })), now) : null;
       const currentSummary = metrics ? { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate, assigned: metrics.assigned, unassigned: metrics.unassigned } : null;
-      if (dashboard && metrics) dashboard.complaints = { verifiedResolved: metrics.resolved };
+      if (dashboard) {
+        const snapshotRows = current ? rows : atCutoff;
+        const verified = current || totals.unknownHistory === 0 && totals.ending != null;
+        dashboard.complaints = {
+          verifiedResolved: metrics?.resolved ?? (verified ? atCutoff.filter(row => row.resolutionVerified).length : null),
+          cutoffCases: verified ? (metrics?.total ?? atCutoff.length) : null,
+          openAtCutoff: verified ? snapshotRows.filter(row =>
+            ["Submitted", "Under Review", "In Progress"].includes(reporting.complaintStatusKey(row.status))).length : null,
+        };
+      }
       const byDepartment = new Map();
       for (const row of selected) {
         const key = row.department + "::" + row.status;

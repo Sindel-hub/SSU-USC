@@ -1,3 +1,4 @@
+import { moduleLoaded } from "./module-loading.js";
 import { timestampMillis } from "./engagement-report-model.mjs";
 import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
 import { downloadReportExcel, previewNarrativeReport } from "./reporting-documents.js?v=centered-title-1";
@@ -143,8 +144,8 @@ function configure() {
     .forEach((el) =>
       el.setAttribute("aria-pressed", String(el.dataset.tab === tab)),
     );
-  if (tab === "complaints" && !caps.complaintDetails) {
-    for (const name of ["search", "officer"]) {
+  if (tab === "complaints") {
+    for (const name of caps.complaintDetails ? ["officer"] : ["search", "officer"]) {
       form.elements[name].closest("label").hidden = true;
       delete state[name];
     }
@@ -156,7 +157,7 @@ function configure() {
     (tab === "attendance" &&
       !selectedEvents().every((e) => caps.attendanceDetails[e.source]));
   form.elements.officer.disabled =
-    (tab === "complaints" && !caps.complaintDetails) ||
+    (tab === "complaints") ||
     (tab === "activities" && !caps.allOfficers);
   setOptions(
     form.elements.status,
@@ -443,37 +444,18 @@ function complaintReport() {
     "All Departments",
   );
   form.elements.college.value = state.college || "";
-  setOptions(
-    form.elements.officer,
-    complaints.map((r) => r.assignedOfficer),
-    "All assigned officers",
-  );
-  form.elements.officer.value = state.officer || "";
   if (form.elements.category) {
     setOptions(form.elements.category, analytics.availableCategories, "All categories");
     form.elements.category.value = state.category || "";
   }
   document.querySelector("#reportScope").textContent =
-    `${context}. Department share denominator: ${analytics.denominator} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome. Average resolution time uses ${s.resolutionSamples} valid timestamp pairs; unavailable history is excluded.`;
+    `${context}. Department share denominator: ${analytics.denominator} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome.`;
   document.querySelector("#reportStats").innerHTML =
     card("Total complaints", num(s.total)) +
     model.COMPLAINT_STATUSES.map((k) =>
       card(k, num(s.counts[k]), `data-status="${esc(k)}"`),
     ).join("") +
-    card("Verified resolution rate", pct(s.resolutionRate)) +
-    card(
-      "Average resolution",
-      s.averageResolutionMs == null
-        ? "N/A"
-        : `${(s.averageResolutionMs / 86400000).toFixed(2)} days`,
-    ) +
-    card(
-      "Average complaint age",
-      s.averageAgeMs == null
-        ? "N/A"
-        : `${(s.averageAgeMs / 86400000).toFixed(2)} days`,
-    ) +
-    card("Assigned / Unassigned", `${s.assigned} / ${s.unassigned}`);
+    card("Verified resolution rate", pct(s.resolutionRate));
   const other = s.total - Object.values(s.counts).reduce((total, count) => total + count, 0);
   const chartCounts = other ? { ...s.counts, Other: other } : s.counts;
   document.querySelector("#reportCharts").innerHTML =
@@ -512,7 +494,6 @@ function complaintReport() {
         "Subject",
         "Department",
         "Submitted",
-        "Assigned officer",
         "Status",
         "Updated",
         "Resolved",
@@ -524,7 +505,6 @@ function complaintReport() {
         esc(r.subject),
         esc(r.college || "Not recorded"),
         esc(date(r.createdAtMs)),
-        esc(r.assignedOfficer || "Unassigned"),
         esc(r.status),
         esc(date(r.updatedAtMs)),
         esc(date(r.resolvedAtMs)),
@@ -919,7 +899,9 @@ async function load(incremental = false) {
     );
     initial = false;
     dataReady = true;
+    moduleLoaded("complaint-report");
   } catch (error) {
+    moduleLoaded("complaint-report", error);
     if (["permission-denied", "unauthenticated"].includes(error.code)) {
       datasets.clear();
       complaints = [];
@@ -1269,6 +1251,7 @@ try {
     if (!document.hidden && !busy && tab === "attendance") render();
   }, 15000);
 } catch (e) {
+  moduleLoaded("complaint-report", e);
   notice(e.message, true);
   root.setAttribute("aria-busy", "false");
   narrativeButton.disabled = excelButton.disabled = true;

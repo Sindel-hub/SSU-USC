@@ -129,3 +129,16 @@ body.officer-app-shell .gov-form .gov-check input:focus-visible {
   .gov-dialog { width: calc(100vw - 14px); }
   .gov-dialog-header, .gov-dialog-body { padding-inline: 12px; }
 }
+
+
+.governance-module, .gov-card { background: #fff; }
+.governance-module .gov-section { border-bottom: 1px solid #e3edf6; }
+.gov-card { border: 1px solid #e1ebf5; border-radius: 12px; box-shadow: 0 5px 16px rgb(44 139 190 / 9%); }
+.governance-module .gov-section h2, .gov-workspace > .gov-bar h2 { font-size: 1.15rem; }
+.governance-module .gov-section h3 { font-size: 1rem; }
+.gov-table th { font-weight: 600; }
+.gov-attendance-modes { display: flex; flex-wrap: wrap; gap: 6px; margin: .75rem 0; }
+.gov-attendance-modes button { min-height: 34px; padding: 5px 10px; }
+.gov-attendance-modes button[aria-pressed="true"] { background: #1c5a98; color: #fff; }
+.gov-workspace details > summary { padding: 9px 4px; border-bottom: 1px solid #e3edf6; cursor: pointer; }
+.gov-workspace [hidden] { display: none !important; }

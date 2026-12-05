@@ -36,7 +36,7 @@ test("narrative and workbook apply complaint metrics, metadata, and privacy cons
   const status = read.getWorksheet("Resolved");
   assert.equal(status.views[0].ySplit, 6);
   assert.equal(status.views[0].showGridLines, false);
-  assert.equal(status.autoFilter, "A6:I7");
+  assert.equal(status.autoFilter, "A6:H7");
   assert.equal(status.getCell("B7").alignment.wrapText, true);
   assert.ok(status.getRow(7).height > 23);
   assert.doesNotMatch(JSON.stringify(read.model), /Protected record owner/);
