@@ -148,6 +148,31 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     }
     batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"COE", createdAt:Timestamp.fromMillis(date) });
     await batch.commit();
+    const termPreview = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
+    assert.equal(termPreview.report.councilTerm, term);
+    assert.equal(termPreview.report.complaints.snapshotOnly, true);
+    assert(termPreview.report.participation && termPreview.report.council);
+    assert.equal(termPreview.canSave, false);
+
+    failAudit = true;
+    const overallComplaints = await call({ action: "preview", filters: { type: "complaints", period: "overall" } });
+    assert.equal(overallComplaints.report.complaints.currentSummary.total, 3);
+    assert.equal(overallComplaints.report.complaints.counts.Resolved, 2);
+    assert.equal(overallComplaints.report.complaints.details.length, 3);
+    assert.equal(overallComplaints.canFinalize, true);
+    failAudit = false;
+
+    const activityCatalog = await call({ action: "activityCatalog" });
+    assert.equal(activityCatalog.rows.find(row => row.id === "schedule-" + id).conducted, false);
+    const activities = await call({ action: "preview", filters: {
+      type: "participation", period: "activities", activities: "events/" + id + ",programs/" + id,
+    } });
+    assert.equal(activities.report.participation.catalog.length, 2);
+    assert.equal(activities.canSave, true);
+    await assert.rejects(call({ action: "preview", filters: {
+      type: "participation", period: "activities", activities: "programs/schedule-" + id,
+    } }), { code: "failed-precondition" });
+
     const repPermissions = ["dashboard.view", "organization.view", "complaints.view", "complaints.review", "complaints.status"];
     await db.doc("users/" + rep).update({ officerPermissions: repPermissions });
     await db.doc("officer_assignments/" + rep).update({ permissions: repPermissions });

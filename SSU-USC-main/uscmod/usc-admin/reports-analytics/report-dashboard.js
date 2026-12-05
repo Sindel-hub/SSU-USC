@@ -124,6 +124,11 @@ function participationMetrics(p, detailed) {
 function complaintMetrics(c, metrics, detailed, filteredStatus) {
   const t = c.totals;
   const snapshot = c.currentSummary;
+  if (c.snapshotOnly) return [
+    metric("Total complaints", snapshot.total, "fa-inbox"),
+    rateMetric("Verified resolution rate", snapshot.verifiedResolutionRate, "fa-circle-check",
+      metrics?.verifiedResolved, snapshot.total, "current cases"),
+  ];
   const primary = [
     metric("New complaints received", t.received, "fa-inbox", "During the selected period"),
     rateMetric("Verified resolution rate", snapshot?.verifiedResolutionRate ?? (metrics?.cutoffCases > 0 ? metrics.verifiedResolved / metrics.cutoffCases * 100 : null), "fa-circle-check",
@@ -177,8 +182,8 @@ function sourceChart(parent, p, aggregates, filteredSource) {
 }
 
 function statusChart(parent, c, onSelect, filteredStatus) {
-  const title = filteredStatus && c.currentSummary ? "Matching complaints at cutoff" : "Complaint status at cutoff";
-  const node = panel(title, "Includes cases received before the selected period.");
+  const title = c.snapshotOnly ? "Current complaint status" : filteredStatus && c.currentSummary ? "Matching complaints at cutoff" : "Complaint status at cutoff";
+  const node = panel(title, c.snapshotOnly ? null : "Includes cases received before the selected period.");
   node.classList.add("reports-complaint-status");
   const entries = Object.entries(c.counts).filter(([, value]) => Number.isFinite(value) && value >= 0)
     .map(([label, value]) => ({ label, value, color: COMPLAINT_STATUS_COLORS[label], selectable: label !== "Other" || value > 0 }));
@@ -257,7 +262,7 @@ export function renderGeneral(parent, report, metadata, { preview = false, navig
   const { participation: p, complaints: c, council: g } = report;
   const metrics = [
     ...(p ? participationMetrics(p, false) : []),
-    ...(c ? complaintMetrics(c, metadata?.complaints, false) : []),
+    ...(c ? complaintMetrics(c, metadata?.complaints, preview) : []),
     ...(g ? councilMetrics(g, false) : []),
   ];
   metricGrid(parent, preview ? "Report preview" : "Key performance indicators", metrics);
@@ -268,7 +273,10 @@ export function renderGeneral(parent, report, metadata, { preview = false, navig
     sourceChart(first, p, metadata?.participation);
     if (!preview) studentAttendance(first, p);
   }
-  if (c) statusChart(second, c);
+  if (c) {
+    statusChart(second, c);
+    if (preview && !c.snapshotOnly) reconciliation(second, c);
+  }
   if (g && !preview) {
     councilBreakdown(second, g);
     officerAttendance(second, g);
@@ -299,16 +307,16 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
   const levels = [["college", "Department participation"], ["program", "Academic program participation"],
     ["yearLevel", "Year-level participation"], ["section", "Section participation"]];
   const index = levels.findIndex(([key]) => !filters[key]);
-  const groups = panel(index === -1 ? "Selected section" : levels[index][1], "Registered and completed attendance by academic classification.");
+  const groups = panel(index === -1 ? "Selected section" : levels[index][1], "Registration and attendance by academic classification.");
   groups.append(breadcrumbs);
   if (index >= 0) {
     const [level] = levels[index];
     bars(groups, p.groups[level].map(row => ({
       ...row, color: level === "college" ? departmentStyle(row.label.replace(/ \([^)]*\)$/, "")).color : undefined,
       selectable: row.label !== "Not recorded",
-    })), [registrationSeries[0], registrationSeries[2]], { onSelect: row => drill(level, row.label) });
+    })), registrationSeries, { onSelect: row => drill(level, row.label) });
   } else {
-    bars(groups, [{ ...p.totals, label: filters.section }], [registrationSeries[0], registrationSeries[2]]);
+    bars(groups, [{ ...p.totals, label: filters.section }], registrationSeries);
   }
   parent.append(groups);
   periods(parent, p);
@@ -360,16 +368,19 @@ function reconciliation(parent, c) {
 
 export function renderComplaints(parent, c, analytics, { filters, preview = false }) {
   metricGrid(parent, preview ? "Report preview" : "Complaint indicators", complaintMetrics(c, analytics, true, filters.complaintStatus));
-  if (filters.complaintStatus) parent.append(element("p",
+  if (!c.snapshotOnly && filters.complaintStatus) parent.append(element("p",
     "Period totals and historical status figures include all statuses. The filter limits the current snapshot, classifications, and case records.",
     "reports-section-caption"));
   const grid = suite(parent);
   grid.classList.add("reports-complaint-summary");
   const records = panel("Authorized complaint records");
   const results = element("div");
+  const classification = value => c.snapshotOnly
+    ? { kind: "department", label: value || "Not recorded", color: complaintClassification(value).color }
+    : complaintClassification(value);
   const classificationGroups = new Map();
   for (const row of c.departments) {
-    const { kind, label, color } = complaintClassification(row.department);
+    const { kind, label, color } = classification(row.department);
     if (!classificationGroups.has(kind)) classificationGroups.set(kind, new Map());
     const named = classificationGroups.get(kind);
     const group = named.get(label) || { kind, label, color, total: 0 };
@@ -388,7 +399,7 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     const matches = (status, department) => {
       if (selected.status && complaintStatusKey(status) !== selected.status) return false;
       if (!selected.group) return true;
-      const group = complaintClassification(department);
+      const group = classification(department);
       return group.kind === selected.group.kind && group.label === selected.group.label;
     };
     table(next, ["Case ID", "Recorded classification", "Received", "Status"],
@@ -403,18 +414,25 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     records.querySelector("h2").focus();
   } : null;
   statusChart(grid, c, investigate ? row => investigate("status", row.label) : null, filters.complaintStatus);
-  if (!preview) reconciliation(grid, c);
+  if (!preview && !c.snapshotOnly) reconciliation(grid, c);
   if (c.trend.length > 1) transitionTrends(parent, c);
   if (preview) return;
   const breakdowns = suite(parent);
-  for (const [key, title] of [["college", "Complaints by verified college"], ["program", "Complaints recorded by academic program"],
-    ["other", "Other recorded classifications"]]) {
-    const rows = [...(classificationGroups.get(key)?.values() || [])].sort((a, b) => b.total - a.total);
-    if (!rows.length && key !== "college") continue;
-    const chart = panel(title, key === "college" ? "Only recorded college names and recognized college codes are included." : null);
-    bars(chart, rows, [series("total", "Cases")], { onSelect: investigate ? row => investigate("group", row) : null,
-      emptyLabel: "The selected complaint records do not contain verified colleges." });
-    breakdowns.append(chart);
+  if (c.snapshotOnly) {
+    const breakdown = panel("Complaints by department");
+    const rows = [...classificationGroups.values()].flatMap(group => [...group.values()]).sort((a, b) => b.total - a.total);
+    bars(breakdown, rows, [series("total", "Cases")], { onSelect: investigate ? row => investigate("group", row) : null });
+    breakdowns.append(breakdown);
+  } else {
+    for (const [key, title] of [["college", "Complaints by verified college"], ["program", "Complaints recorded by academic program"],
+      ["other", "Other recorded classifications"]]) {
+      const rows = [...(classificationGroups.get(key)?.values() || [])].sort((a, b) => b.total - a.total);
+      if (!rows.length && key !== "college") continue;
+      const chart = panel(title, key === "college" ? "Only recorded college names and recognized college codes are included." : null);
+      bars(chart, rows, [series("total", "Cases")], { onSelect: investigate ? row => investigate("group", row) : null,
+        emptyLabel: "The selected complaint records do not contain verified colleges." });
+      breakdowns.append(chart);
+    }
   }
   if (c.departments.length) recordTable(records, "Classification and status breakdown", ["Recorded classification", "Status", "Count"],
     c.departments.map(row => [row.department, row.status, row.count]));

@@ -1,6 +1,6 @@
 import { manilaDate, REPORT_LABELS } from "./consolidated-reporting-model.mjs";
 
-const period = report => `${manilaDate(report.start)} to ${manilaDate(report.end - 1)}`;
+const period = report => ({ overall: "Overall", activities: "Selected completed activities" })[report.filters?.period] || `${manilaDate(report.start)} to ${manilaDate(report.end - 1)}`;
 export const count = value => value == null ? "Unavailable" : String(value);
 export const percent = value => value == null ? "No records" : value.toFixed(2) + "%";
 const timestamp = value => new Intl.DateTimeFormat("en-PH", {
@@ -24,9 +24,12 @@ export function consolidatedNarrative({ report, metadata }) {
     ]]);
   }
   if (complaints) sections.push(["III. Complaints and Feedback", [
-    `Beginning unresolved: ${count(complaints.opening)}. New complaints received: ${complaints.received}. Resolved during the period: ${count(complaints.resolved)}. Closed: ${count(complaints.closed)}. Reopened: ${count(complaints.reopened)}. Ending unresolved: ${count(complaints.ending)}.`,
-    ...(report.complaints.currentSummary ? [`Current complaint snapshot through cutoff includes ${report.complaints.currentSummary.total} cases, with a verified resolution rate of ${percent(report.complaints.currentSummary.verifiedResolutionRate)}.`] : []),
-    "Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint.",
+    ...(!report.complaints.snapshotOnly ? [`Beginning unresolved: ${count(complaints.opening)}. New complaints received: ${complaints.received}. Resolved during the period: ${count(complaints.resolved)}. Closed: ${count(complaints.closed)}. Reopened: ${count(complaints.reopened)}. Ending unresolved: ${count(complaints.ending)}.`] : []),
+    ...(report.complaints.currentSummary ? [`The current complaint snapshot includes ${report.complaints.currentSummary.total} cases, with a verified resolution rate of ${percent(report.complaints.currentSummary.verifiedResolutionRate)}.`] : []),
+    ...(report.complaints.snapshotOnly ? [
+      Object.entries(report.complaints.counts).map(([status, total]) => `${status}: ${count(total)}`).join("; ") + ".",
+    ] : []),
+    ...(!report.complaints.snapshotOnly ? ["Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint."] : []),
   ]]);
   if (council) sections.push(["IV. Student Council Activities", [
     `${report.council.regularOnly ? "Regular Council Meetings with approved attendance" : "Official meetings with approved attendance"}: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. ${report.council.regularOnly ? "Regular Council Meeting Attendance rate" : "Officer attendance rate"}: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
@@ -86,7 +89,7 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
     if (p.details.length) sheet("Student Attendance", ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
       p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
         dateCell(row.timeIn), dateCell(row.timeOut), row.status]), [9,10]);
-    sheet("Monthly Participation", ["Month", "Events", "Programs", "Registrations", "Check-ins", "Completed", rateNames.checkInRate, rateNames.rate],
+    if (p.trend.length) sheet("Monthly Participation", ["Month", "Events", "Programs", "Registrations", "Check-ins", "Completed", rateNames.checkInRate, rateNames.rate],
       p.trend.map(row => [row.month, row.events, row.programs, row.registered, row.checkIns ?? null, row.completed,
         rateCell(row.checkInRate), rateCell(row.rate)]), [], [7,8]);
   }

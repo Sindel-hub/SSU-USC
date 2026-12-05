@@ -3,7 +3,7 @@ import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
 import { COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
 import { button, element } from "./report-charts.js";
-import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=compact-complaints";
+import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=report-scopes-1";
 
 const zone = "Asia/Manila";
 const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
@@ -20,7 +20,12 @@ function renderContext(target, result) {
   const range = element("div", null, "reports-period-range");
   const badge = element("span", statuses[reportStatus] || reportStatus, "reports-state");
   badge.dataset.status = reportStatus;
-  range.append(element("strong", reportPeriod(report.start, report.end)));
+  const coverage = {
+    overall: "Overall",
+    activities: "Selected completed activities",
+    "current-term": report.councilTerm + " · Current council term"
+  };
+  range.append(element("strong", coverage[report.filters?.period] || reportPeriod(report.start, report.end)));
   if (reportStatus !== "Preliminary") range.append(badge);
   period.append(range, element("span", "Data cutoff " + cutoffDate.format(report.cutoff) + " (Philippine time)"));
   meta.append(period);
@@ -59,14 +64,14 @@ function initialize() {
   const sectionPicker = $("reportSection");
   sectionPicker.replaceChildren(...[...sections].map(([key, node]) => new Option(node.textContent, key)));
   const apply = form.querySelector("button[type=submit]");
-  const recent = $("reportRecentMonths");
+  const councilPeriod = $("councilPeriod");
   const advanced = $("reportAdvanced");
   const format = $("reportFormat");
   const generate = $("reportGenerate"), finalize = $("reportFinalize"), reason = $("reportReason");
   const historyTarget = $("reportHistory");
   let tab = "general", preview, appliedFilters, pending, saving = false, ticket = 0, historyLoaded = false;
   let activities = [];
-  const activityScopes = new Map();
+  let catalogRequest;
   const call = args => hostedManagementCall("consolidatedReport", args);
   const type = () => tab === "generate" ? controls.type.value : tab;
   controls.month.value = manilaDate(Date.now()).slice(0, 7);
@@ -87,25 +92,52 @@ function initialize() {
 
   function visibility() {
     const generating = tab === "generate";
+    const council = tab === "council";
+    const activityExport = generating && type() === "participation";
+    const monthly = (council && councilPeriod.value === "monthly") ||
+      (generating && ["general", "council"].includes(type()));
+    form.hidden = tab === "general";
+    $("reportCouncilPeriod").hidden = !council;
+    $("reportMonth").hidden = !monthly;
+    controls.month.required = monthly;
+    $("reportActivitySelection").hidden = !activityExport;
+    if (type() === "participation") void loadActivityCatalog();
     for (const group of form.querySelectorAll("[data-show]")) {
       group.hidden = !group.dataset.show.split(" ").some(part => part === tab || part === type());
     }
-    for (const group of form.querySelectorAll("[data-period]")) {
-      group.hidden = group.dataset.period !== controls.period.value;
-      group.querySelector("input").required = !group.hidden;
+    if (activityExport) {
+      for (const group of advanced.querySelectorAll("[data-show]")) group.hidden = true;
     }
     advanced.hidden = !advanced.querySelector("[data-show]:not([hidden])");
     if (advanced.hidden) advanced.open = false;
     $("reportGeneration").hidden = $("reportArchive").hidden = !generating;
     $("reportCollegeLabel").textContent = type() === "complaints" ? "Recorded classification" : "Department";
     controls.college.options[0].textContent = type() === "complaints" ? "All classifications" : "All departments";
-    recent.parentElement.hidden = tab !== "general";
     apply.textContent = generating ? "Preview report" : "Apply filters";
+  }
+
+  async function loadActivityCatalog() {
+    if (catalogRequest) return;
+    catalogRequest = call({ action: "activityCatalog" });
+    try {
+      const { rows } = await catalogRequest;
+      activities = rows;
+      fillActivities();
+      controls.activities.replaceChildren(...rows.filter(row => row.conducted).map(row =>
+        new Option(sources[row.source] + " · " + row.title + " · " + manilaDate(row.date), row.source + "/" + row.id)));
+    } catch (error) {
+      catalogRequest = null;
+      if (type() === "participation") message("Unable to load activity choices. " + error.message, true);
+    }
   }
 
   function selection() {
     const filters = { ...Object.fromEntries([...form.querySelectorAll("input[name],select[name]")]
       .filter(control => !control.closest("[hidden]")).map(control => [control.name, control.value])), type: type() };
+    filters.period = tab === "general" ? "current-term" : tab === "council" ? councilPeriod.value :
+      tab === "generate" && ["general", "council"].includes(type()) ? "monthly" :
+      tab === "generate" && type() === "participation" ? "activities" : "overall";
+    if (filters.period === "activities") filters.activities = [...controls.activities.selectedOptions].map(option => option.value).join(",");
     if (filters.activity) [filters.source, filters.activity] = filters.activity.split("/");
     return filters;
   }
@@ -125,7 +157,7 @@ function initialize() {
     $("reportExportStatus").textContent = !preview ? "Preview your selection to enable available exports."
       : !preview.canSave ? "Your current reporting scope does not allow exporting this selection."
       : revision ? "Finalize a revision with a reason before replacing the saved report."
-      : !preview.canFinalize && preview.report.cutoff < preview.report.end ? "This period is open. You can still download the current figures."
+      : !preview.canFinalize && preview.report.filters.period === "monthly" && preview.report.cutoff < preview.report.end ? "This period is open. You can still download the current figures."
       : !preview.canFinalize ? "Finalization is unavailable for this report or your current role."
       : "";
   }
@@ -135,29 +167,45 @@ function initialize() {
     apply.disabled = value || saving;
   }
 
-  async function refresh() {
+  async function refresh({ quiet = false } = {}) {
+    if (tab === "generate" && type() === "participation") await loadActivityCatalog();
     if (!form.reportValidity()) return;
     const filters = selection();
+    if (filters.period === "activities") {
+      const selected = controls.activities.selectedOptions.length;
+      if (!selected || selected > 20) {
+        message("Select between one and twenty completed activities.", true);
+        controls.activities.focus();
+        return;
+      }
+    }
     const key = JSON.stringify([tab, filters]);
     if (pending === key) return;
     pending = key;
     const request = ++ticket;
-    preview = null;
-    setActions();
-    busy(true);
-    message("Loading figures…");
+    if (!quiet) {
+      preview = null;
+      setActions();
+      busy(true);
+      message("Loading figures…");
+    }
     try {
       const result = await call({ action: "preview", filters, dashboard: true });
       if (request !== ticket) return;
+      const unchanged = quiet && result.signature === preview?.signature;
       preview = result;
       appliedFilters = filters;
-      display(result, filters);
+      if (!unchanged) display(result, filters);
       moduleLoaded("reports");
       setActions();
       message("");
       if (tab === "generate" && !historyLoaded) void history();
     } catch (error) {
       if (request !== ticket) return;
+      if (quiet && preview) {
+        message("Automatic refresh failed. Showing the last available figures.", true);
+        return;
+      }
       content.replaceChildren();
       context.replaceChildren();
       const errorText = element("p", error.message);
@@ -203,16 +251,6 @@ function initialize() {
       return;
     }
     if (p) {
-      const window = report.start + ":" + report.end;
-      if (!filters.activity) {
-        if (!filters.source) activityScopes.set(window, p.catalog);
-        else {
-          const known = activityScopes.get(window) || [];
-          activityScopes.set(window, [...known.filter(row => row.source !== filters.source), ...p.catalog]);
-        }
-      }
-      activities = activityScopes.get(window) || p.catalog;
-      fillActivities();
       for (const field of ACADEMIC_LEVELS) {
         // The selected level and its ancestors already have their broader choice list.
         if (!filters[field]) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
@@ -255,7 +293,7 @@ function initialize() {
           finally { action.disabled = false; }
         }, "reports-chart-link");
         action.setAttribute("aria-label", "Download " + REPORT_LABELS[row.type] + " version " + row.version);
-        return [REPORT_LABELS[row.type], { value: reportPeriod(row.start, row.end), sort: row.start }, row.version, row.status === "Preliminary" ? "Draft" : row.status, state,
+        return [REPORT_LABELS[row.type], { value: row.period === "overall" ? "Overall" : row.period === "activities" ? "Selected completed activities" : reportPeriod(row.start, row.end), sort: row.start }, row.version, row.status === "Preliminary" ? "Draft" : row.status, state,
           row.generatedBy || "Officer", { value: cutoffDate.format(row.generatedAt), sort: row.generatedAt }, row.reason || "—", action];
       });
       if (visits.length) historyTarget.append(element("p", "Downloads use the selected file format.", "reports-section-caption"));
@@ -289,18 +327,15 @@ function initialize() {
     }
   };
   finalize.onchange = format.onchange = reason.oninput = setActions;
-  recent.onclick = () => {
-    const end = new Date(manilaDate(Date.now()).slice(0, 7) + "-01T00:00:00Z");
-    controls.period.value = "custom";
-    controls.until.value = end.toISOString().slice(0, 10);
-    end.setUTCMonth(end.getUTCMonth() - 3);
-    controls.from.value = end.toISOString().slice(0, 10);
-    visibility();
-    void refresh();
+  const autoRefresh = () => {
+    if (tab === "general" && !document.hidden) void refresh({ quiet: Boolean(preview) });
   };
+  setInterval(autoRefresh, 60000);
+  document.addEventListener("visibilitychange", autoRefresh);
+  window.addEventListener("focus", autoRefresh);
   form.onsubmit = event => { event.preventDefault(); void refresh(); };
   form.onchange = event => {
-    if (!event.target.name) return;
+    if (!event.target.name && event.target !== councilPeriod) return;
     if (event.target === controls.type) {
       for (const field of ACADEMIC_LEVELS) {
         controls[field].value = "";
@@ -324,11 +359,16 @@ function initialize() {
   function selectTab(node, focus) {
     if (!node || node.dataset.tab === tab) return;
     const previousType = type();
+    controls.activity.value = "";
+    controls.source.value = "";
+    for (const option of controls.activities.options) option.selected = false;
     content.replaceChildren();
     context.replaceChildren();
     tabs.querySelector("[aria-current]").removeAttribute("aria-current");
     node.setAttribute("aria-current", "page");
     tab = sectionPicker.value = node.dataset.tab;
+    ticket++;
+    preview = pending = null;
     if (previousType === "complaints" || type() === "complaints") {
       for (const field of ACADEMIC_LEVELS) {
         controls[field].value = "";
@@ -336,14 +376,15 @@ function initialize() {
       }
     }
     visibility();
-    void refresh();
+    if (tab !== "generate") void refresh();
+    else { busy(false); setActions(); message(""); if (!historyLoaded) void history(); }
     if (focus) (sectionPicker.getClientRects().length ? sectionPicker : node).focus();
   }
 
   tabs.onclick = event => selectTab(event.target.closest("[data-tab]"));
   sectionPicker.onchange = () => selectTab(sections.get(sectionPicker.value));
   visibility();
-  form.hidden = sectionPicker.parentElement.hidden = false;
+  sectionPicker.parentElement.hidden = false;
   void refresh();
 }
 

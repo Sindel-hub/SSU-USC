@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 let origin;
 const reports = [];
-let appliedFilters, saved, revision = false, failure = false;
+let appliedFilters, saved, revision = false, failure = false, extraAnnouncement = 0;
 let archive = [];
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
 const cas = "College of Arts and Sciences", ed = "College of Education";
@@ -45,7 +45,7 @@ function payload(filters) {
     result.start = Date.parse("2026-10-01T00:00:00+08:00");
   }
   if (["general", "participation"].includes(filters.type)) {
-    const filtered = samples.filter(row => (!filters.source || row.source === filters.source) && (!filters.activity || row.id === filters.activity));
+    const filtered = samples.filter(row => (!filters.activities || filters.activities.split(",").includes(row.source + "/" + row.id)) && (!filters.source || row.source === filters.source) && (!filters.activity || row.id === filters.activity));
     const totals = attendance(...["registered", "checkIns", "completed", "absent", "incomplete"]
       .map(key => filtered.reduce((sum, item) => sum + item[key], 0)));
     totals.events = filtered.filter(row => row.source === "events").length;
@@ -79,6 +79,7 @@ function payload(filters) {
     const counts = { Submitted: 0, "Under Review": 0, "In Progress": 0, Resolved: 0, Closed: 0 };
     for (const row of groups) counts[row.status] += row.count;
     result.complaints = {
+      snapshotOnly: ["overall", "current-term"].includes(filters.period),
       totals: { received: 8, opening: 7, resolved: 3, closed: 2, closedWithoutResolution: 1, reopened: 1, ending: 12 },
       counts: isHistorical ? Object.fromEntries(Object.keys(counts).map(key => [key, null])) : counts,
       currentSummary: isHistorical ? null : { total: groups.reduce((n, row) => n + row.count, 0), verifiedResolutionRate: 14.29 },
@@ -95,7 +96,7 @@ function payload(filters) {
     } else dashboard.complaints = { verifiedResolved: 2 };
   }
   if (["general", "council"].includes(filters.type)) result.council = {
-    totals: { meetings: 2, council: 4, officer: 2, announcements: 3, documents: 1, surveys: 1,
+    totals: { meetings: 2, council: 4, officer: 2, announcements: 3 + extraAnnouncement, documents: 1, surveys: 1,
       attendance: { required: 6, attended: 4, notified: 1, unnotified: 1, unclassified: 0, rate: 66.67 } },
     records: [{ kind: "council", title: "Student wellness initiative", category: "Student welfare", status: "published", date: start },
       { kind: "officer", title: "Orientation materials", category: "Communications", status: "approved", date: start }],
@@ -132,14 +133,15 @@ const server = http.createServer(async (req, res) => {
           res.setHeader("Content-Type", "application/json");
           return res.end(JSON.stringify({ error: { message: "Fixture preview failed" } }));
         }
-        result = { ...payload(data.filters), signature: "synthetic", canSave: true,
+        result = { ...payload(data.filters), signature: "synthetic-" + extraAnnouncement, canSave: true,
           canFinalize: data.filters.month !== "2026-10", reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
       } else if (data.action === "save") {
         saved = data;
         revision = false;
         archive = [{ id: "snapshot", ...metadata }, ...archive];
         result = { id: "snapshot", metadata };
-      } else if (data.action === "download") result = { report: payload({ type: "general" }).report, metadata };
+      } else if (data.action === "activityCatalog") result = { rows: samples.map(row => ({...row, conducted: true})) };
+      else if (data.action === "download") result = { report: payload({ type: "general" }).report, metadata };
       else result = { rows: archive };
       reports.push(data.action);
       res.setHeader("Content-Type", "application/json");
@@ -214,7 +216,7 @@ async function run() {
         return { left, right, width, filterWidth: document.querySelector("#reportFilters").getBoundingClientRect().width, tabs };
       });
       assert.equal(layout.tabs.length, 5);
-      assert(Math.abs(layout.width - layout.filterWidth) <= 1);
+      if (layout.filterWidth) assert(Math.abs(layout.width - layout.filterWidth) <= 1);
       assert(layout.tabs.every(tab => tab.fits && Math.abs(tab.width - layout.tabs[0].width) <= 1 && tab.top === layout.tabs[0].top));
       assert(Math.abs(layout.tabs[0].left - layout.left) < 2, JSON.stringify(layout));
       assert(Math.abs(layout.tabs.at(-1).right - layout.right) < 2, JSON.stringify(layout));
@@ -228,7 +230,7 @@ async function run() {
     assert.equal(await page.locator(".reports-donut").count(), 3);
     await page.getByText("100 of 120 registrations", { exact: true }).waitFor();
     await scoped("Student attendance outcomes").getByText("120", { exact: true }).waitFor();
-    await scoped("Complaint status at cutoff").getByText("14", { exact: true }).waitFor();
+    await scoped("Current complaint status").getByText("14", { exact: true }).waitFor();
     await scoped("Officer attendance outcomes").getByText("6", { exact: true }).waitFor();
     assert(!await page.getByLabel("Report view").isVisible());
     await page.getByText("Data notes (1)").click();
@@ -236,32 +238,21 @@ async function run() {
     await page.getByText("Data notes (1)").click();
     await capture("general");
 
-    await page.getByRole("button", { name: "Last 3 complete months" }).click();
-    await busy();
-    assert.equal(appliedFilters.from, "2026-08-01");
-    assert.equal(appliedFilters.until, "2026-11-01");
-    await page.getByLabel("Reporting period").selectOption("custom");
-    await page.getByLabel("Start date").fill("2026-08-01");
-    await page.getByLabel("End date (exclusive)").fill("2026-12-01");
-    await page.getByRole("button", { name: "Apply filters" }).click();
-    await busy();
-    assert.equal(await page.locator("canvas").count(), 4);
-    await scoped("Complaint activity by month").getByRole("button", { name: "Oct 26" }).focus();
-    await scoped("Complaint activity by month").getByText("Resolved Unavailable").waitFor();
-    await capture("trends");
-    await page.getByLabel("Reporting period").selectOption("monthly");
-    await page.locator('[name="month"]').fill("2026-10");
-    await page.getByRole("button", { name: "Apply filters" }).click();
-    await busy();
-    assert(await page.locator(".reports-warnings").getByText("Complaint histories are incomplete. Status totals are unavailable.").isVisible());
-    await scoped("Complaint status at cutoff").getByText("Status distribution is unavailable for this cutoff.").waitFor();
-    await page.locator('[name="month"]').fill("2026-11");
-    await page.getByRole("button", { name: "Apply filters" }).click();
-    await busy();
+    assert.equal(appliedFilters.period, "current-term");
+    assert(await page.locator("#reportFilters").isHidden());
+    const requestCount = reports.length;
+    extraAnnouncement = 1;
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => document.querySelector("#reportContext")?.textContent.includes("Current council term"));
+    for (let attempts = 0; reports.length === requestCount && attempts < 30; attempts++) {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert(reports.length > requestCount);
+
 
     await open("Events/Programs & Participation", "Participation indicators");
     await capture("participation");
-    assert.equal(appliedFilters.month, "2026-11");
+    assert.equal(appliedFilters.period, "overall");
     await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();
     await page.getByRole("heading", { name: "Academic program participation" }).waitFor();
     assert.equal(appliedFilters.college, cas);
@@ -291,15 +282,15 @@ async function run() {
     assert.equal(await activityTable.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending");
 
     await open("Complaints & Feedback", "Complaint indicators");
-    const complaint = await scoped("Complaint status at cutoff").boundingBox();
-    const reconciliation = await scoped("Unresolved complaint reconciliation").boundingBox();
-    const donut = await scoped("Complaint status at cutoff").locator(".reports-donut").boundingBox();
-    assert(complaint.width < reconciliation.width && complaint.y === reconciliation.y);
+    const complaint = await scoped("Current complaint status").boundingBox();
+    assert.equal(await page.getByRole("heading", { name: "Unresolved complaint reconciliation" }).count(), 0);
+    const donut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
+    assert(complaint.width > 0);
+    assert(!await page.locator('[name="month"]').isVisible());
     assert(donut.width > 0 && donut.width <= 104 && donut.height === donut.width);
     await capture("complaints");
-    assert(!await scoped("Complaints by verified college").getByText(program).isVisible());
-    await scoped("Complaints recorded by academic program").getByText(program, { exact: true }).waitFor();
-    await scoped("Complaint status at cutoff").getByRole("button", { name: /Resolved/ }).click();
+    await scoped("Complaints by department").getByText(program, { exact: true }).waitFor();
+    await scoped("Current complaint status").getByRole("button", { name: /Resolved/ }).click();
     const records = scoped("Authorized complaint records");
     await records.getByText("CASE-2").waitFor();
     assert(!await records.getByText("CASE-0").isVisible());
@@ -310,7 +301,37 @@ async function run() {
     await capture("council");
     await scoped("Officer attendance by position").getByText("1 of 3 required attendances").waitFor();
     await scoped("Officer contributions by category").getByText("Communications").waitFor();
-    await open("Report Generation", "Report preview");
+    assert.equal(appliedFilters.period, "overall");
+    await page.getByLabel("Reporting period").selectOption("monthly");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await busy();
+    assert.equal(appliedFilters.period, "monthly");
+    await page.getByRole("button", { name: "Report Generation", exact: true }).click();
+    const type = page.getByLabel("Report type");
+    const month = page.locator('[name="month"]');
+    const previewButton = page.getByRole("button", { name: "Preview report" });
+    await type.selectOption("participation");
+    assert(!await month.isVisible());
+    await page.getByLabel("Completed activities").selectOption(["programs/synthetic-program", "events/synthetic-event"]);
+    await previewButton.click();
+    await busy();
+    assert.equal(appliedFilters.period, "activities");
+    assert(appliedFilters.activities.includes("programs/synthetic-program"));
+    await type.selectOption("complaints");
+    assert(!await month.isVisible());
+    await previewButton.click();
+    await busy();
+    assert.equal(appliedFilters.period, "overall");
+    await type.selectOption("general");
+    await month.fill("2026-10");
+    await previewButton.click();
+    await busy();
+    assert(await page.getByLabel("Finalize reconciled report").isDisabled());
+    await page.getByText("Status distribution is unavailable for this cutoff.").waitFor();
+    await month.fill("2026-11");
+    await previewButton.click();
+    await page.getByRole("heading", { name: "Report preview", exact: true }).waitFor();
+    await busy();
     assert(!await page.getByLabel("Revision reason").isVisible());
     await capture("generation");
     await page.getByLabel("File format").selectOption("both");
@@ -355,7 +376,7 @@ async function run() {
     failure = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "Complaint indicators" }).waitFor();
-    const mobileDonut = await scoped("Complaint status at cutoff").locator(".reports-donut").boundingBox();
+    const mobileDonut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
     assert(mobileDonut.width > 0 && mobileDonut.width <= 90 && mobileDonut.height === mobileDonut.width);
     await capture("mobile-complaints", true);
     assert(reports.includes("save") && reports.includes("download"));
