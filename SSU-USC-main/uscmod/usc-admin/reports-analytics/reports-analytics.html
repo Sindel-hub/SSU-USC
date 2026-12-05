@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 <link rel="stylesheet" href="../../shared/profile-manager.css" />
 <link rel="stylesheet" href="../../dashboard/css/student-pages.css?v=student-layout-2" />
-<link rel="stylesheet" href="reports-analytics.css?v=overview-layout-1" />
+<link rel="stylesheet" href="reports-analytics.css?v=analytics-dashboard-2" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -167,7 +167,13 @@
     <label data-period="monthly">Month<input name="month" type="month" required></label>
     <label data-period="custom" hidden>Start date<input name="from" type="date"></label>
     <label data-period="custom" hidden>End date (exclusive)<input name="until" type="date"></label>
+    <label data-show="generate" hidden>File format<select id="reportFormat">
+      <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
+    </select></label>
     <button type="submit" class="reports-primary">Preview report</button>
+    </div>
+    <div class="reports-filter-tools">
+      <button type="button" class="reports-chart-link" id="reportRecentMonths">Last 3 complete months</button>
     </div>
     <details id="reportAdvanced" class="reports-advanced" hidden>
     <summary>More filters</summary>
@@ -175,7 +181,7 @@
     <label data-show="participation" hidden>Activity type<select name="source"><option value="">Events and Programs</option>
       <option value="events">Events only</option><option value="programs">Programs only</option></select></label>
     <label data-show="participation" hidden>Specific activity<select name="activity"><option value="">All activities</option></select></label>
-    <label data-show="participation complaints" hidden>Department<select name="college"><option value="">All departments</option></select></label>
+    <label data-show="participation complaints" hidden><span id="reportCollegeLabel">Department</span><select name="college"><option value="">All departments</option></select></label>
     <label data-show="participation" hidden>Academic program<select name="program"><option value="">All programs</option></select></label>
     <label data-show="participation" hidden>Year level<select name="yearLevel"><option value="">All years</option></select></label>
     <label data-show="participation" hidden>Section<select name="section"><option value="">All sections</option></select></label>
@@ -189,19 +195,20 @@
   </form>
   <p id="reportsStatus" role="status" aria-live="polite">Loading report…</p>
   <div id="reportContext"></div>
-  <section id="reportGeneration" class="reports-panel" aria-labelledby="report-generation-title" hidden>
-    <h2 id="report-generation-title">Download the selected report</h2>
+  <div id="reportsContent" aria-busy="true"></div>
+  <section id="reportGeneration" class="reports-panel reports-export" aria-labelledby="report-generation-title" hidden>
+    <header class="reports-panel-head">
+      <h2 id="report-generation-title">Export report</h2>
+      <p id="reportExportStatus"></p>
+    </header>
     <div class="reports-filters">
-      <label>File format<select id="reportFormat"><option value="pdf">Narrative PDF</option>
-        <option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option></select></label>
       <label class="reports-inline"><input type="checkbox" id="reportFinalize" disabled> Finalize reconciled report</label>
       <label id="reportReasonLabel" hidden>Revision reason<input type="text" id="reportReason" maxlength="240"></label>
-      <button type="button" class="reports-primary" id="reportGenerate" disabled>Generate and download</button>
+      <button type="button" class="reports-primary" id="reportGenerate" disabled>Download Narrative PDF</button>
     </div>
   </section>
-  <div id="reportsContent" aria-busy="true"></div>
   <section id="reportArchive" class="reports-panel" aria-labelledby="report-history-title" hidden>
-    <h2 id="report-history-title">Report history</h2>
+    <header class="reports-panel-head"><h2 id="report-history-title">Report history</h2></header>
     <div id="reportHistory"></div>
   </section>
 </section>
@@ -210,6 +217,6 @@
 <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2"></script>
 <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
-<script type="module" src="reports-analytics.js?v=overview-layout-1"></script>
+<script type="module" src="reports-analytics.js?v=analytics-dashboard-2"></script>
 </body>
 </html>

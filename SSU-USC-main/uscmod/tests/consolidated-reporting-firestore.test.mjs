@@ -153,6 +153,16 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.deepEqual(preview.report.council.surveys, [{ title:"Closed survey", date, basis:"Recorded close", responses:12 }]);
     assert(!JSON.stringify(preview).includes("Confidential"));
     assert.equal(preview.report.participation.details.length, 0);
+    const dashboardPreview = await call({ action: "preview", filters, dashboard: true });
+    assert.equal(dashboardPreview.signature, preview.signature);
+    assert.deepEqual(dashboardPreview.report, preview.report);
+    assert.deepEqual(dashboardPreview.dashboard.participation.bySource.map(row => [row.source, row.registered]), [
+      ["events", 2], ["programs", 2],
+    ]);
+    assert.equal(dashboardPreview.dashboard.participation.byActivity.reduce((sum, row) => sum + row.registered, 0),
+      preview.report.participation.totals.registered);
+    assert(!JSON.stringify(dashboardPreview.dashboard).includes("Synthetic Student"));
+    assert(!JSON.stringify(dashboardPreview.dashboard).includes("Confidential"));
     await assert.rejects(call({ action:"preview", filters:{ type:"complaints" } }, pio, "officer"), { code:"permission-denied" });
     await assert.rejects(call({ action:"preview", filters }, admin, "student"), { code:"permission-denied" });
     const summary = await call({ action:"preview", filters:{ type:"participation", month:"2026-11" } }, rep, "officer");
@@ -196,7 +206,8 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     await httpRequest(adminAccount, { action:"preview", filters }, 200);
     const legacy = db.doc("events/" + id + "/registrations/unverified-legacy");
     await legacy.set({ registeredAtMs: date - 1, timeInAtMs: date, timeOutAtMs: date + 200 });
-    const incomplete = await httpRequest(presidentAccount, { action:"preview", filters }, 200);
+    const incomplete = await httpRequest(presidentAccount, { action:"preview", dashboard:true, filters }, 200);
+    assert(incomplete.dashboard.warnings.some(note => note.includes("no verified account UID")));
     assert.equal(incomplete.report.participation.totals.unverifiedIdentities, 1);
     assert.equal(incomplete.report.participation.totals.uniqueRegistered, null);
     assert.equal(incomplete.canFinalize, false);

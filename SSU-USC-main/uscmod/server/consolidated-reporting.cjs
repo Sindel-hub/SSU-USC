@@ -153,8 +153,13 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const startDate = model.manilaDate(start);
     const endDate = model.manilaDate(observedEnd - 1);
     const limits = [];
+    const dashboard = action === "preview" && data.dashboard === true ? { warnings: [] } : null;
     let incomplete = false;
-    const limitation = (message, pending = false) => { limits.push(message); incomplete ||= pending; };
+    const limitation = (message, pending = false) => {
+      limits.push(message);
+      incomplete ||= pending;
+      if (pending && dashboard) dashboard.warnings.push(message);
+    };
     const rangeDay = (query, key) => query.where(key, ">=", startDate).where(key, "<=", endDate).orderBy(key);
     const inRange = (value, from = start, until = observedEnd) => value >= from && value < until;
     const periodDay = value => model.midnight(value) || 0;
@@ -198,7 +203,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       }
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
-      let rows = [];
+      const activityMetrics = dashboard ? [] : null;
+      const rows = [];
       for (const event of activities) {
         const status = safeText(event.status).trim().toLowerCase();
         const cancelled = status === "cancelled" || status === "canceled";
@@ -234,8 +240,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           status: cancelled ? "Cancelled" : completion ? "Completed" : scheduledComplete ? "Awaiting completion" :
             date > cutoff ? "Scheduled" : "Ongoing" });
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
-        rows.push(...sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
-          .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status })));
+        const selected = sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
+          .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status }));
+        rows.push(...selected);
+        if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(selected) });
       }
       if (catalog.some(item => item.status === "Awaiting completion")) limitation("Activities awaiting officer confirmation appear separately. Conducted totals include recorded completions and existing saved Completed statuses.");
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
@@ -250,6 +258,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         registration: row.identityVerified ? "Registered" : "Registered · unverified UID", timeIn: row.timeInAtMs, timeOut: row.timeOutAtMs, status: row.status,
       }));
       if (details.length < rows.length) limitation("Individual attendance is restricted for part or all of this scope.");
+      // Additional aggregates are preview-only, separate from the archived dataset and signature.
+      if (dashboard) dashboard.participation = {
+        bySource: sources.map(source => ({ source, ...model.participationTotals(rows.filter(row => row.source === source)) })),
+        byActivity: activityMetrics,
+      };
       return { totals, groups, details, catalog, trend: trend.map(({ month, start: from, end: until }) => ({
         month, events: conducted("events", from, until), programs: conducted("programs", from, until),
         ...model.participationTotals(rows.filter(row => inRange(row.date, from, until))),
@@ -285,6 +298,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const selected = visible.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
       const metrics = current ? reporting.complaintMetrics(selected.map(row => ({ ...row, createdAtMs: row.created })), now) : null;
       const currentSummary = metrics ? { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate, assigned: metrics.assigned, unassigned: metrics.unassigned } : null;
+      if (dashboard && metrics) dashboard.complaints = { verifiedResolved: metrics.resolved };
       const byDepartment = new Map();
       for (const row of selected) {
         const key = row.department + "::" + row.status;
@@ -424,7 +438,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const changed = previous?.finalized === true && previous.signature !== signature;
     if (action === "preview") return { report: type === "general" ? { ...snapshot,
       ...(snapshot.participation ? { participation: { ...snapshot.participation, details: [] } } : {}),
-      ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize,
+      ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize, ...(dashboard && { dashboard }),
       reportStatus: changed ? "Revision Required" : previous?.finalized ? previous.status || "Finalized" : "Preliminary" };
 
     if (!canSave) fail("failed-precondition", "There is no report available to generate for this scope.");
