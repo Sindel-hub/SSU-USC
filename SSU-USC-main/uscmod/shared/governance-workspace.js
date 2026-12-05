@@ -5,23 +5,38 @@ import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field,
 import { attendanceMetrics, attendanceRate, monthLabel, monthlyReports, publicationLabel } from "./governance-attendance-ui.js";
 import { editRecord, recordDetails } from "./governance-record-ui.js";
 
-function createMeeting(state, refresh) {
-  const checkboxes = state.appointments.map(officer => {
-    const box = el("input");
-    Object.assign(box, { type: "checkbox", name: "required", value: officer.id, checked: true });
-    return el("label", "gov-check", box, officer.name + " · " + officer.position);
-  });
+function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
-  formDialog("Create meeting", [
+  const date = field("Date", "date", { type: "date", required: true });
+  const time = field("Start time", "time", { type: "time", required: true });
+  const roster = el("div", "gov-full", empty("Select the date and time to see the required officers."));
+  roster.setAttribute("aria-live", "polite");
+  let request = 0;
+  const showRoster = async () => {
+    const revision = ++request;
+    const day = date.querySelector("input").value;
+    const start = time.querySelector("input").value;
+    roster.replaceChildren(empty(day && start ? "Loading required officers…" : "Select the date and time to see the required officers."));
+    if (!day || !start) return;
+    try {
+      const { officers } = await read("meeting-roster", { date: day, time: start });
+      if (revision !== request) return;
+      roster.replaceChildren(el("strong", "", "Required officers (" + officers.length + ")"),
+        el("ul", "", ...officers.map(officer => el("li", "", officer.name + " · " + officer.position))),
+        empty("The roster is confirmed and locked when attendance opens."));
+    } catch (error) {
+      if (revision === request) roster.replaceChildren(empty(error.message));
+    }
+  };
+  date.addEventListener("change", showRoster);
+  time.addEventListener("change", showRoster);
+  formDialog("Create Regular Council Meeting", [
     field("Meeting title", "title", { required: true }),
-    field("Meeting type", "meetingType", { options: options(MEETING_TYPES), value: MEETING_TYPES[0] }),
-    field("Date", "date", { type: "date", required: true }),
-    field("Start time", "time", { type: "time", required: true }),
+    date, time,
     field("Late after (optional)", "lateAfter", { type: "time" }),
     field("Venue", "venue", { required: true }),
-    el("fieldset", "gov-full", el("legend", "", "Required officers"),
-      ...checkboxes, checkboxes.length ? null : empty("No verified USC officers are assigned to this term.")),
-  ], "Create meeting", form => act("meetingCreate", { ...Object.fromEntries(form), operationId, required: form.getAll("required") }), refresh);
+    roster,
+  ], "Create meeting", form => act("meetingCreate", { ...Object.fromEntries(form), operationId }), refresh);
 }
 
 function scanMeeting(meeting, refresh) {
@@ -140,7 +155,8 @@ function meetingDetails(meeting, role, refresh) {
     el("span", "gov-badge", meetingStatus(meeting)));
   if (meeting.cancelReason) body.append(empty("Cancellation reason · " + meeting.cancelReason));
   if (meeting.returnReason) body.append(empty("Review note · " + meeting.returnReason));
-  if (meeting.roster) body.append(table(["Officer", "Position", "Status", "Recorded", "Verification"],
+  if (meeting.roster) body.append(el("p", "gov-muted",
+    "Required officers (" + meeting.roster.length + ")" + (meeting.rosterLockedAtMs ? " · Locked" : "")), table(["Officer", "Position", "Status", "Recorded", "Verification"],
     meeting.roster.map(row => [
       row.name, row.position, row.includedInAttendance === false ? "Outside active service" : labelStatus(row.status), timeLabel(row.recordedAtMs) || "—",
       absenceReview && !ATTENDED.includes(row.status) ? button(row.status === PENDING ? "Verify absence" : "Update verification", () => {
@@ -300,7 +316,7 @@ async function mount(host) {
       ...alerts.map(row => el("p", "", row.name + " · " + row.position + " · " + row.streak + " consecutive unnotified absences · " + dateLabel(row.date)))));
     if (role !== ROLES.representative) {
       const attendance = el("section", "gov-section", el("div", "gov-bar", el("h2", "", "Officer Attendance"),
-        secretary ? button("Create meeting", () => createMeeting(state, refresh), "gov-primary") : null));
+        secretary ? button("Create meeting", () => createMeeting(refresh), "gov-primary") : null));
       attendance.append(...(pio ? [monthlyReports(state.attendance, refresh, true)] :
         [attendanceHistory(state, refresh), monthlyReports(state.attendance, refresh)]));
       const recordList = workspaceRows(pio ? "Approved records" : "Accomplishments and governance documents", records, renderRecord, "No records awaiting action.");

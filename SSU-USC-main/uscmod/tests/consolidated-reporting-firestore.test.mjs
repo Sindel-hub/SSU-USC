@@ -96,14 +96,19 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       actualEndsAtMs:december, startsAtMs:date - 10000, administration:term, position:"President", permissions:presidentPermissions });
     batch.set(db.doc("users/" + student), { role:"student", accountStatus:"approved", isActive:true });
     batch.set(db.doc("users/student"), { role:"student", accountStatus:"approved", isActive:true });
-    batch.set(db.doc("governance_meetings/nov-" + id), { term, status:"approved", title:"November test meeting", date:"2026-11-20",
+    batch.set(db.doc("governance_meetings/nov-" + id), { term, status:"approved", meetingType:"Regular Council Meeting", title:"November test meeting", date:"2026-11-20",
       startsAtMs:date + 28800000, approvedAtMs:date + 36000000,
       roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
         assignmentId:"assignment-" + i, name:"Test officer " + i, status, includedInAttendance:true })) });
-    batch.set(db.doc("governance_meetings/" + id), { term, status:"approved", title:"Test Council Meeting", date:"2026-12-01",
+    batch.set(db.doc("governance_meetings/" + id), { term, status:"approved", meetingType:"Regular Council Meeting", title:"Test Council Meeting", date:"2026-12-01",
       startsAtMs:december + 28800000, approvedAtMs:december + 36000000,
       roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
         assignmentId:"assignment-" + i, name:"Test officer " + i, status, includedInAttendance:true })) });
+    batch.set(db.doc("governance_meetings/non-regular-" + id), {
+      term, status:"approved", meetingType:"Special Council Meeting", title:"Legacy special meeting", date:"2026-11-20",
+      startsAtMs:date + 28800000, approvedAtMs:date + 36000000,
+      roster:[{ uid:"officer-0", assignmentId:"assignment-0", name:"Test officer 0", status:"Present", includedInAttendance:true }],
+    });
     batch.set(db.doc("programs/schedule-" + id), { title:"Scheduled completion", status:"Published", eventDate:"2026-12-01", startTime:"08:00", endTime:"17:00" });
     batch.set(db.doc("complaints/updated-" + id), { status:"Resolved", college:"CAS", createdAt:Timestamp.fromMillis(december),
       updatedAt:Timestamp.fromMillis(december + 500), resolvedAt:Timestamp.fromMillis(december + 500), resolutionOutcome:"resolved" });

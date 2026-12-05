@@ -5,11 +5,35 @@ const { allow, requireState, fail, date, select, servedOn, text, id } = require(
 
 function meetingMutations({ db, clock }, { ref, get, appointment, personalReview, audit }, model, reporting) {
   const { ROLES, MEETING_TYPES, ABSENT, ATTENDED, PENDING } = model;
+  async function requiredRoster(tx, term, startsAtMs) {
+    const query = db.collection("officer_assignments").where("administration", "==", term).limit(1501);
+    const { docs } = await tx.get(query);
+    if (docs.length > 1500) fail("resource-exhausted", "This term has too many assignment records.");
+    const roster = docs.flatMap(doc => {
+      const row = doc.data();
+      return (row.status === "active" || (row.status === "completed" && Number.isSafeInteger(row.actualEndsAtMs ?? row.endsAtMs))) &&
+        typeof row.officerName === "string" && row.officerName.trim() && row.officerUid && Object.values(ROLES).includes(row.position) &&
+        servedOn(row, term, startsAtMs) ? [{ assignmentId: doc.id, uid: row.officerUid, name: row.officerName,
+          position: row.position, status: null, includedInAttendance: true }] : [];
+    });
+    requireState(roster.length && new Set(roster.map(row => row.uid)).size === roster.length,
+      "The meeting date must have a valid roster with one assignment per officer.");
+    return roster.sort((a, b) => a.position.localeCompare(b.position) || a.name.localeCompare(b.name) ||
+      a.assignmentId.localeCompare(b.assignmentId));
+  }
+
+  async function previewRoster(who, data) {
+    allow(who.position === ROLES.secretary);
+    const day = date(data.date);
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(data.time || "")) fail("invalid-argument", "Enter a valid meeting time.");
+    const roster = await db.runTransaction(tx => requiredRoster(tx, who.term, Date.parse(day + "T" + data.time + ":00+08:00")));
+    return { officers: roster.map(({ name, position }) => ({ name, position })) };
+  }
+
   async function create(tx, who, data) {
     allow(who.position === ROLES.secretary);
-    const required = data.required;
-    if (!Array.isArray(required) || !required.length || required.length > 80 || new Set(required).size !== required.length)
-      fail("invalid-argument", "Choose between one and 80 different required officers.");
+    if (Object.hasOwn(data, "required") || (data.meetingType !== undefined && data.meetingType !== MEETING_TYPES[0]))
+      fail("invalid-argument", "The regular meeting roster is assigned automatically.");
     const day = date(data.date);
     const time = value => {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value || "")) fail("invalid-argument", "Enter a valid meeting time.");
@@ -25,16 +49,12 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
       allow(prior.createdBy === who.uid && prior.term === who.term);
       return { id: key };
     }
-    const roster = await Promise.all(required.map(async key => {
-      const a = await appointment(tx, key);
-      allow(servedOn(a, who.term, startsAtMs), "Required officers must be appointed on the meeting date.");
-      return { assignmentId: a.id, uid: a.uid, name: a.officerName, position: a.position, status: null };
-    }));
+    const roster = await requiredRoster(tx, who.term, startsAtMs);
     await reporting.touch(tx, { term: who.term, date: day });
     tx.create(reference, {
       title: text(data.title, "meeting title", 160), venue: text(data.venue, "venue", 160),
       date: day, time: data.time, startsAtMs, lateAfterMs, roster, requiredUids: roster.map(row => row.uid), term: who.term,
-      meetingType: select(data.meetingType, MEETING_TYPES, "Choose an official meeting type."),
+      meetingType: MEETING_TYPES[0], automaticRoster: true,
       status: "scheduled", approvedAtMs: null, createdBy: who.uid, createdAtMs: clock(),
     });
     audit(tx, who, key, "meeting created");
@@ -86,6 +106,11 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
         requireState(meeting.status === "scheduled", "Only a scheduled meeting can be opened.");
         patch.status = "open";
         patch.openedAtMs = clock();
+        if (meeting.automaticRoster) {
+          patch.roster = await requiredRoster(tx, meeting.term, meeting.startsAtMs);
+          patch.requiredUids = patch.roster.map(row => row.uid);
+          patch.rosterLockedAtMs = patch.openedAtMs;
+        }
         break;
       case "meetingLookup":
       case "meetingScan": {
@@ -95,8 +120,10 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
         allow(uid !== who.uid, "You cannot record your own attendance.");
         const entry = meeting.roster.find(row => row.uid === uid);
         allow(entry, "This account is outside the required officer roster.");
-        const a = await appointment(tx, entry.assignmentId);
-        allow(a.uid === uid && a.administration === meeting.term);
+        if (!meeting.automaticRoster) {
+          const a = await appointment(tx, entry.assignmentId);
+          allow(a.uid === uid && a.administration === meeting.term);
+        }
         if (entry.status) fail("already-exists", "Attendance is already recorded for this officer.");
         const atMs = clock();
         const confirmations = Object.fromEntries(Object.entries(meeting.scanConfirmations || {})
@@ -159,7 +186,7 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
         patch.reviewedAtMs = clock();
         if (patch.status === "approved") {
           patch.approvedAtMs = clock();
-          patch.roster = await Promise.all(meeting.roster.map(async row => {
+          if (!meeting.automaticRoster) patch.roster = await Promise.all(meeting.roster.map(async row => {
             const assignment = (await tx.get(ref("officer_assignments", row.assignmentId))).data();
             return { ...row, includedInAttendance: servedOn(assignment, meeting.term, meeting.startsAtMs) };
           }));
@@ -218,6 +245,6 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
     audit(tx, who, record.id, data.command, { ...review, ...revision, original: record.original, corrected: updated });
     return { id: record.id };
   }
-  return { update, correction };
+  return { update, correction, previewRoster };
 }
 module.exports = { meetingMutations };
