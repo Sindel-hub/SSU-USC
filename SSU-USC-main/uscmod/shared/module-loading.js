@@ -21,5 +21,4 @@ export function moduleLoaded(part, error) {
   if (pending.size) return;
   clearTimeout(deadline);
   overlay.hidden = true;
-  document.body.classList.remove("module-loading");
 }
