@@ -3,7 +3,6 @@ import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consoli
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS } from "../../shared/reporting-model.mjs";
 
-if (await (globalThis.USC_AUTH_READY || Promise.resolve(false)) === true) initialize();
 function element(tag, content, className) {
   const node = document.createElement(tag);
   if (content != null) node.textContent = content;
@@ -169,12 +168,96 @@ function compactMetrics(parent, metrics, keys, names = {}) {
     .map(key => [key, metrics[key]])), names);
 }
 
+const periodDates = new Intl.DateTimeFormat("en-PH", {
+  month: "short", day: "numeric", year: "numeric", timeZone: "Asia/Manila",
+});
+const cutoffDate = new Intl.DateTimeFormat("en-PH", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Manila",
+});
+const reportPeriod = (start, end) => periodDates.formatRange(new Date(start), new Date(end - 1));
+const counted = (value, unit) => count(value) + " " + unit + (value === 1 ? "" : "s");
+const metricRatio = (part, total, suffix) => Number.isFinite(part) && Number.isFinite(total) && total > 0
+  ? count(part) + " of " + count(total) + " " + suffix : "";
+
+function summaryCard(title, icon, metrics, action) {
+  const card = element("section", null, "reports-summary-card");
+  const header = element("div", null, "reports-summary-heading");
+  const mark = element("span", null, "reports-summary-icon");
+  mark.setAttribute("aria-hidden", "true");
+  mark.append(element("i", null, "fa-solid " + icon));
+  header.append(mark, element("h3", title));
+  const figures = element("dl", null, "reports-summary-figures");
+  for (const [name, value, caption] of metrics) {
+    const row = element("div", null, "reports-summary-figure");
+    const number = element("dd");
+    number.append(element("span", value));
+    if (caption) number.append(element("small", caption));
+    row.append(element("dt", name), number);
+    figures.append(row);
+  }
+  card.append(header, figures);
+  if (action) card.append(action);
+  return card;
+}
+
+function reportSummary(parent, report, detailButton) {
+  const { participation: p, complaints: c, council: g } = report;
+  const overview = element("section", null, "reports-overview");
+  const cards = element("div", null, "reports-summary-grid");
+  if (p) {
+    const t = p.totals;
+    cards.append(summaryCard("Events & Participation", "fa-calendar-days", [
+      ["Activities conducted", count(t.events + t.programs), counted(t.events, "event") + " · " + counted(t.programs, "program")],
+      ["Check-in attendance rate", percent(t.checkInRate), metricRatio(t.checkIns, t.registered, "registrations checked in")],
+      ["Completed attendance rate", percent(t.rate), metricRatio(t.completed, t.registered, "registrations marked complete")],
+    ], detailButton?.("participation", "View participation details")));
+  }
+  if (c) {
+    const snapshot = c.currentSummary;
+    cards.append(summaryCard("Complaints & Feedback", "fa-message", [
+      ["New complaints", count(c.totals.received), "Received during this period"],
+      snapshot ? ["Total cases at cutoff", count(snapshot.total), "Includes complaints from earlier periods"]
+        : ["Unresolved at period end", count(c.totals.ending), "Includes cases still open from earlier periods"],
+      ...(snapshot ? [["Verified resolution rate", percent(snapshot.verifiedResolutionRate), "Based on all cases at cutoff"]]
+        : [["Resolved during this period", count(c.totals.resolved)]]),
+    ], detailButton?.("complaints", "View complaint details")));
+  }
+  if (g) {
+    const { meetings, council, attendance } = g.totals;
+    const figures = [];
+    if (meetings != null) figures.push(["Finalized meetings", count(meetings)]);
+    if (council != null) figures.push(["Council accomplishments", count(council)]);
+    if (attendance) figures.push(["Officer attendance rate", percent(attendance.rate),
+      metricRatio(attendance.attended, attendance.required, "required attendances met")]);
+    for (const [key, name] of [["officer", "Officer contributions"], ["documents", "Governance documents"],
+      ["announcements", "Published announcements"], ["surveys", "Needs Assessment surveys closed"]]) {
+      if (figures.length < 3 && g.totals[key] != null) figures.push([name, count(g.totals[key])]);
+    }
+    if (!figures.length) {
+      if (g.publications?.length) figures.push(["Published attendance summaries", count(g.publications.length)]);
+      if (g.own?.length) figures.push(["My meeting attendance records", count(g.own.length)]);
+    }
+    if (figures.length) cards.append(summaryCard("Student Council Activities", "fa-users", figures,
+      detailButton?.("council", "View council activity details")));
+  }
+  if (cards.childElementCount) {
+    overview.append(element("h2", "Period at a glance"), cards);
+    parent.append(overview);
+  }
+}
+
 function initialize() {
   const $ = id => document.getElementById(id);
   const form = $("reportFilters");
   const controls = form.elements;
   const content = $("reportsContent");
   const status = $("reportsStatus");
+  const context = $("reportContext");
+  const tabs = document.querySelector(".reports-tabs");
+  const sections = new Map([...tabs.querySelectorAll("[data-tab]")].map(button => [button.dataset.tab, button]));
+  const sectionPicker = $("reportSection");
+  sectionPicker.replaceChildren(...[...sections].map(([key, button]) => new Option(button.textContent, key)));
+  const apply = form.querySelector("button[type=submit]");
   const advanced = $("reportAdvanced");
   const generatePanel = $("reportGeneration");
   const generate = $("reportGenerate"), finalize = $("reportFinalize");
@@ -198,7 +281,8 @@ function initialize() {
     }
     advanced.hidden = !advanced.querySelector("[data-show]:not([hidden])");
     if (advanced.hidden) advanced.open = false;
-    generatePanel.hidden = tab !== "generate";
+    generatePanel.hidden = $("reportArchive").hidden = tab !== "generate";
+    apply.textContent = tab === "generate" ? "Preview report" : "Apply filters";
   }
   function requestFilters() {
     const filters = { ...Object.fromEntries([...form.querySelectorAll("input[name],select[name]")]
@@ -232,6 +316,7 @@ function initialize() {
     } catch (error) {
       if (request === epoch) {
         content.replaceChildren();
+        context.replaceChildren();
         status.textContent = error.message;
       }
     } finally {
@@ -240,24 +325,30 @@ function initialize() {
   }
   function display(report, reportStatus) {
     const meta = element("div", null, "reports-context");
-    const period = element("div");
-    period.append(element("strong", date(report.start) + " to " + date(report.end - 1)),
-      element("span", "Cutoff " + time(report.cutoff) + " · Asia/Manila"));
-    meta.append(period, element("span", reportStatus, "reports-state"));
-    content.replaceChildren(meta);
-    const { participation: p, complaints: c, council: g } = report;
-    const general = tab === "general";
-    if (general) {
-      const overview = element("div", null, "reports-overview");
-      const headlines = {};
-      if (p) Object.assign(headlines, { conducted: p.totals.events + p.totals.programs, checkInRate: p.totals.checkInRate, rate: p.totals.rate });
-      if (c) headlines.received = c.totals.received;
-      if (g?.totals.attendance) headlines.officerAttendance = g.totals.attendance.rate;
-      displayMetrics(overview, headlines, { conducted: "Activities conducted", checkInRate: "Check-in Attendance Rate", rate: "Completed Attendance Rate",
-        received: "New complaints", officerAttendance: "Officer attendance rate" });
-      if (Object.keys(headlines).length) content.append(overview);
+    const period = element("div", null, "reports-period");
+    const range = element("div", null, "reports-period-range");
+    range.append(element("strong", reportPeriod(report.start, report.end)), element("span", reportStatus, "reports-state"));
+    period.append(range, element("span", "Data cutoff " + cutoffDate.format(report.cutoff) + " (Philippine time)"));
+    meta.append(period);
+    if (report.limits.length) {
+      const notes = collapsible(meta, "Data notes (" + report.limits.length + ")");
+      const list = element("ul", null, "reports-limits");
+      for (const item of report.limits) list.append(element("li", item));
+      notes.append(list);
     }
-    const panels = element("div", null, general ? "reports-dashboard" : "reports-detail");
+    context.replaceChildren(meta);
+    content.replaceChildren();
+    const { participation: p, complaints: c, council: g } = report;
+    if (!p && !c && !g) {
+      content.append(element("p", "No datasets could be retrieved for this scope.", "reports-empty"));
+      return;
+    }
+    if (type() === "general") {
+      reportSummary(content, report, tab === "general" ? detailButton : null);
+      if (!content.childElementCount) content.append(element("p", "No summary figures are available for this scope.", "reports-empty"));
+      return;
+    }
+    const panels = element("div", null, "reports-detail");
     content.append(panels);
     if (p) {
       if (!lastFilters.activity) activities = lastFilters.source ? [...activities.filter(row => row.source !== lastFilters.source), ...p.catalog] : p.catalog;
@@ -265,30 +356,27 @@ function initialize() {
         .map(row => ({ value: row.source + "/" + row.id, label: label(row.source) + " · " + row.title + " · " + date(row.date) })));
       for (const field of ACADEMIC_LEVELS) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
       const node = panel("Events & Participation");
-      node.classList.add("reports-participation");
       const names = { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation",
         scheduleCompleted: "Completed by schedule only", checkIns: "Valid check-ins", checkInRate: "Check-in Attendance Rate", rate: "Completed Attendance Rate" };
-      if (!general) compactMetrics(node, p.totals, ["events", "programs", "registered", "checkInRate", "rate"], names);
+      compactMetrics(node, p.totals, ["events", "programs", "registered", "checkInRate", "rate"], names);
       const level = lastFilters.yearLevel ? "section" : lastFilters.program ? "yearLevel" : lastFilters.college ? "program" : "college";
-      if (general) chart(node, "Participation by month", p.trend.length ? p.trend : [{ month: date(report.start).slice(0, 7), ...p.totals }],
-        { keys: ["registered", "completed"], columns: true, name: row => row.month });
       chart(node, (level === "college" ? "Department" : label(level)) + " participation", p.groups[level], { keys: ["registered", "completed"], choose: tab === "participation" ? row => {
         if (row.label === "Not recorded") return;
         advanced.open = true;
         controls[level].value = row.label;
         void refresh();
       } : null });
-      displayMetrics(collapsible(node, "Participation figures"), p.totals, names);
-      if (!general) {
-        node.append(element("h3", "Activities"));
-        table(node, ["Title", "Type", "Associated date", "Status", "Status basis"], p.catalog.map(row => [row.title, label(row.source), date(row.date), row.status, row.basis]));
-        if (p.details.length) {
-          node.append(element("h3", "Individual student attendance"));
-          table(node, ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"], p.details.map(row =>
-            [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration, time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true });
-        }
+      displayMetrics(collapsible(node, "All participation figures"), p.totals, names);
+      table(collapsible(node, "Activities (" + p.catalog.length + ")"),
+        ["Title", "Type", "Associated date", "Status", "Status basis"],
+        p.catalog.map(row => [row.title, label(row.source), date(row.date), row.status, row.basis]));
+      if (p.details.length) {
+        table(collapsible(node, "Individual student attendance"), ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"], p.details.map(row =>
+          [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration, time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true });
       }
-      if (!general && p.trend.length > 1) {
+      if (p.trend.length > 1) {
+        chart(node, "Participation by month", p.trend,
+          { keys: ["registered", "completed"], columns: true, name: row => row.month });
         chart(node, "Monthly activities", p.trend, { keys: ["events", "programs"], columns: true, name: row => row.month });
         chart(node, "Monthly Check-in Attendance Rate", p.trend, { keys: ["checkInRate"], asRate: true, name: row => row.month });
         chart(node, "Monthly Completed Attendance Rate", p.trend, { keys: ["rate"], asRate: true, name: row => row.month });
@@ -298,8 +386,12 @@ function initialize() {
     if (c) {
       if (tab === "complaints" || type() === "complaints") fill(controls.college, [...new Set(c.departments.map(row => row.department))]);
       const node = panel("Complaints & Feedback");
+      const snapshot = c.currentSummary;
+      const headline = snapshot ? { total: snapshot.total, verifiedResolutionRate: snapshot.verifiedResolutionRate }
+        : { ending: c.totals.ending };
+      displayMetrics(node, { received: c.totals.received, ...headline },
+        { received: "New complaints in this period", total: "Total cases at cutoff", ending: "Unresolved at period end" });
       complaintChart(node, c);
-      if (c.currentSummary) compactMetrics(node, c.currentSummary, ["total", "verifiedResolutionRate"], { total: "Total complaints" });
       const balances = collapsible(node, "Complaint reconciliation");
       const complaintMetrics = { ...c.totals };
       if (c.currentSummary) {
@@ -312,18 +404,15 @@ function initialize() {
         table(balances, ["Record", "Department", "Received"], c.unverifiable.map(row =>
           [row.id, row.department, time(row.received)]));
       }
-      if (!general) {
-        const byDepartment = new Map();
-        for (const row of c.departments) byDepartment.set(row.department, (byDepartment.get(row.department) || 0) + row.count);
-        const departments = [...byDepartment].map(([label, cases]) => ({ label, cases })).sort((a, b) => b.cases - a.cases);
-        chart(node, "Complaints by department", departments, { keys: ["cases"] });
-        node.append(element("h3", "Department breakdown"));
-        const known = c.departments.reduce((sum, row) => sum + row.count, 0);
-        table(node, ["Department", "Status", "Count", "Share of known cases"],
-          c.departments.map(row => [row.department, row.status, row.count, percent(known ? row.count / known * 100 : null)]));
-        if (c.details.length) table(node, ["Case ID", "Department", "Received", "Status"],
-          c.details.map(row => [row.id, row.department, date(row.received), row.status]), { search: true, sort: true });
-      }
+      const byDepartment = new Map();
+      for (const row of c.departments) byDepartment.set(row.department, (byDepartment.get(row.department) || 0) + row.count);
+      const departments = [...byDepartment].map(([label, cases]) => ({ label, cases })).sort((a, b) => b.cases - a.cases);
+      chart(node, "Complaints by department", departments, { keys: ["cases"] });
+      const known = c.departments.reduce((sum, row) => sum + row.count, 0);
+      table(collapsible(node, "Department breakdown"), ["Department", "Status", "Count", "Share of known cases"],
+        c.departments.map(row => [row.department, row.status, row.count, percent(known ? row.count / known * 100 : null)]));
+      if (c.details.length) table(collapsible(node, "Individual complaint records"), ["Case ID", "Department", "Received", "Status"],
+        c.details.map(row => [row.id, row.department, date(row.received), row.status]), { search: true, sort: true });
       if (c.trend.length > 1) {
         chart(node, "Monthly complaint activity", c.trend, { keys: ["received", "resolved", "closed", "ending"], name: row => row.month, columns: true });
       }
@@ -342,22 +431,20 @@ function initialize() {
           ["Unnotified absences", "unnotified", "#7365ad"], ["Unclassified", "unclassified", "#6a819a"]]
           .map(([label, key, color]) => ({ label, total: stats[key], color }));
         chart(node, "Officer attendance", outcomes, { keys: ["total"] });
-        if (!general) compactMetrics(node, stats, ["required", "rate"], { rate: "Officer attendance rate" });
+        compactMetrics(node, stats, ["required", "rate"], { rate: "Officer attendance rate" });
       }
-      if (tab !== "general") {
-        if (g.records.length) table(node, ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer"],
-          g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome, row.officer]));
-        if (g.meetings.length) table(node, ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
-          g.meetings.map(row => [row.title, date(row.date), row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-        if (g.officers.length) table(node, ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],
-          g.officers.map(row => [row.name, row.position, row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-        if (g.publications?.length) table(node, ["Published month", "Version", "Required", "Attended", "Rate"],
-          g.publications.map(row => [row.month, row.version, row.required, row.attended, percent(row.rate)]));
-        if (g.own?.length) table(node, ["My meeting", "Date", "Status"], g.own.map(row => [row.title, date(row.date), row.status]));
-        if (g.announcements.length) table(node, ["Published announcement", "Category", "Date"], g.announcements.map(row => [row.title, row.category, date(row.date)]));
-        if (g.surveys.length) table(node, ["Needs Assessment", "Date", "Date basis", "Responses"],
-          g.surveys.map(row => [row.title, date(row.date), row.basis, count(row.responses)]));
-      }
+      if (g.records.length) table(collapsible(node, "Council and officer records"), ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer"],
+        g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome, row.officer]));
+      if (g.meetings.length) table(collapsible(node, "Meeting attendance records"), ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+        g.meetings.map(row => [row.title, date(row.date), row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
+      if (g.officers.length) table(collapsible(node, "Attendance by officer"), ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+        g.officers.map(row => [row.name, row.position, row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
+      if (g.publications?.length) table(collapsible(node, "Published attendance summaries"), ["Published month", "Version", "Required", "Attended", "Rate"],
+        g.publications.map(row => [row.month, row.version, row.required, row.attended, percent(row.rate)]));
+      if (g.own?.length) table(collapsible(node, "My meeting attendance"), ["My meeting", "Date", "Status"], g.own.map(row => [row.title, date(row.date), row.status]));
+      if (g.announcements.length) table(collapsible(node, "Published announcements"), ["Published announcement", "Category", "Date"], g.announcements.map(row => [row.title, row.category, date(row.date)]));
+      if (g.surveys.length) table(collapsible(node, "Closed Needs Assessment surveys"), ["Needs Assessment", "Date", "Date basis", "Responses"],
+        g.surveys.map(row => [row.title, date(row.date), row.basis, count(row.responses)]));
       if (g.trend.length > 1) {
         chart(node, "Monthly council records", g.trend, { keys: ["meetings", "council", "officer", "announcements"],
           names, name: row => row.month, columns: true });
@@ -365,13 +452,6 @@ function initialize() {
           { keys: ["rate"], asRate: true, name: row => row.month });
       }
       panels.append(node);
-    }
-    if (!p && !c && !g) content.append(element("p", "No datasets could be retrieved for this scope."));
-    if (report.limits.length) {
-      const notes = collapsible(content, "Data notes (" + report.limits.length + ")");
-      const list = element("ul", null, "reports-limits");
-      for (const item of report.limits) list.append(element("li", item));
-      notes.append(list);
     }
   }
   async function download(id) {
@@ -389,7 +469,11 @@ function initialize() {
       for (const row of rows) {
         const state = latest.has(row.key) ? "Superseded" : "Current";
         latest.set(row.key, row.id);
-        const line = element("p", `${REPORT_LABELS[row.type]} · ${date(row.start)}–${date(row.end - 1)} · ${row.status} v${row.version} · ${state} · ${row.generatedBy || "Officer"} · ${time(row.generatedAt)}${row.reason ? " · " + row.reason : ""} `);
+        const line = element("div", null, "reports-history-row");
+        const description = element("div");
+        description.append(element("strong", REPORT_LABELS[row.type]), element("span", reportPeriod(row.start, row.end)),
+          element("small", row.status + " · Version " + row.version + " · " + state + " · " + (row.generatedBy || "Officer") + " · " + time(row.generatedAt)));
+        if (row.reason) description.append(element("small", row.reason));
         const button = element("button", "Download");
         button.type = "button";
         button.onclick = async () => {
@@ -398,7 +482,7 @@ function initialize() {
           catch (error) { status.textContent = error.message; }
           finally { button.disabled = false; }
         };
-        line.append(button);
+        line.append(description, button);
         target.append(line);
       }
     } catch (error) { target.textContent = error.message; }
@@ -424,20 +508,37 @@ function initialize() {
     epoch++;
     preview = null;
     content.setAttribute("aria-busy", "false");
-    status.textContent = "Filters changed. Preview to apply them.";
+    status.textContent = tab === "generate" ? "Filters changed. Preview the report to update the figures."
+      : "Filters changed. Apply them to update the figures below.";
     setActions();
   };
-  document.querySelector(".reports-tabs").onclick = event => {
-    const button = event.target.closest("[data-tab]");
+  function selectTab(button) {
     if (!button || button.dataset.tab === tab) return;
     content.replaceChildren();
-    for (const sibling of button.parentElement.children) sibling.removeAttribute("aria-current");
+    context.replaceChildren();
+    tabs.querySelector("[aria-current]").removeAttribute("aria-current");
     button.setAttribute("aria-current", "page");
-    tab = button.dataset.tab;
+    tab = sectionPicker.value = button.dataset.tab;
     visibility();
     void refresh();
+  }
+  function detailButton(section, name) {
+    const link = element("button", name, "reports-detail-link");
+    link.type = "button";
+    link.onclick = () => {
+      const target = sections.get(section);
+      selectTab(target);
+      (sectionPicker.getClientRects().length ? sectionPicker : target).focus();
+    };
+    return link;
+  }
+  tabs.onclick = event => {
+    selectTab(event.target.closest("[data-tab]"));
   };
+  sectionPicker.onchange = () => selectTab(sections.get(sectionPicker.value));
   visibility();
-  form.hidden = false;
+  form.hidden = sectionPicker.parentElement.hidden = false;
   void refresh();
 }
+
+if (await (globalThis.USC_AUTH_READY || Promise.resolve(false)) === true) initialize();
