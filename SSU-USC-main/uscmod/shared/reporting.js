@@ -318,7 +318,7 @@ function attendance() {
       `Registered ${s.registered} ÷ eligible ${num(s.eligible)}`,
     ],
     [
-      "Registered attendance rate",
+      "Check-in Attendance Rate",
       pct(s.attendanceRate),
       `Actual attendees ${s.attended} ÷ registered ${s.registered}`,
     ],
@@ -327,6 +327,7 @@ function attendance() {
       pct(s.completionRate),
       `Completed ${s.completed} ÷ actual attendees ${s.attended}`,
     ],
+    ["Completed Attendance Rate", pct(s.completedAttendanceRate)],
     ["Unique actual attendees", num(s.uniqueAttendees)],
   ]
     .map(([k, v, hint]) => card(k, v, "", hint))
@@ -806,7 +807,7 @@ async function loadEvent(e, incremental = false) {
     throw Error(
       "The captured eligible population is incomplete. Reload the report.",
     );
-  for (const row of r.rows) d.registrations.set(row.studentUid || row.uid, row);
+  for (const row of r.rows) d.registrations.set(row.recordKey || row.studentUid || row.uid, row);
   d.since = r.startedAtMs ?? started;
   d.event = r.event;
   const total = [...datasets.values()].reduce(

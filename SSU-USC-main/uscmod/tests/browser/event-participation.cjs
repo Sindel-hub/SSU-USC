@@ -152,6 +152,7 @@ const server = http.createServer(async (req, res) => {
   });
   const errors = [];
   async function pageFor(uid, url, viewport = { width: 1440, height: 1000 }) {
+    if (uid === "operator") f.enableReportingAssignment();
     const context = await browser.newContext({ viewport });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
@@ -1134,6 +1135,7 @@ const server = http.createServer(async (req, res) => {
       "complaints.report",
     ],
   });
+  f.enableReportingAssignment();
   f.records.set("complaints/report-case", {
     complaintRef: "USC-REPORT-001",
     subject: "Synthetic reporting concern",

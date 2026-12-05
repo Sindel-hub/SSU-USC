@@ -9,7 +9,7 @@ let origin;
 const reports = [];
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
 function payload(filters) {
-  const totals = { events: 1, programs: 1, registered: 120, completed: 100, absent: 20, incomplete: 0, rate: 100 / 120 * 100 };
+  const totals = { events: 1, programs: 1, registered: 120, checkIns: 108, completed: 100, absent: 12, incomplete: 8, checkInRate: 90, rate: 100 / 120 * 100 };
   const result = { start, end, cutoff: end, generatedBy: "Synthetic officer", organization: "SSU-USC",
     role: "President", councilTerm: "2026-2027", limits: ["Example figures from synthetic data."], filters };
   if (["general", "participation"].includes(filters.type)) result.participation = {
@@ -93,6 +93,10 @@ async function run() {
     assert(!await page.getByLabel("Reporting period").isVisible());
     await page.evaluate(() => globalThis.finishReportAuth(true));
     await page.getByText("83.33%", { exact: true }).first().waitFor();
+    const overview = page.locator(".reports-overview");
+    await overview.getByText("Check-in Attendance Rate", { exact: true }).waitFor();
+    await overview.getByText("Completed Attendance Rate", { exact: true }).waitFor();
+    await overview.getByText("90.00%", { exact: true }).waitFor();
     assert(await page.getByLabel("Reporting period").isVisible());
     const filters = ['[name="period"]', '[name="month"]', '#reportFilters button[type="submit"]'];
     await assertCompactControls(page, filters);

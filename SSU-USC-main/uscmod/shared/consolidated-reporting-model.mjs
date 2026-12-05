@@ -1,4 +1,4 @@
-import { attendanceStatistics, attendanceBreakdown, ratio, COMPLAINT_STATUSES } from "./reporting-model.mjs";
+import { attendanceStatistics, attendanceBreakdown, ratio, COMPLAINT_STATUSES, complaintStatusKey } from "./reporting-model.mjs";
 
 export const MANILA_OFFSET = 8 * 3600000;
 export const DAY = 86400000;
@@ -29,23 +29,24 @@ export function monthsBetween(start, end) {
 }
 export function participationTotals(rows) {
   const metrics = attendanceStatistics(rows, { complete: false });
-  const identity = row => {
-    const studentId = String(row.studentId ?? "").trim();
-    return studentId ? "student:" + studentId : "uid:" + row.uid;
-  };
   return {
-    registered: metrics.registered, completed: metrics.completed,
-    absent: metrics.absent, incomplete: metrics.incomplete + metrics.checkedIn,
+    registered: metrics.registered, checkIns: metrics.attended, completed: metrics.completed,
+    absent: metrics.absent, incomplete: metrics.incomplete, checkedIn: metrics.checkedIn,
     pending: metrics.counts.Registered,
+    checkInRate: metrics.attendanceRate,
     rate: ratio(metrics.completed, metrics.registered),
-    uniqueRegistered: new Set(rows.filter(row => row.registered).map(identity)).size,
-    uniqueAttending: new Set(rows.filter(row => row.status === "Completed").map(identity)).size,
+    uniqueRegistered: metrics.uniqueRegistered,
+    uniqueAttending: metrics.uniqueAttendees,
+    uniqueCompleted: metrics.uniqueCompleted,
+    unverifiedIdentities: metrics.unverifiedIdentities,
   };
 }
 export function participationGroups(rows, field) {
   return attendanceBreakdown(rows, field, { complete: false }).map(group => ({
-    label: group.label, registered: group.registered, completed: group.completed, absent: group.absent,
-    incomplete: group.incomplete + group.checkedIn, rate: ratio(group.completed, group.registered),
+    label: group.label, registered: group.registered, checkIns: group.attended,
+    completed: group.completed, absent: group.absent,
+    incomplete: group.incomplete, checkedIn: group.checkedIn,
+    checkInRate: group.attendanceRate, rate: ratio(group.completed, group.registered),
   }));
 }
 const unresolved = status => ["Submitted", "Under Review", "In Progress"].includes(status);
@@ -57,30 +58,41 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
   }
   const totals = { opening: 0, received: 0, resolved: 0, closed: 0, closedWithoutResolution: 0, reopened: 0, ending: 0, unknownHistory: 0 };
   const counts = Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0]));
-  const rows = [];
+  const rows = [], unverifiable = [];
   for (const complaint of complaints) {
     if (complaint.created >= end) continue;
     if (complaint.created >= start) totals.received++;
-    const history = (byCase.get(complaint.id) || []).sort((a, b) => a.at - b.at);
-    let status = "Submitted", opening = status, unknown = !historyComplete || !complaint.created ||
+    const observations = (byCase.get(complaint.id) || []).filter(item => item.at <= cutoff)
+      .sort((a, b) => a.at - b.at);
+    const history = [...new Map(observations.map(item =>
+      [JSON.stringify([item.at, item.from, item.to]), item])).values()];
+    let observed = "Submitted", status = observed, opening = observed;
+    let unknown = !historyComplete || !complaint.created ||
       (!history.length && complaint.updated > complaint.created);
     let resolved = 0, closed = 0, without = 0, reopened = 0;
     for (const transition of history) {
-      if (transition.at < complaint.created || !COMPLAINT_STATUSES.includes(transition.to) ||
-          (transition.from && transition.from !== status)) unknown = true;
-      if (transition.at < start) opening = transition.to;
+      const to = complaintStatusKey(transition.to);
+      if (transition.at < complaint.created || to === "Other" ||
+          (transition.from && complaintStatusKey(transition.from) !== observed)) unknown = true;
+      if (transition.at < start) opening = to;
       if (transition.at >= start && transition.at < end) {
-        if (unresolved(status) && transition.to === "Resolved") resolved++;
-        if (status !== "Closed" && transition.to === "Closed") closed++;
-        if (unresolved(status) && transition.to === "Closed") without++;
-        if (!unresolved(status) && unresolved(transition.to)) reopened++;
+        if (unresolved(observed) && to === "Resolved") resolved++;
+        if (observed !== "Closed" && to === "Closed") closed++;
+        if (unresolved(observed) && to === "Closed") without++;
+        if (!unresolved(observed) && unresolved(to)) reopened++;
       }
-      if (transition.at < end) status = transition.to;
-      else break;
+      if (transition.at < end) status = to;
+      observed = to;
     }
-    const latest = history.filter(item => item.at <= cutoff).at(-1)?.to || "Submitted";
-    if (latest !== complaint.status || (complaint.statusUpdated && complaint.statusUpdated > cutoff)) unknown = true;
-    if (unknown) { totals.unknownHistory++; continue; }
+    // Validate the full observed audit chain against the current record, but
+    // use only transitions before the report boundary for historical totals.
+    if (observed !== complaintStatusKey(complaint.status) ||
+        (complaint.statusUpdated && complaint.statusUpdated > (history.at(-1)?.at ?? complaint.created))) unknown = true;
+    if (unknown) {
+      totals.unknownHistory++;
+      unverifiable.push({ id: complaint.id, department: complaint.department, received: complaint.created });
+      continue;
+    }
     if (complaint.created < start && unresolved(opening)) totals.opening++;
     if (unresolved(status)) totals.ending++;
     counts[status]++;
@@ -95,5 +107,5 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
     for (const field of ["opening", "resolved", "closed", "closedWithoutResolution", "reopened", "ending"]) totals[field] = null;
     for (const status of COMPLAINT_STATUSES) counts[status] = null;
   }
-  return { totals, counts, rows };
+  return { totals, counts, rows, unverifiable };
 }

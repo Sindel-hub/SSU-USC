@@ -66,7 +66,9 @@ export function attendanceRows(
   const saved = new Map();
   for (const row of registrations) {
     const uid = row.studentUid || row.uid;
-    if (uid && !saved.has(uid)) saved.set(uid, row);
+    const previous = saved.get(uid);
+    const canonical = record => record.canonicalIdentity ?? record.id === uid;
+    if (uid && (!previous || (canonical(row) && !canonical(previous)))) saved.set(uid, row);
   }
   const eligible = new Map();
   for (const row of population) {
@@ -96,6 +98,7 @@ export function attendanceRows(
       eventVenue: event.venue || record?.eventSnapshot?.venue || "",
       ...academic,
       registered: Boolean(record),
+      identityVerified: record?.identityVerified !== false,
       registeredAtMs:
         record?.registeredAtMs || milliseconds(record?.registeredAt),
       timeInAtMs: record?.timeInAtMs ?? null,
@@ -106,7 +109,8 @@ export function attendanceRows(
           : null,
       timeInOfficerUid: record?.timeInOfficerUid || "",
       timeOutOfficerUid: record?.timeOutOfficerUid || "",
-      status: participationStatus(record, event, now),
+      status: record?.timeOutAtMs != null && record.timeInAtMs == null
+        ? "Incomplete" : participationStatus(record, event, now),
       eligible: complete ? true : null,
     };
   });
@@ -123,9 +127,13 @@ export function attendanceStatistics(
       ]),
     ).values(),
   ];
+  const registrations = unique.filter(row => row.registered);
+  const attendees = registrations.filter(row => row.timeInAtMs != null);
+  const completedRecords = attendees.filter(row => row.status === "Completed" && row.timeOutAtMs != null);
+  const unknown = row => !row.uid || row.identityVerified === false;
   const eligible = complete ? unique.length : null,
-    registered = unique.filter((r) => r.registered).length,
-    attended = unique.filter((r) => r.timeInAtMs != null).length,
+    registered = registrations.length,
+    attended = attendees.length,
     completed = unique.filter((r) => r.status === "Completed").length;
   const counts = Object.fromEntries(
     [
@@ -152,13 +160,15 @@ export function attendanceStatistics(
     participationRate: eligible == null ? null : ratio(attended, eligible),
     registrationRate: eligible == null ? null : ratio(registered, eligible),
     attendanceRate: ratio(attended, registered),
+    completedAttendanceRate: ratio(completedRecords.length, registered),
     completionRate: ratio(completed, attended),
     absenceRate: closed ? ratio(counts.Absent, registered) : null,
     incompleteRate: closed ? ratio(counts.Incomplete, attended) : null,
     counts,
-    uniqueAttendees: new Set(
-      unique.filter((r) => r.timeInAtMs != null).map((r) => r.uid),
-    ).size,
+    uniqueRegistered: registrations.some(unknown) ? null : new Set(registrations.map(row => row.uid)).size,
+    uniqueAttendees: attendees.some(unknown) ? null : new Set(attendees.map(row => row.uid)).size,
+    uniqueCompleted: completedRecords.some(unknown) ? null : new Set(completedRecords.map(row => row.uid)).size,
+    unverifiedIdentities: registrations.filter(unknown).length,
     studentEventRegistrations: registered,
     studentEventAttendances: attended,
     eligibleStudentEventOpportunities: eligible,

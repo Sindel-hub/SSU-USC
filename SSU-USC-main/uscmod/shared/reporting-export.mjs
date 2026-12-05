@@ -145,7 +145,9 @@ export function buildReportingWorkbook(
       ["Eligible student-event opportunities", "eligible"],
       ["Registered student-event records", "registered"],
       ["Actual student-event attendances", "attended"],
+      ["Unique registered students", "uniqueRegistered"],
       ["Unique actual attendees", "uniqueAttendees"],
+      ["Registrations with unverified UID", "unverifiedIdentities"],
       ["Completed", "completed"],
       ["Incomplete", "incomplete"],
       ["Absent", "absent"],
@@ -154,8 +156,9 @@ export function buildReportingWorkbook(
     for (const [label, key] of [
       ["Participation rate", "participationRate"],
       ["Registration rate", "registrationRate"],
-      ["Registered student attendance rate", "attendanceRate"],
-      ["Attendance completion rate", "completionRate"],
+      ["Check-in Attendance Rate", "attendanceRate"],
+      ["Completed Attendance Rate", "completedAttendanceRate"],
+      ["Completion among check-ins", "completionRate"],
       ["Absence rate (finalized)", "absenceRate"],
       ["Incomplete rate (finalized)", "incompleteRate"],
     ]) {
@@ -214,7 +217,7 @@ export function buildReportingWorkbook(
       "Completed",
       "Incomplete",
       "Absent",
-      activityAttendance ? "Attendance rate" : "Participation rate",
+      activityAttendance ? "Check-in Attendance Rate" : "Participation rate",
     ]);
     const groups = new Map();
     for (const row of rows) {
@@ -261,7 +264,8 @@ export function buildReportingWorkbook(
           "Absent",
           "Checked in",
           "Awaiting attendance",
-          "Attendance rate",
+          "Check-in Attendance Rate",
+          "Completed Attendance Rate",
         ]);
         const grouped = new Map();
         for (const record of rows) {
@@ -285,8 +289,10 @@ export function buildReportingWorkbook(
             stats.checkedIn,
             stats.counts.Registered,
             rate == null ? "N/A" : rate / 100,
+            stats.completedAttendanceRate == null ? "N/A" : stats.completedAttendanceRate / 100,
           ]);
           row.getCell(headings.length + 7).numFmt = "0.00%";
+          row.getCell(headings.length + 8).numFmt = "0.00%";
         }
       }
     }

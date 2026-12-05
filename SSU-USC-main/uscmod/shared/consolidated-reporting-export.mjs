@@ -7,7 +7,8 @@ const timestamp = value => new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila", dateStyle: "medium", timeStyle: "short",
 }).format(value);
 const dateCell = value => value == null ? null : new Date(value + 8 * 3600000);
-const rateCell = value => value == null ? null : value / 100;
+const rateCell = value => value == null ? "No records" : value / 100;
+const rateNames = { checkInRate: "Check-in Attendance Rate", rate: "Completed Attendance Rate" };
 
 export function consolidatedNarrative({ report, metadata }) {
   const title = REPORT_LABELS[report.filters.type];
@@ -17,8 +18,8 @@ export function consolidatedNarrative({ report, metadata }) {
   ]]];
   if (participation) {
     sections.push(["II. Events and Student Participation", [
-      `The council recorded ${participation.events} events and ${participation.programs} programs conducted. Awaiting officer confirmation: ${count(participation.awaitingCompletion ?? participation.scheduleCompleted)}. The report includes ${participation.registered} valid registrations, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. The completed attendance rate is ${percent(participation.rate)}.`,
-      `There were ${participation.uniqueRegistered} distinct registered students and ${participation.uniqueAttending} distinct students with completed attendance.`,
+      `The council recorded ${participation.events} events and ${participation.programs} programs conducted. Awaiting officer confirmation: ${count(participation.awaitingCompletion ?? participation.scheduleCompleted)}. The report includes ${participation.registered} valid registrations, ${count(participation.checkIns)} check-ins, ${participation.completed} completed attendances, ${participation.absent} absences and ${participation.incomplete} incomplete attendances. Check-in Attendance Rate: ${percent(participation.checkInRate)}. Completed Attendance Rate: ${percent(participation.rate)}.`,
+      `There were ${count(participation.uniqueRegistered)} unique registered students and ${count(participation.uniqueAttending)} unique students with ${Object.hasOwn(participation, "checkIns") ? "check-in" : "completed"} attendance.`,
       ...report.participation.groups.college.map(row => `${row.label}: ${row.completed} of ${row.registered} registrations completed attendance (${percent(row.rate)}).`),
     ]]);
   }
@@ -33,15 +34,16 @@ export function consolidatedNarrative({ report, metadata }) {
   ]]);
   sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and contribution may describe the same underlying activity."]],
     ["VI. Follow-up Considerations", [
-      participation?.incomplete ? "Review incomplete attendance records in Events & Programs before relying on the attendance rate for planning." : "Compare the same filters and authorized scope when reviewing prior periods.",
+      participation?.incomplete ? "Review incomplete attendance records in Events & Programs before relying on the Completed Attendance Rate for planning." : "Compare the same filters and authorized scope when reviewing prior periods.",
       complaints?.ending > 0 ? "Review the unresolved workload in Complaints Management." : "Use the limitations to identify any incomplete source records before drawing conclusions.",
     ]],
     ["VII. Report Information", [...report.limits, "Reviewed by: ____________________"]]);
   return { title, sections, departmentChart: report.participation?.groups.college || [],
     metadata: [["Organization", report.organization], ["Period", period(report)], ["Academic year", report.academicYear || "Not recorded"],
       ["Council term", report.councilTerm], ["Status", metadata.status], ["Version", String(metadata.version)],
-      ["Cutoff (Asia/Manila)", timestamp(report.cutoff)], ["Filters", filterText(report.filters)]],
-    preparedBy: report.generatedBy || "Not recorded", position: report.role, generated: timestamp(metadata.generatedAt) };
+      ["Cutoff (Asia/Manila)", timestamp(report.cutoff)], ["Filters", filterText(report.filters)], ["Revision reason", metadata.reason || "Not applicable"]],
+    preparedBy: report.generatedBy || "Not recorded", position: report.role, generated: timestamp(metadata.generatedAt),
+    generatedAt: metadata.generatedAt };
 }
 
 function filterText(filters) {
@@ -52,6 +54,7 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
   const book = new ExcelJS.Workbook();
   book.creator = "Samar State University · University Student Council";
   book.created = new Date(metadata.generatedAt);
+  book.modified = book.created;
   function sheet(name, headers, rows, dates = [], rates = []) {
     const page = book.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] });
     page.columns = headers.map((header, i) => ({ header, width: i === 0 ? 30 : 23 }));
@@ -64,25 +67,28 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
     return page;
   }
   const main = [], p = report.participation, c = report.complaints, g = report.council;
-  const collective = (scope, values) => Object.entries(values).forEach(([metric, value]) => {
-    if (value == null || typeof value === "number") main.push([scope, metric, metric === "rate" ? percent(value) : value]);
+  const collective = (scope, values, rates = {}) => Object.entries(values).forEach(([metric, value]) => {
+    const rateLabel = rates[metric];
+    if (value == null || typeof value === "number") main.push([scope, rateLabel || metric, rateLabel ? percent(value) : value]);
   });
-  if (p) collective("Events & Participation", p.totals);
+  if (p) collective("Events & Participation", p.totals, rateNames);
   if (c) collective("Complaints & Feedback", c.totals);
-  if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective("Officer Attendance", g.totals.attendance); }
+  if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective("Officer Attendance", g.totals.attendance, { rate: "Officer attendance rate" }); }
   sheet("General Summary", ["Area", "Metric", "Value"], main);
   if (p) {
     sheet("Events and Programs", ["Title", "Type", "Associated date", "Completion date", "Status", "Status basis"], p.catalog.map(row =>
       [row.title, row.source, dateCell(row.date), row.completion ? dateCell(row.completion) : null, row.status, row.basis]), [3,4]);
     for (const [key, label] of [["college", "Department Analytics"], ["program", "Program Analytics"], ["yearLevel", "Year Analytics"], ["section", "Section Analytics"]]) {
-      sheet(label, ["Group", "Registered", "Completed", "Absent", "Incomplete", "Attendance rate"],
-        p.groups[key].map(row => [row.label, row.registered, row.completed, row.absent, row.incomplete, rateCell(row.rate)]), [], [6]);
+      sheet(label, ["Group", "Registered", "Check-ins", "Completed", "Absent", "Incomplete", rateNames.checkInRate, rateNames.rate],
+        p.groups[key].map(row => [row.label, row.registered, row.checkIns ?? null, row.completed, row.absent, row.incomplete,
+          rateCell(row.checkInRate), rateCell(row.rate)]), [], [7,8]);
     }
     if (p.details.length) sheet("Student Attendance", ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
       p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
         dateCell(row.timeIn), dateCell(row.timeOut), row.status]), [9,10]);
-    sheet("Monthly Participation", ["Month", "Events", "Programs", "Registrations", "Completed", "Rate"],
-      p.trend.map(row => [row.month, row.events, row.programs, row.registered, row.completed, rateCell(row.rate)]), [], [6]);
+    sheet("Monthly Participation", ["Month", "Events", "Programs", "Registrations", "Check-ins", "Completed", rateNames.checkInRate, rateNames.rate],
+      p.trend.map(row => [row.month, row.events, row.programs, row.registered, row.checkIns ?? null, row.completed,
+        rateCell(row.checkInRate), rateCell(row.rate)]), [], [7,8]);
   }
   if (c) {
     sheet("Complaint Summary", ["Metric", "Value"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
@@ -91,6 +97,8 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
       ["Assigned", c.currentSummary.assigned], ["Unassigned", c.currentSummary.unassigned],
     ]);
     sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
+    if (c.unverifiable?.length) sheet("Incomplete Complaint History", ["Record", "Department", "Received"],
+      c.unverifiable.map(row => [row.id, row.department, dateCell(row.received)]), [3]);
     if (c.details.length) sheet("Authorized Complaint Records", ["Record", "Department", "Received", "Status"],
       c.details.map(row => [row.id, row.department, dateCell(row.received), row.status]), [3]);
   }

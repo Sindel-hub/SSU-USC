@@ -14,6 +14,7 @@ const rows = [["events", 100, 90], ["programs", 20, 10]].flatMap(([source, count
   Array.from({ length: count }, (_, i) => ({
     uid: String(i), source, eventId: "same-id", registered: true,
     status: i < attended ? "Completed" : "Absent", timeInAtMs: i < attended ? date : null,
+    timeOutAtMs: i < attended ? date + 30 : null,
   })));
 test("combined rate is weighted, identities deduplicate across sources, and empty rates stay unavailable", () => {
   const totals = participationTotals([...rows, rows[0]]);
@@ -27,7 +28,13 @@ test("combined rate is weighted, identities deduplicate across sources, and empt
   assert.equal(participationTotals(five).uniqueAttending, 1);
   assert.equal(participationTotals(five).completed, 5);
   const replacedAccount = five.map((row, index) => ({ ...row, uid: String(index), studentId: "001" }));
-  assert.equal(participationTotals(replacedAccount).uniqueAttending, 1);
+  assert.equal(participationTotals(replacedAccount).uniqueAttending, 5);
+  assert.equal(participationTotals(five.map((row, index) => ({ ...row, studentId: index ? "002" : "" }))).uniqueRegistered, 1);
+  const unknown = participationTotals([{ ...five[0], identityVerified: false }]);
+  assert.equal(unknown.registered, 1);
+  assert.equal(unknown.uniqueRegistered, null);
+  assert.equal(unknown.uniqueAttending, null);
+  assert.equal(unknown.unverifiedIdentities, 1);
 });
 test("Manila boundaries are start-inclusive, end-exclusive, including invalid date handling", () => {
   assert.equal(new Date(november.start).toISOString(), "2026-10-31T16:00:00.000Z");
@@ -60,6 +67,46 @@ test("complaint balance handles 10 opening, 40 received, resolved-to-closed and 
   assert.equal(incomplete.ending, null);
   assert.equal(incomplete.received, 40);
 });
+test("later resolutions and reopenings preserve the original Manila month", () => {
+  const december = monthPeriod("2026-12");
+  const complaint = { id: "case", created: midnight("2026-11-25"), status: "In Progress" };
+  const transitions = [
+    { id: "case", at: december.start, from: "Submitted", to: "Resolved" },
+    { id: "case", at: midnight("2026-12-03"), from: "Resolved", to: "In Progress" },
+  ];
+  const previous = complaintBalance([complaint], transitions, { ...november, cutoff: now });
+  assert.equal(previous.totals.received, 1);
+  assert.equal(previous.totals.resolved, 0);
+  assert.equal(previous.totals.ending, 1);
+  assert.equal(previous.counts.Submitted, 1);
+  const current = complaintBalance([complaint], transitions, { ...december, end: now + 1, cutoff: now });
+  assert.equal(current.totals.opening, 1);
+  assert.equal(current.totals.received, 0);
+  assert.equal(current.totals.resolved, 1);
+  assert.equal(current.totals.reopened, 1);
+  assert.equal(current.totals.ending, 1);
+  const reopenedAcrossMonths = complaintBalance([complaint], [
+    { ...transitions[0], at: november.end - 1 }, transitions[1],
+  ], { ...december, end: now + 1, cutoff: now });
+  assert.equal(reopenedAcrossMonths.totals.opening, 0);
+  assert.equal(reopenedAcrossMonths.totals.reopened, 1);
+  const gap = complaintBalance([complaint], transitions.slice(1), { ...november, cutoff: now });
+  assert.equal(gap.totals.ending, null);
+  assert.equal(gap.unverifiable[0].id, "case");
+});
+
+test("100 registrations distinguish the two attendance rates and finalized statuses", () => {
+  const sample = Array.from({ length: 100 }, (_, i) => ({
+    uid: String(i), eventId: "assembly", registered: true, timeInAtMs: i < 85 ? date : null,
+    timeOutAtMs: i < 75 ? date + 100 : null,
+    status: i < 75 ? "Completed" : i < 85 ? "Incomplete" : "Absent",
+  }));
+  const totals = participationTotals([...sample, sample[0]]);
+  assert.deepEqual([totals.registered, totals.checkIns, totals.completed, totals.incomplete, totals.absent], [100, 85, 75, 10, 15]);
+  assert.equal(totals.checkInRate, 85);
+  assert.equal(totals.rate, 75);
+});
+
 test("shared snapshot produces genuine PDF and XLSX with consistent totals and formula-like text cells", async () => {
   const totals = { ...participationTotals(rows), events:1, programs:1 };
   const dataset = {

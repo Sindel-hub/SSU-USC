@@ -3,6 +3,7 @@
 const { createHash } = require("node:crypto");
 const { attendanceReporting } = require("./governance-attendance.cjs");
 const { ServiceError } = require("./settings.cjs");
+const { registrationIdentities } = require("./reporting-registration-identity.cjs");
 const load = () => Promise.all([
   import("../shared/consolidated-reporting-model.mjs"),
   import("../shared/reporting-model.mjs"),
@@ -13,6 +14,14 @@ const load = () => Promise.all([
 ]);
 const fail = (code, message) => { throw new ServiceError(code, message); };
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+// Snapshot lists are sets of report rows. Query plan or pagination order
+// changes must not force a revision of an otherwise equivalent report.
+function canonicalDataset(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalDataset).sort().join(",") + "]";
+  if (value && typeof value === "object") return "{" + Object.keys(value).sort()
+    .map(key => JSON.stringify(key) + ":" + canonicalDataset(value[key])).join(",") + "}";
+  return JSON.stringify(value);
+}
 const day = 86400000;
 const permittedFields = ["type", "period", "month", "from", "until", "source", "activity", "college", "program", "yearLevel", "section", "complaintStatus", "council"];
 const parts = ["council", "officer", "document", "meetings", "announcements", "surveys"];
@@ -53,7 +62,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const permissions = permissionModel.effectiveOfficerPermissions(profile, { legacyFullAccess: false });
     const actor = request.auth.uid;
     const assignment = admin ? null : await db.runTransaction(tx => history.context(tx, request));
-    const has = key => admin || (permissions.includes(key) && (!Array.isArray(assignment?.permissions) || assignment.permissions.includes(key)));
+    if (!admin && !assignment) fail("permission-denied", "An active officer assignment is required for reporting.");
+    const has = key => admin || (permissions.includes(key) && assignment.permissions?.includes(key));
     if (!has("dashboard.view")) fail("permission-denied", "Officer dashboard access is required.");
     const role = assignment?.position || profile.officePosition;
     const manager = admin || (assignment && [governance.ROLES.president, governance.ROLES.secretary].includes(role));
@@ -84,11 +94,12 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const reports = db.collection("reporting_consolidated").doc(actor).collection("versions");
     if (action === "capabilities") return { canExport, canFinalize: Boolean(president && canExport && (admin || assignment)) };
     if (action === "history") {
+      if (!canExport) fail("permission-denied", "Report history is not available.");
       const historyPage = await reports.orderBy("generatedAt", "desc").limit(50).get();
       return { rows: historyPage.docs.flatMap(row => {
         const saved = row.data();
         return saved.scopeHash === scopeHash ? [{ id: row.id, ...saved.metadata }] : [];
-      }) };
+      }).sort((a, b) => b.generatedAt - a.generatedAt || b.version - a.version) };
     }
     if (action === "download") {
       if (!canExport || !knownId(data.id)) fail("permission-denied", "Report download is not available.");
@@ -205,11 +216,19 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           ["uid", "studentUid", "academicSnapshot", "studentId", "fullName", "college", "department", "program", "yearLevel", "section",
             "registeredAtMs", "registeredAt", "timeInAtMs", "timeOutAtMs", "attendanceClosesAtMs", "schemaVersion"], 1600);
         if (rows.length + registrations.length > 6500) fail("resource-exhausted", "Narrow the scope to at most 6,500 registration records.");
-        const sourceRows = reporting.attendanceRows(event, [], registrations.map(row => ({
-          ...row, uid: row.id, studentUid: row.id,
-          timeInAtMs: row.timeInAtMs != null && row.timeInAtMs <= cutoff ? row.timeInAtMs : null,
-          timeOutAtMs: row.timeOutAtMs != null && row.timeOutAtMs <= cutoff ? row.timeOutAtMs : null,
-        })).filter(row => stamp(row.registeredAtMs || row.registeredAt) && stamp(row.registeredAtMs || row.registeredAt) <= cutoff), cutoff, false);
+        const dated = registrations.filter(row => {
+          const at = stamp(row.registeredAtMs || row.registeredAt);
+          return at > 0 && at < observedEnd;
+        });
+        const identified = await registrationIdentities(db, dated);
+        const sourceRows = reporting.attendanceRows(event, [], identified.map(row => {
+          const registered = stamp(row.registeredAtMs || row.registeredAt);
+          const checkIn = stamp(row.timeInAtMs);
+          const checkOut = stamp(row.timeOutAtMs);
+          const timeInAtMs = checkIn >= registered && checkIn < observedEnd ? checkIn : null;
+          const timeOutAtMs = timeInAtMs !== null && checkOut >= timeInAtMs && checkOut < observedEnd ? checkOut : null;
+          return { ...row, timeInAtMs, timeOutAtMs };
+        }), cutoff, false);
         catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association,
           completion: recorded, conducted: Boolean(completion), basis,
           status: cancelled ? "Cancelled" : completion ? "Completed" : scheduledComplete ? "Awaiting completion" :
@@ -221,12 +240,14 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (catalog.some(item => item.status === "Awaiting completion")) limitation("Activities awaiting officer confirmation appear separately. Conducted totals include recorded completions and existing saved Completed statuses.");
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
       const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), awaitingCompletion: catalog.filter(item => item.status === "Awaiting completion").length, ...model.participationTotals(rows) };
-      if (totals.pending || rows.some(item => item.status === "Checked In")) limitation("Some student attendance records are still provisional.", true);
+      if (totals.unverifiedIdentities) limitation(
+        `${totals.unverifiedIdentities} registration records have no verified account UID. Affected unique-student totals are unavailable.`, true);
+      if (totals.pending || totals.checkedIn) limitation("Some student attendance records are still provisional.", true);
       const groups = Object.fromEntries(model.ACADEMIC_LEVELS.map(field => [field, model.participationGroups(rows, field)]));
       const details = rows.filter(row => scope[row.source + "Details"]).map(row => ({
         studentId: safeText(row.studentId, 75), name: safeText(row.fullName), source: row.source, college: safeText(row.college), program: safeText(row.program),
         yearLevel: safeText(row.yearLevel), section: safeText(row.section), activity: safeText(row.eventTitle),
-        registration: "Registered", timeIn: row.timeInAtMs, timeOut: row.timeOutAtMs, status: row.status,
+        registration: row.identityVerified ? "Registered" : "Registered · unverified UID", timeIn: row.timeInAtMs, timeOut: row.timeOutAtMs, status: row.status,
       }));
       if (details.length < rows.length) limitation("Individual attendance is restricted for part or all of this scope.");
       return { totals, groups, details, catalog, trend: trend.map(({ month, start: from, end: until }) => ({
@@ -254,7 +275,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const transitions = (logs || []).filter(row => ["Status updated", "Resolved"].includes(row.action))
         .map(row => ({ id: row.recordId, at: row.createdAtMs, to: row.status, from: row.previousStatus }));
       const balance = (from, until) => model.complaintBalance(rows, transitions, { start: from, end: until, cutoff: now, historyComplete: logs !== null });
-      const { totals, counts, rows: atCutoff } = balance(start, observedEnd);
+      const { totals, counts, rows: atCutoff, unverifiable } = balance(start, observedEnd);
       // The operational module computes a current snapshot from complaint documents.
       // Closed historical periods use reconstructed statuses only.
       if (totals.unknownHistory) limitation(current
@@ -272,6 +293,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       }
       if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
       return { totals, counts: metrics?.counts || counts, currentSummary,
+        unverifiable: scope.complaintDetails ? unverifiable : [],
         departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, department, status, received }) =>
           ({ id, department, status, received })) : [],
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...balance(from, until).totals })) };
@@ -391,7 +413,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
 
     const snapshot = JSON.parse(JSON.stringify(result));
     const key = digest([scopeHash, filter, start, end]);
-    const signature = digest({ ...snapshot, cutoff: null });
+    const signature = createHash("sha256")
+      .update(canonicalDataset({ ...snapshot, cutoff: null, generatedBy: null })).digest("hex");
     const canSave = canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
       enabled.complaints && enabled.council && scope.complaintExport && scope.internalGovernance)) &&
       (!enabled.complaints || scope.complaintExport);
@@ -402,7 +425,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (action === "preview") return { report: type === "general" ? { ...snapshot,
       ...(snapshot.participation ? { participation: { ...snapshot.participation, details: [] } } : {}),
       ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize,
-      reportStatus: changed ? "Revision Required" : previous?.finalized ? "Finalized" : "Preliminary" };
+      reportStatus: changed ? "Revision Required" : previous?.finalized ? previous.status || "Finalized" : "Preliminary" };
 
     if (!canSave) fail("failed-precondition", "There is no report available to generate for this scope.");
     if (signature !== data.signature) fail("failed-precondition", "The source data changed. Refresh the preview before generating a report.");
@@ -413,6 +436,17 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (changed && finalize && (typeof data.reason !== "string" || !data.reason.trim() || data.reason.length > 240))
       fail("invalid-argument", "Enter a short reason for the revision.");
     return db.runTransaction(async tx => {
+      const fresh = await history.context(tx, request, "reports.generate");
+      if (!admin) {
+        const currentProfile = (await tx.get(db.doc("users/" + actor))).data();
+        if (!fresh || ["assignmentId", "position", "administration", "department", "startsAtMs"]
+            .some(field => fresh[field] !== assignment[field]) ||
+            currentProfile.representedDepartment !== profile.representedDepartment ||
+            digest([...fresh.permissions].sort()) !== digest([...assignment.permissions].sort()) ||
+            digest([...permissionModel.effectiveOfficerPermissions(currentProfile, { legacyFullAccess: false })].sort()) !== digest([...permissions].sort())) {
+          fail("permission-denied", "Your reporting authorization changed. Refresh the report.");
+        }
+      }
       const saved = (await tx.get(manifest)).data();
       if (saved?.signature === signature && (saved.finalized || !finalize)) return { id: saved.id, unchanged: true };
       if (saved?.finalized && !finalize) fail("failed-precondition", "Finalize a revision to replace this report.");
@@ -423,7 +457,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const metadata = { key, type, start, end, cutoff, generatedAt: now, generatedBy: snapshot.generatedBy,
         status, version, reason: finalize && saved?.finalized ? data.reason.trim() : "" };
       tx.create(reports.doc(id), { scopeHash, generatedAt: now, metadata, report: snapshot });
-      tx.set(manifest, { id, signature, finalized: finalize, version });
+      tx.set(manifest, { id, signature, finalized: finalize, status, version });
       return { id, metadata };
     });
   };

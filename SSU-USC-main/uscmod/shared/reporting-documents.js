@@ -42,6 +42,11 @@ export async function writeNarrativePdf(PDFLib, narrative) {
   const { PDFDocument, StandardFonts, rgb } = PDFLib;
   const document = await PDFDocument.create();
   document.setTitle(narrative.title);
+  if (Number.isFinite(narrative.generatedAt)) {
+    const generatedAt = new Date(narrative.generatedAt);
+    document.setCreationDate(generatedAt);
+    document.setModificationDate(generatedAt);
+  }
   document.setAuthor("Samar State University · University Student Council");
   const regular = await document.embedFont(StandardFonts.TimesRoman);
   const bold = await document.embedFont(StandardFonts.TimesRomanBold);
