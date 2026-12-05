@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import { registerAnnouncementMedia } from '../../shared/announcement-media.mjs';
 import { attachSurveyButton } from '../../shared/survey-links.mjs';
 import { announcementExcerpt } from "../../shared/announcement-excerpt.mjs";
@@ -287,8 +288,12 @@ onSnapshot(
   (snapshot) => {
     announcements = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
     renderAnnouncements();
+    moduleLoaded("announcements");
   },
-  () => renderAnnouncements()
+  (error) => {
+    renderAnnouncements();
+    moduleLoaded("announcements", error);
+  }
 );
 
 feed?.addEventListener("click", (event) => {

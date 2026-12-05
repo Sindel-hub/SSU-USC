@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="../officer-tracklist/officer-tracklist.css" />
 <link rel="stylesheet" href="css/officer-management.css?v=officer-cleanup-1" />
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=flat-panels" />
+  <link rel="stylesheet" href="../../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../../shared/module-loading.js"></script>
 </head>
 <body class="officer-app-shell admin-officer-management-page">
     <div class="sidebar-backdrop" onclick="document.querySelector('.sidebar').classList.remove('mobile-open');this.classList.remove('active');document.getElementById('usersMenuButton').setAttribute('aria-expanded','false')"></div>
@@ -72,6 +74,8 @@
                     <button class="nav-btn logout-btn" type="button" onclick="logoutAdminOnly()"><span><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></span><span>Log Out</span></button>
                 </aside>
 <section class="main officer-management-workspace history-app" aria-label="Officer Management">
+      <div data-module-loader="assignments" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
 <h1 class="history-module-title">Officer Management</h1>
 <div class="history-toolbar">
   <nav class="history-links" aria-label="Module navigation"><a id="backLink" href="admin-dashboard.html">Back to dashboard</a></nav>

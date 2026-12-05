@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 
 import { auth, db } from "../../firebase/firebase-config.js";
 import { collection, doc, getDoc, onSnapshot, query, where } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-firestore.js";
@@ -457,7 +458,11 @@ function listenComplaints() {
   onSnapshot(complaintsQuery, snapshot => {
     state.complaints = snapshot.docs.map(doc => normalizeComplaintRecord({ id: doc.id, ...doc.data() })).sort((a,b) => (toDate(b.updatedAt || b.createdAt)?.getTime() || 0) - (toDate(a.updatedAt || a.createdAt)?.getTime() || 0));
     renderAll();
-  }, renderComplaintLoadError);
+    moduleLoaded("complaints");
+  }, error => {
+    renderComplaintLoadError(error);
+    moduleLoaded("complaints", error);
+  });
 }
 
 async function loadTracklistElectionContext() {

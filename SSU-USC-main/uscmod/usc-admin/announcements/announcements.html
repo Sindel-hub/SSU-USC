@@ -23,6 +23,8 @@
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="css/announcement-review.css?v=review-polish-1" />
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=flat-panels" />
+  <link rel="stylesheet" href="../../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../../shared/module-loading.js"></script>
 </head>
 
 <body class="officer-app-shell announcement-management-page">
@@ -143,6 +145,8 @@
                 </aside>
 
                 <section class="main">
+      <div data-module-loader="announcements" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
                     <section class="hero">
                         <div class="hero-left">
                             <div class="hero-title">

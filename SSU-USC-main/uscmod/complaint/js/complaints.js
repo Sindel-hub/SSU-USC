@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import { bindComplaintCategories, selectedComplaintCategory } from "../../shared/complaint-categories.js";
 import { auth, db } from "../../firebase/firebase-config.js";
 import {
@@ -420,4 +421,4 @@ complaintForm?.addEventListener("submit", async (event) => {
   }
 });
 
-ensureProtectedSession();
+if (ensureProtectedSession()) moduleLoaded("form");

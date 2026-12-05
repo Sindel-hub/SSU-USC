@@ -1,3 +1,4 @@
+import { moduleLoaded } from "./module-loading.js";
 import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { listenAttendanceChanges } from "./attendance-updates.js";
 import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
@@ -25,9 +26,11 @@ async function loadParticipationOverview() {
       if (counter) counter.textContent = `${attended} / ${registered}`;
     }
     stats.innerHTML = participationStatCards(rows);
-  } catch {
+    moduleLoaded("participation");
+  } catch (error) {
     for (const [, counter] of cards) if (counter) counter.textContent = "— / —";
     stats.textContent = "Participation summary unavailable.";
+    moduleLoaded("participation", error);
   } finally {
     overviewLoading = false;
   }
@@ -36,6 +39,7 @@ if (authorized === true && auth.currentUser) {
   void loadParticipationOverview();
   setInterval(loadParticipationOverview, 30000);
   listenAttendanceChanges(loadParticipationOverview);
+  document.addEventListener("visibilitychange", loadParticipationOverview);
   document.addEventListener("visibilitychange", loadParticipationOverview);
   try {
     const uid = auth.currentUser.uid;

@@ -1,3 +1,4 @@
+import { createModuleLoader } from "../../../shared/module-loading.js";
 import { hasOfficerPermission } from "./officer-rbac.js?v=combined-activities-1";
 
 const modes = {
@@ -38,7 +39,8 @@ function prepareView(page, mode) {
     navigation.append(link);
   }
   root.querySelector(".event-workspace-header").append(navigation);
-  return { root, portal };
+  const loader = createModuleLoader(root.querySelector("[data-activity-loader]"));
+  return { root, portal, loader };
 }
 
 const initialMode = modeFor(new URL(location.href));
@@ -92,10 +94,6 @@ let active = initial;
 let revision = 0;
 let currentMode = initialMode;
 let currentUrl = location.href;
-const status = document.createElement("p");
-status.className = "activity-mode-status";
-status.setAttribute("role", "status");
-initial.root.before(status);
 
 function updateNavigation(mode) {
   currentMode = mode;
@@ -104,7 +102,7 @@ function updateNavigation(mode) {
   document.dispatchEvent(new Event("usc-activity-mode-change"));
 }
 
-async function showMode(url, navigation = "push") {
+async function showMode(url, navigation = "push", reload = false) {
   const mode = url.searchParams.get("mode") === "last" ? chooseMode() : modeFor(url);
   if (!mode) return;
   const resolvedUrl = new URL(url);
@@ -113,11 +111,14 @@ async function showMode(url, navigation = "push") {
     resolvedUrl.searchParams.delete("mode");
   }
   const request = ++revision;
-  if (mode === currentMode && active.controller && resolvedUrl.href === currentUrl) {
-    status.textContent = "";
+  const retry = () => {
+    void showMode(resolvedUrl, navigation, true);
+  };
+  if (mode === currentMode && active.controller && resolvedUrl.href === currentUrl && !reload && active.ready) {
+    active.loader.finish();
     return;
   }
-  status.textContent = "";
+  active.loader.start(retry);
   try {
     const [view, module] = await Promise.all([getView(mode), modes[mode].load()]);
     if (request !== revision) return;
@@ -126,11 +127,13 @@ async function showMode(url, navigation = "push") {
       document.querySelectorAll(".officer-activity-dialogs dialog[open], dialog.ma-modal[open]")
         .forEach((dialog) => dialog.close());
       active.controller?.suspend();
+      active.loader.finish();
       active.styles.forEach((style) => { style.media = "not all"; });
       view.styles.forEach((style) => { style.media = "all"; });
       active.root.replaceWith(view.root);
       active.portal.replaceWith(view.portal);
       active = view;
+      active.loader.start(retry);
       document.body.classList.toggle("event-management-page", mode === "events");
       document.body.classList.toggle("program-management-page", mode === "programs");
     }
@@ -141,9 +144,19 @@ async function showMode(url, navigation = "push") {
     currentUrl = resolvedUrl.href;
     updateNavigation(mode);
     active.controller ??= module.mountActivityWorkspace(active.root, active.portal);
-    active.controller.resume();
-    if (navigation === "push")
-      active.root.querySelector('[data-activity-mode][aria-current="page"]')?.focus({ preventScroll: true });
+    if (reload) active.controller.suspend();
+    active.ready = false;
+    active.controller.resume((error) => {
+      if (request !== revision || active.ready) return;
+      active.ready = !error;
+      if (error) {
+        active.loader.fail();
+        return;
+      }
+      active.loader.finish();
+      if (navigation === "push")
+        active.root.querySelector('[data-activity-mode][aria-current="page"]')?.focus({ preventScroll: true });
+    });
   } catch (error) {
     if (request !== revision) return;
     if (navigation === "pop") {
@@ -151,7 +164,7 @@ async function showMode(url, navigation = "push") {
       return;
     }
     console.error(error);
-    status.textContent = "Unable to open this activity mode. Try again.";
+    active.loader.fail();
   }
 }
 

@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=centered-title-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
@@ -439,7 +440,11 @@ function bindAnnouncements(){ onSnapshot(collection(db,"announcements"), snap =>
   state.announcementIndex = Math.max(0, state.announcements.findIndex(item => item.id === currentId));
   setText("[data-overview-announcement-count]",state.announcements.length);
   renderBulletin();
-},()=>renderBulletin()); }
+  moduleLoaded("announcements");
+}, error => {
+  renderBulletin();
+  moduleLoaded("announcements", error);
+}); }
 
 let calendarOffset = 0;
 function renderCalendar(){
@@ -493,9 +498,9 @@ function renderPrograms(){
   if (host) host.innerHTML=overviewRecordRows(state.programs,registrationCounts("programs"),'programs');
 }
 
-function bindEvents(){ onSnapshot(collection(db,"events"), snap => { state.feeds.events=true;state.events=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.events.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-events]",upcomingCount); renderEvents(); renderEventParticipationAnalytics(); void refreshRegistrationTotals(); },()=>{state.feeds.events="error";state.events=[];setText("[data-overview-upcoming-events]",0);renderEvents();renderEventParticipationAnalytics();}); }
+function bindEvents(){ onSnapshot(collection(db,"events"), snap => { state.feeds.events=true;state.events=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.events.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-events]",upcomingCount); renderEvents(); renderEventParticipationAnalytics(); void refreshRegistrationTotals(); moduleLoaded("events"); },error=>{state.feeds.events="error";state.events=[];setText("[data-overview-upcoming-events]",0);renderEvents();renderEventParticipationAnalytics();moduleLoaded("events", error);}); }
 
-function bindPrograms(){ onSnapshot(collection(db,"programs"), snap => { state.feeds.programs=true;state.programs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.programs.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-programs]",upcomingCount); renderPrograms(); renderProgramParticipationAnalytics(); void refreshRegistrationTotals(); },()=>{state.feeds.programs="error";state.programs=[];setText("[data-overview-upcoming-programs]",0);renderPrograms();renderProgramParticipationAnalytics();}); }
+function bindPrograms(){ onSnapshot(collection(db,"programs"), snap => { state.feeds.programs=true;state.programs=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(getEventDate(a)?.getTime()||Infinity)-(getEventDate(b)?.getTime()||Infinity)); const today=new Date();today.setHours(0,0,0,0);const upcomingCount=state.programs.filter(e=>{const d=getEventDate(e);return d&&d>=today;}).length; setText("[data-overview-upcoming-programs]",upcomingCount); renderPrograms(); renderProgramParticipationAnalytics(); void refreshRegistrationTotals(); moduleLoaded("programs"); },error=>{state.feeds.programs="error";state.programs=[];setText("[data-overview-upcoming-programs]",0);renderPrograms();renderProgramParticipationAnalytics();moduleLoaded("programs", error);}); }
 
 function renderStudentSignInAnalytics(errorMessage = '') {
   const summary = summarizeStudentSignIns(state.signInStats);

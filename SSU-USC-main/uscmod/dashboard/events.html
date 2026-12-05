@@ -22,6 +22,8 @@
 <link rel="stylesheet" href="../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../usc-admin/shared/css/officer-mobile-navigation.css?v=admin-drawer-1" />
 <link rel="stylesheet" href="css/mobile-toolbar.css?v=shared-modules-1" />
+  <link rel="stylesheet" href="../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../shared/module-loading.js"></script>
 </head>
 <body class="student-app-shell events-module-shell">
 <div class="events-viewport-shell">
@@ -71,6 +73,8 @@
     </div>
 
     <main class="student-page-main events-page-main" id="eventsPageMain" tabindex="0" aria-label="Events and programs content">
+      <div data-module-loader="events programs" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
       <div class="events-snap-viewport" id="eventsSnapViewport">
         <div class="events-snap-track" id="eventsSnapTrack">
           <!-- Section 1: full-bleed event highlight -->

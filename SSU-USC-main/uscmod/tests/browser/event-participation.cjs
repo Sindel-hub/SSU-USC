@@ -230,6 +230,7 @@ const server = http.createServer(async (req, res) => {
       Object.assign(activity, {
         eventDate: "2025-01-01",
         timeOutClosesAtMs: f.now - 1000,
+        completedAtMs: f.now - 500,
         timeInClosesAtMs: f.now - 2000,
       });
       for (let index = 1; index < count; index++) {
@@ -327,7 +328,10 @@ const server = http.createServer(async (req, res) => {
     }, { times: 1 });
     await page.locator('[data-activity-mode="programs"]').click();
     await requested;
-    await page.locator('[data-activity-mode="events"]').click();
+    await page.locator('main > .main > [data-module-loader]').getByText("Loading module…").waitFor();
+    assert.equal(await page.locator(".top-nav").isVisible(), true);
+    assert.equal(await page.locator(".event-workspace-header").isVisible(), false);
+    await page.locator(".sidebar [data-activity-home]").click();
     releaseAlternate();
     await page.waitForFunction(() =>
       Array.from(document.styleSheets).some((sheet) => sheet.href?.includes("/programs/css/programs-modern.css")));
@@ -419,6 +423,18 @@ const server = http.createServer(async (req, res) => {
       assert.equal(f.records.get(path).officerArchived, true);
     }
     await page.close();
+
+    const retryPage = await getPage("events");
+    await retryPage.route("**/usc-admin/programs/programs.html",
+      route => route.fulfill({ status: 503, body: "Synthetic workspace failure" }), { times: 1 });
+    await retryPage.locator('[data-activity-mode="programs"]').click();
+    const retryPanel = retryPage.locator('main > .main > [data-module-loader]');
+    await retryPanel.getByText("This module could not load.").waitFor();
+    assert.equal(await retryPage.locator(".top-nav").isVisible(), true);
+    await retryPage.locator(".sidebar [data-activity-home]").click({ trial: true });
+    await retryPanel.getByRole("button", { name: "Reload module" }).click();
+    await assertMode(retryPage, fixtures[1]);
+    await retryPage.close();
 
     for (const [position, allowed] of [
       ["President", ["events.manage", "programs.manage", "reports.generate"]],

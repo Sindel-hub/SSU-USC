@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import {showRegistrationSuccess} from '../../shared/registration-success.js';
 import {hostedManagementCall} from "../../shared/hosted-management-client.js";
 import {registrationState as eventRegistrationState} from "../../shared/event-participation-model.mjs?v=audience-1";
@@ -603,11 +604,13 @@ function bindSourceFeed(collectionName, sourceType) {
         sourceType
       })).filter(row => !row.officerArchived);
       rebuildMergedFeed();
+      moduleLoaded(collectionName);
     },
     (error) => {
       console.error(`Unable to load student ${collectionName}:`, error);
       sourceFeeds[collectionName] = [];
       rebuildMergedFeed();
+      moduleLoaded(collectionName, error);
     }
   );
 }

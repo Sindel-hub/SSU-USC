@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 import { studentRecordCall as call } from '../../../shared/student-records-client.js';
 import { parseStudentCsv, readStudentWorkbook } from '../../../shared/student-import-file.mjs';
 import { escapeHtml as e } from '../../../shared/needs-assessment-client.js';
@@ -148,4 +149,5 @@ $('recordStandingForm').onsubmit=event=>{event.preventDefault();run(async()=>{
  $('studentDetailStatus').textContent='Student status saved.';
  await list();
 });};
-$('studentListSummary').textContent='Open the directory to load student records.';
+$("studentListSummary").textContent = "Open the directory to load student records.";
+moduleLoaded("directory");

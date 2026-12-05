@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import { surveyCall, surveyLink, escapeHtml as e } from '../../shared/needs-assessment-client.js';
 import { summarize, csv, summaryRows } from '../../shared/needs-assessment-report.mjs';
 import { SSU_PROGRAMS } from '../student-registration/js/ssu-programs.js';
@@ -241,4 +242,10 @@ $('naRefresh').onclick=()=>run(()=>refresh());$('naMore').onclick=()=>run(()=>re
 $('naDepartmentFilter').onchange=updateReport;$('naPrint').onclick=()=>window.print();
 $('naExportSummary').onclick=()=>download(summaryRows(report),'needs-assessment-summary.csv');
 $('naExportResponses').onclick=()=>{const d=$('naDepartmentFilter').value;download([['Department','Submitted',...reportSurvey.questions.map(q=>q.label)],...responses.filter(r=>!d||r.department===d).map(r=>[r.department,new Date(r.submittedAt).toISOString(),...reportSurvey.questions.map(q=>Array.isArray(r.answers[q.id])?r.answers[q.id].join('; '):(typeof r.answers[q.id] === 'object' ? JSON.stringify(r.answers[q.id]) : r.answers[q.id]??''))])],'needs-assessment-responses.csv');};
-await run(()=>refresh());
+try {
+  await refresh();
+  moduleLoaded("surveys");
+} catch (error) {
+  message(error.message, true);
+  moduleLoaded("surveys", error);
+}

@@ -1,3 +1,4 @@
+import { moduleLoaded } from "./module-loading.js";
 import { permissionDefinition } from './officer-permissions.js';
 import { hostedManagementCall as call } from './hosted-management-client.js';
 
@@ -263,7 +264,16 @@ $('downloadRecord').addEventListener('click', () => {
   const url = URL.createObjectURL(new Blob([JSON.stringify(state.record, null, 2)], { type: 'application/json' }));
   const link = node('a'); link.href = url; link.download = `usc-officer-record-${state.record.id}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-await run(null, async () => { await loadAssignments(); status('Authorized assignments loaded. Select a term to review its tracklist.'); });
+await run(null, async () => {
+  try {
+    await loadAssignments();
+    status('Authorized assignments loaded. Select a term to review its tracklist.');
+    moduleLoaded("assignments");
+  } catch (error) {
+    moduleLoaded("assignments", error);
+    throw error;
+  }
+});
 
 if (admin) {
   const studentId = new URLSearchParams(location.search).get('studentId');

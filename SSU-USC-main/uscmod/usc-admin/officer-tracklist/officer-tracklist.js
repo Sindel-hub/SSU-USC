@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 
 const host = document.querySelector('[data-officer-activity]');
@@ -96,6 +97,7 @@ function initialize(host) {
         );
         list.append(item);
       }
+      moduleLoaded("activities");
       cursor = result.next;
       more.hidden = !cursor;
       status.textContent = list.children.length ? (Object.values(activeFilters).some(Boolean) ? 'Showing '+list.children.length+' matching activit'+(list.children.length===1?'y':'ies')+(cursor?' · more available':'') : '') : 'No matching activities found.';
@@ -103,6 +105,7 @@ function initialize(host) {
       if (number !== requestNumber) return;
       more.hidden = !append;
       status.textContent = error.message;
+      moduleLoaded("activities", error);
     } finally { if(number === requestNumber) more.disabled = false; }
   }
 

@@ -177,6 +177,17 @@ async function run() {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(origin + "/usc-admin/reports-analytics/reports-analytics.html");
+    const loader = page.locator(".reports-workspace > [data-module-loader]");
+    assert(await loader.isVisible());
+    assert(await page.locator(".top-nav").isVisible());
+    assert(await page.locator(".officer-module-nav").getByRole("link", { name: "Dashboard", exact: true }).isVisible());
+    assert(!await page.locator(".reports-tabs").isVisible());
+    const toolbar = await page.locator(".top-nav").boundingBox();
+    const loadingPanel = await loader.boundingBox();
+    assert(loadingPanel.y >= toolbar.y + toolbar.height);
+    if (process.env.SSU_REPORTS_CAPTURE_DIR) await page.screenshot({
+      path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR, "module-loading.png"),
+    });
     assert(!await page.getByLabel("Activity type").isVisible());
     assert(!await page.getByLabel("Complaint status").isVisible());
     assert(!await page.getByLabel("Reporting period").isVisible());
@@ -348,6 +359,20 @@ async function run() {
     assert(mobileDonut.width > 0 && mobileDonut.width <= 90 && mobileDonut.height === mobileDonut.width);
     await capture("mobile-complaints", true);
     assert(reports.includes("save") && reports.includes("download"));
+    await page.setViewportSize({ width: 1440, height: 920 });
+    failure = true;
+    await page.reload();
+    await page.evaluate(() => globalThis.finishReportAuth(true));
+    await loader.getByRole("button", { name: "Reload module" }).waitFor();
+    assert(await page.locator(".top-nav").isVisible());
+    await page.locator(".officer-module-nav").getByRole("link", { name: "Dashboard", exact: true }).click({ trial: true });
+    await capture("module-loading-error");
+    failure = false;
+    await loader.getByRole("button", { name: "Reload module" }).click();
+    await page.waitForFunction(() => typeof globalThis.finishReportAuth === "function");
+    await page.evaluate(() => globalThis.finishReportAuth(true));
+    await page.getByRole("heading", { name: "Key performance indicators", exact: true }).waitFor();
+    assert(await loader.isHidden());
     assert.deepEqual(errors, []);
     console.log("PASS all five views, chart drilldowns, historical gaps, filters, export, revision, and responsive layout.");
   } finally {

@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="css/tracklist-participation.css?v=tracker-headings-1" />
 <script src="../vendor/qr/qrcode.js"></script><link rel="stylesheet" href="../usc-admin/shared/css/officer-mobile-navigation.css?v=admin-drawer-1" />
 <link rel="stylesheet" href="css/mobile-toolbar.css?v=shared-modules-1" />
+  <link rel="stylesheet" href="../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../shared/module-loading.js"></script>
 </head>
 <body class="student-app-shell">
   <header class="dashboard-header">
@@ -74,6 +76,8 @@
       </div>
 
       <main class="student-page-main tracklist-page-main">
+      <div data-module-loader="complaints participation" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
         <section class="tracklist-surface">
           <section class="track-overview-banner">
             <div class="track-hero-top">
