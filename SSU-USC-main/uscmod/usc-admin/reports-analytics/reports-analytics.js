@@ -23,7 +23,7 @@ function displayMetrics(parent, metrics, names = {}) {
   for (const [key, value] of Object.entries(metrics)) {
     if (value && typeof value === "object") continue;
     const item = element("div", null, "reports-metric");
-    item.append(element("span", names[key] || label(key)), element("strong", ["rate", "verifiedResolutionRate", "officerAttendance"].includes(key) ? percent(value) : count(value)));
+    item.append(element("span", names[key] || label(key)), element("strong", ["rate", "checkInRate", "verifiedResolutionRate", "officerAttendance"].includes(key) ? percent(value) : count(value)));
     layout.append(item);
   }
   parent.append(layout);
@@ -250,10 +250,10 @@ function initialize() {
     if (general) {
       const overview = element("div", null, "reports-overview");
       const headlines = {};
-      if (p) Object.assign(headlines, { conducted: p.totals.events + p.totals.programs, rate: p.totals.rate });
+      if (p) Object.assign(headlines, { conducted: p.totals.events + p.totals.programs, checkInRate: p.totals.checkInRate, rate: p.totals.rate });
       if (c) headlines.received = c.totals.received;
       if (g?.totals.attendance) headlines.officerAttendance = g.totals.attendance.rate;
-      displayMetrics(overview, headlines, { conducted: "Activities conducted", rate: "Student attendance rate",
+      displayMetrics(overview, headlines, { conducted: "Activities conducted", checkInRate: "Check-in Attendance Rate", rate: "Completed Attendance Rate",
         received: "New complaints", officerAttendance: "Officer attendance rate" });
       if (Object.keys(headlines).length) content.append(overview);
     }
@@ -267,8 +267,8 @@ function initialize() {
       const node = panel("Events & Participation");
       node.classList.add("reports-participation");
       const names = { events: "Events conducted", programs: "Programs conducted", awaitingCompletion: "Awaiting officer confirmation",
-        scheduleCompleted: "Completed by schedule only", rate: "Completed attendance rate" };
-      if (!general) compactMetrics(node, p.totals, ["events", "programs", "registered", "rate"], names);
+        scheduleCompleted: "Completed by schedule only", checkIns: "Valid check-ins", checkInRate: "Check-in Attendance Rate", rate: "Completed Attendance Rate" };
+      if (!general) compactMetrics(node, p.totals, ["events", "programs", "registered", "checkInRate", "rate"], names);
       const level = lastFilters.yearLevel ? "section" : lastFilters.program ? "yearLevel" : lastFilters.college ? "program" : "college";
       if (general) chart(node, "Participation by month", p.trend.length ? p.trend : [{ month: date(report.start).slice(0, 7), ...p.totals }],
         { keys: ["registered", "completed"], columns: true, name: row => row.month });
@@ -290,7 +290,8 @@ function initialize() {
       }
       if (!general && p.trend.length > 1) {
         chart(node, "Monthly activities", p.trend, { keys: ["events", "programs"], columns: true, name: row => row.month });
-        chart(node, "Monthly completed attendance rate", p.trend, { keys: ["rate"], asRate: true, name: row => row.month });
+        chart(node, "Monthly Check-in Attendance Rate", p.trend, { keys: ["checkInRate"], asRate: true, name: row => row.month });
+        chart(node, "Monthly Completed Attendance Rate", p.trend, { keys: ["rate"], asRate: true, name: row => row.month });
       }
       panels.append(node);
     }
@@ -306,6 +307,11 @@ function initialize() {
         complaintMetrics.unassigned = c.currentSummary.unassigned;
       }
       displayMetrics(balances, complaintMetrics, { opening: "Beginning unresolved", ending: "Ending unresolved" });
+      if (c.unverifiable?.length) {
+        balances.append(element("h3", "Cases with incomplete status history"));
+        table(balances, ["Record", "Department", "Received"], c.unverifiable.map(row =>
+          [row.id, row.department, time(row.received)]));
+      }
       if (!general) {
         const byDepartment = new Map();
         for (const row of c.departments) byDepartment.set(row.department, (byDepartment.get(row.department) || 0) + row.count);

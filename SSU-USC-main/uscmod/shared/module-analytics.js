@@ -67,7 +67,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     eventId: id,
     phase: "registrations",
   });
-  const registrationKey = (row) => row.studentUid || row.uid;
+  const registrationKey = (row) => row.recordKey || row.studentUid || row.uid;
   const refreshInterval = 15000;
 
   function stopRefreshing() {
@@ -238,7 +238,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         const department = departmentStyle(g.value);
         const label = departmentComparison ? department.name : g.label;
         const shortLabel = departmentComparison ? department.abbreviation : g.label;
-        const description = `${label}. ${g.registered} registered, ${g.attended} attended, ${percentage(g.attendanceRate)} attendance.`;
+        const description = `${label}. ${g.registered} registered, ${g.attended} attended, Check-in Attendance Rate: ${percentage(g.attendanceRate)}.`;
         const color = departmentComparison ? department.color : "#337dd4";
         const values = departmentComparison ? [g.registered, g.attended] : [g.attendanceRate];
         const columns = values
@@ -323,17 +323,18 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         : `<button type="button" data-crumb="${key}">${esc(label)}</button><span aria-hidden="true">›</span>`).join("")}</nav>
       ${scope.length ? '<button type="button" data-reset>Reset Charts</button>' : ""}
       </div>
-      <div class="ma-summary">${metrics.map(([label, count], index) => `<article><span>${label}</span><strong>${count}</strong>${index === 1 ? `<small>${percentage(summary.attendanceRate)} attendance</small>` : ""}</article>`).join("")}</div>
+      <div class="ma-summary">${metrics.map(([label, count], index) => `<article><span>${label}</span><strong>${count}</strong>${index === 1 ? `<small>Check-in Attendance Rate: ${percentage(summary.attendanceRate)}</small><small>Completed Attendance Rate: ${percentage(summary.completedAttendanceRate)}</small>` : ""}</article>`).join("")}</div>
       <div class="ma-grid ma-reference-grid">
         <section><h3>Department Analytics</h3><select data-department aria-label="Chart department"><option value="">All Departments</option>${departments.map((group) => `<option value="${esc(group.value)}" ${chartScope.college === group.value ? "selected" : ""}>${esc(group.label)}</option>`).join("")}</select>${comparisonBars(departments, "college", chartScope.college)}</section>
         <section><h3>Program Analytics</h3><small>Share of registrations</small>${programPie(breakdown(collegeRows, "program", event, now))}</section>
-        <section class="ma-wide"><h3>Year Level Analytics</h3><small>Attendance rate by year level</small>${comparisonBars(scopedYears, "year", chartScope.year)}</section>
+        <section class="ma-wide"><h3>Year Level Analytics</h3><small>Check-in Attendance Rate by year level</small>${comparisonBars(scopedYears, "year", chartScope.year)}</section>
         ${showSections ? `<section class="ma-wide"><h3>Sections</h3>${sectionBars(selected)}</section>` : ""}
       </div>`;
   }
 
   function render() {
     dialog.innerHTML = `<div class="ma-charts"></div>
+      ${rows.some(row => row.identityVerified === false) ? "<p>Some registrations have no verified account UID. Affected unique-student totals are unavailable.</p>" : ""}
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
       ${canGenerate() ? `<footer><small>Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>` : ""}`;
     renderCharts();

@@ -127,6 +127,15 @@ function participationFixture() {
     status: "Published",
     ...schedule,
   });
+  function enableReportingAssignment() {
+    const profile = f.records.get("users/operator");
+    profile.officePosition ||= "President";
+    profile.officerAssignmentId = "reporting-operator";
+    f.records.set("officer_assignments/reporting-operator", {
+      officerUid: "operator", position: profile.officePosition, startsAtMs: f.now - 1000,
+      status: "active", termPolicy: "until-turnover", permissions: [...profile.officerPermissions],
+    });
+  }
   const h = createEventParticipationHandlers({
     db: f.db,
     ...f.authorization,
@@ -139,6 +148,7 @@ function participationFixture() {
   return Object.assign(f, {
     h,
     req,
+    enableReportingAssignment,
     schedule,
     register: (uid) => h.participationRegister(req(uid)),
     lookup: (payload, mode = "in", uid = "operator") =>

@@ -42,6 +42,8 @@ test(
         fullName: "Synthetic operator",
         accountStatus: "approved",
         isActive: true,
+        officePosition: "President",
+        officerAssignmentId: "reporting-operator",
         officerPermissionSource: "custom",
         officerPermissions: [
           "reports.generate",
@@ -50,6 +52,12 @@ test(
           "complaints.review",
           "complaints.report",
         ],
+      });
+      const profile = (await db.doc("users/reporting-operator").get()).data();
+      await db.doc("officer_assignments/reporting-operator").set({
+        officerUid: "reporting-operator", position: profile.officePosition,
+        status: "active", startsAtMs: clock() - 1000, termPolicy: "until-turnover",
+        permissions: profile.officerPermissions,
       });
       const batch = db.batch();
       for (let i = 0; i < 205; i++)

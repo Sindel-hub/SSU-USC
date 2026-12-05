@@ -5,7 +5,15 @@ import { getFirestore, Query, Timestamp } from "firebase-admin/firestore";
 import { createAuthorization } from "../server/authorization.cjs";
 import { createOfficerHistory } from "../server/officer-history.cjs";
 import { createConsolidatedReportingHandler } from "../server/consolidated-reporting.cjs";
+import { createGovernanceHandlers } from "../server/governance.cjs";
 import { createOfficerModuleHandlers } from "../server/officer-modules.cjs";
+import { createRequire } from "node:module";
+import { createHash } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createManagementHTTPHandler } from "../server/http.cjs";
+import { writeNarrativePdf } from "../shared/reporting-documents.js";
+import { consolidatedNarrative, consolidatedWorkbook } from "../shared/consolidated-reporting-export.mjs";
 import { midnight } from "../shared/consolidated-reporting-model.mjs";
 
 test("centralized reports enforce scope, combine activity sources and preserve immutable revisions", {
@@ -31,15 +39,46 @@ test("centralized reports enforce scope, combine activity sources and preserve i
   const { requireActiveRole } = createAuthorization({ db, clock });
   const history = createOfficerHistory({ db, clock });
   const { officerModuleAction } = createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp, clock });
+  const { governanceAction } = createGovernanceHandlers({ db, history, requireActiveRole, clock });
   const handle = createConsolidatedReportingHandler({ db, history, requireActiveRole, clock });
   const id = String(Date.now());
   const admin = "admin-" + id;
   const president = "president-" + id;
+  const noAssignment = "unassigned-" + id, expired = "expired-" + id, student = "student-" + id;
+  const evidenceUsers = new Map();
+  const permissionEvidence = [];
   const december = midnight("2026-12-01");
   const pio = "pio-" + id;
   const rep = "rep-" + id;
   const term = "2026-2027";
   const call = (data, uid = admin, role = "admin") => handle({ auth: { uid, token: { role, email_verified: true } }, data });
+  const endpoint = createManagementHTTPHandler({
+    hosted: false, log() {},
+    getRuntime: () => ({
+      settings: { allowedOrigins: new Set() },
+      handlers: { consolidatedReport: handle },
+      verifyIdToken: async token => {
+        const identity = evidenceUsers.get(token);
+        if (!identity) throw new Error("Unknown test identity");
+        return identity;
+      },
+    }),
+  });
+  async function httpRequest(account, data, expected) {
+    const { uid, role, label, assignment } = account;
+    evidenceUsers.set(uid, { uid, role, email_verified: true });
+    const response = { setHeader() {}, end(value) { this.body = JSON.parse(value); } };
+    await endpoint({ method: "POST", headers: { "content-type": "application/json", authorization: "Bearer " + uid },
+      body: { action: "consolidatedReport", data } }, response);
+    assert.equal(response.statusCode, expected, JSON.stringify(response.body.error));
+    if (expected !== 200) assert.deepEqual(Object.keys(response.body), ["error"]);
+    permissionEvidence.push({ role: label, assignment, operation: data.finalize ? "finalize or revise" : data.action,
+      expected, status: response.statusCode, returnedData: Boolean(response.body.data), sensitive: Boolean(
+        response.body.data?.report?.participation?.details?.length || response.body.data?.report?.complaints?.details?.length ||
+        response.body.data?.report?.council?.meetings?.length), result: "Pass" });
+    return response.body.data;
+  }
+  const presidentAccount = { uid: president, role: "officer", label: "President", assignment: "Active" };
   const event = { title: "Synthetic Event", eventDate: "2026-11-20", status: "Completed", completedAtMs: date + 100, timeOutClosesAtMs: date + 1000 };
   try {
     const batch = db.batch();
@@ -49,6 +88,18 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       officerAssignmentId:president, officerPermissionSource:"custom", officerPermissions:presidentPermissions });
     batch.set(db.doc("officer_assignments/" + president), { officerUid:president, status:"active", termPolicy:"until-turnover",
       startsAtMs:midnight("2026-08-01"), administration:term, position:"President", officerName:"Synthetic President", department:"", permissions:presidentPermissions });
+    for (const [uid, assignmentId] of [[noAssignment, null], [expired, expired]]) {
+      batch.set(db.doc("users/" + uid), { role:"officer", accountStatus:"approved", isActive:true, officePosition:"President",
+        officerAssignmentId:assignmentId, officerPermissionSource:"custom", officerPermissions:presidentPermissions });
+    }
+    batch.set(db.doc("officer_assignments/" + expired), { officerUid:expired, status:"completed",
+      actualEndsAtMs:december, startsAtMs:date - 10000, administration:term, position:"President", permissions:presidentPermissions });
+    batch.set(db.doc("users/" + student), { role:"student", accountStatus:"approved", isActive:true });
+    batch.set(db.doc("users/student"), { role:"student", accountStatus:"approved", isActive:true });
+    batch.set(db.doc("governance_meetings/nov-" + id), { term, status:"approved", title:"November test meeting", date:"2026-11-20",
+      startsAtMs:date + 28800000, approvedAtMs:date + 36000000,
+      roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
+        assignmentId:"assignment-" + i, name:"Test officer " + i, status, includedInAttendance:true })) });
     batch.set(db.doc("governance_meetings/" + id), { term, status:"approved", title:"Test Council Meeting", date:"2026-12-01",
       startsAtMs:december + 28800000, approvedAtMs:december + 36000000,
       roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
@@ -68,10 +119,20 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       batch.set(db.doc(source + "/" + id + "/registrations/student"), { registeredAtMs: date - 100,
         timeInAtMs: date, timeOutAtMs: date + 50, academicSnapshot: { studentId:"0001", college:"CAS", fullName:"Synthetic Student" } });
     }
+    batch.set(db.doc("events/" + id + "/registrations/duplicate-" + id), { studentUid:"student",
+      registeredAtMs:date - 100, timeInAtMs:date, timeOutAtMs:date + 50 });
+    batch.set(db.doc("programs/" + id + "/registrations/legacy-copy-" + id), { uid:"student",
+      registeredAtMs:date - 100, timeInAtMs:date, timeOutAtMs:date + 50 });
+    batch.set(db.doc("events/" + id + "/registrations/check-in-" + id), { studentUid:"another-student",
+      schemaVersion:1, registeredAtMs:date - 100, timeInAtMs:date });
+    batch.set(db.doc("programs/" + id + "/registrations/absent-" + id), { studentUid:"another-student",
+      schemaVersion:1, registeredAtMs:date - 100 });
     batch.set(db.doc("events/private-" + id), { title:"Confidential draft", status:"Draft", eventDate:"2026-11-20" });
-    batch.set(db.doc("complaints/" + id), { status:"Submitted", studentDepartment:"CAS", createdAt:Timestamp.fromMillis(date),
+    batch.set(db.doc("complaints/" + id), { status:"Resolved", updatedAt:Timestamp.fromMillis(december + 750), studentDepartment:"CAS", createdAt:Timestamp.fromMillis(date),
       description:"Confidential case", studentId:"private-id" });
-    batch.set(db.doc("governance_records/accomplishment-" + id), { status:"approved", kind:"council",
+    batch.set(db.doc("officer_records/resolution-" + id), { module:"Complaints", action:"Resolved", recordId:id,
+      status:"Resolved", previousStatus:"Submitted", createdAtMs:december + 750 });
+    batch.set(db.doc("governance_records/accomplishment-" + id), { term, status:"approved", kind:"council",
       title:"Verified outcome", date:"2026-11-20", approvedAtMs:midnight("2026-12-02") });
     batch.set(db.doc("needs_assessment_surveys/" + id), { title:"Closed survey", status:"closed", responseCount:12 });
     batch.set(db.doc("needs_assessment_surveys/scheduled-" + id), { title:"Scheduled close only", status:"published", closesAt:date });
@@ -85,7 +146,9 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const filters = { type:"general", month:"2026-11" };
     const preview = await call({ action:"preview", filters });
     assert.equal(preview.report.participation.totals.completed, 2);
-    assert.equal(preview.report.participation.totals.uniqueAttending, 1);
+    assert.equal(preview.report.participation.totals.uniqueAttending, 2);
+    assert.equal(preview.report.participation.totals.registered, 4);
+    assert.equal(preview.report.complaints.totals.ending, 2);
     assert.equal(preview.report.council.totals.council, 1);
     assert.deepEqual(preview.report.council.surveys, [{ title:"Closed survey", date, basis:"Recorded close", responses:12 }]);
     assert(!JSON.stringify(preview).includes("Confidential"));
@@ -109,7 +172,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(live.council.totals.attendance.attended, 2);
     assert.equal(live.council.totals.attendance.rate.toFixed(2), "66.67");
     assert.equal(live.complaints.currentSummary.total, 3);
-    assert.equal(live.complaints.counts.Resolved, 1);
+    assert.equal(live.complaints.counts.Resolved, 2);
     assert.equal(live.complaints.totals.ending, null);
     assert(indexFailures > 0);
     await officerModuleAction({ auth:{ uid:president, token:{ role:"officer" } }, data:{
@@ -129,23 +192,125 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(partial.report.council.totals.attendance.attended, 2);
     assert.equal(partial.report.council.totals.surveys, null);
     failAudit = false;
-    assert(preview.canFinalize, preview.report.limits.join("; "));
-    const saved = await call({ action:"save", filters, signature:preview.signature, finalize:true });
+    const adminAccount = { uid: admin, role: "admin", label: "System Administrator", assignment: "Not applicable" };
+    await httpRequest(adminAccount, { action:"preview", filters }, 200);
+    const legacy = db.doc("events/" + id + "/registrations/unverified-legacy");
+    await legacy.set({ registeredAtMs: date - 1, timeInAtMs: date, timeOutAtMs: date + 200 });
+    const incomplete = await httpRequest(presidentAccount, { action:"preview", filters }, 200);
+    assert.equal(incomplete.report.participation.totals.unverifiedIdentities, 1);
+    assert.equal(incomplete.report.participation.totals.uniqueRegistered, null);
+    assert.equal(incomplete.canFinalize, false);
+    await httpRequest(presidentAccount, { action:"save", filters, signature:incomplete.signature, finalize:true }, 412);
+    await legacy.delete();
+
+    const monthly = await httpRequest(presidentAccount, { action:"preview", filters }, 200);
+    assert(monthly.canFinalize, monthly.report.limits.join("; "));
+    const p = monthly.report.participation.totals;
+    const c = monthly.report.complaints.totals;
+    const g = monthly.report.council.totals;
+    const reconciliation = [
+      ["Events conducted", 1, p.events], ["Programs conducted", 1, p.programs],
+      ["Registrations", 4, p.registered], ["Unique registered students", 2, p.uniqueRegistered],
+      ["Unique attending students", 2, p.uniqueAttending], ["Check-ins", 3, p.checkIns],
+      ["Completed attendance", 2, p.completed], ["Incomplete attendance", 1, p.incomplete], ["Absentees", 1, p.absent],
+      ["Check-in Attendance Rate (%)", 75, p.checkInRate], ["Completed Attendance Rate (%)", 50, p.rate],
+      ["Beginning unresolved complaints", 0, c.opening], ["Complaints received", 2, c.received],
+      ["Complaints resolved", 0, c.resolved], ["Complaints closed", 0, c.closed],
+      ["Complaints reopened", 0, c.reopened], ["Ending unresolved complaints", 2, c.ending],
+      ["Official council meetings", 1, g.meetings], ["Required officer attendance", 3, g.attendance.required],
+      ["Officer attendances", 2, g.attendance.attended], ["Officer attendance rate (%)", 66.67, Number(g.attendance.rate.toFixed(2))],
+      ["Council accomplishments", 1, g.council], ["Officer contributions", 2, g.officer], ["Needs Assessments closed", 1, g.surveys],
+    ].map(([metric, expected, actual]) => ({ metric, expected, actual, result: expected === actual ? "Pass" : "Fail" }));
+    for (const row of reconciliation) assert.equal(row.actual, row.expected, row.metric);
+
+    const save = { action:"save", filters, signature:monthly.signature, finalize:true };
+    const concurrent = await Promise.all([httpRequest(presidentAccount, save, 200), httpRequest(presidentAccount, save, 200)]);
+    assert.equal(concurrent[0].id, concurrent[1].id);
+    const saved = concurrent.find(item => item.metadata);
     assert.equal(saved.metadata.version, 1);
-    const repeated = await call({ action:"save", filters, signature:preview.signature, finalize:true });
-    assert.equal(repeated.id, saved.id);
+    assert.equal((await httpRequest(presidentAccount, save, 200)).id, saved.id);
+    const original = await httpRequest(presidentAccount, { action:"download", id:saved.id }, 200);
+    for (const account of [
+      { uid:noAssignment, role:"officer", label:"Approved President", assignment:"Missing" },
+      { uid:expired, role:"officer", label:"President", assignment:"Ended" },
+      { uid:student, role:"student", label:"Student", assignment:"Not applicable" },
+    ]) {
+      for (const data of [{ action:"preview", filters }, { action:"history" }, save, { action:"download", id:saved.id }])
+        await httpRequest(account, data, 403);
+    }
     await assert.rejects(call({ action:"download", id:saved.id }, pio, "officer"), { code:"permission-denied" });
-    await db.doc("governance_records/late-" + id).set({ status:"approved", kind:"council", title:"Late approval",
-      date:"2026-11-24", approvedAtMs:midnight("2026-12-03") });
-    const changed = await call({ action:"preview", filters });
+
+    await db.doc("governance_records/late-" + id).set({ term, status:"review", kind:"council", title:"Late approval",
+      date:"2026-11-24" });
+    await governanceAction({ auth:{ uid:president, token:{ role:"officer" } },
+      data:{ command:"recordApprove", id:"late-" + id } });
+    const changed = await httpRequest(presidentAccount, { action:"preview", filters }, 200);
     assert.equal(changed.reportStatus, "Revision Required");
-    await assert.rejects(call({ action:"save", filters, signature:preview.signature, finalize:true }), { code:"failed-precondition" });
-    const revised = await call({ action:"save", filters, signature:changed.signature, finalize:true, reason:"Late approval" });
+    await httpRequest(presidentAccount, save, 412);
+    await httpRequest(presidentAccount, { ...save, signature:changed.signature }, 400);
+    const revised = await httpRequest(presidentAccount, { ...save, signature:changed.signature, reason:"Late approval" }, 200);
     assert.equal(revised.metadata.status, "Revised");
-    assert.equal((await call({ action:"download", id:saved.id })).report.council.totals.council, 1);
-    assert.equal((await call({ action:"download", id:revised.id })).report.council.totals.council, 2);
-    await db.doc("users/" + admin).update({ isActive:false });
-    await assert.rejects(call({ action:"download", id:saved.id }), { code:"permission-denied" });
+    assert.equal(revised.metadata.version, 2);
+    const prior = await httpRequest(presidentAccount, { action:"download", id:saved.id }, 200);
+    assert.deepEqual(prior, original);
+    const replacement = await httpRequest(presidentAccount, { action:"download", id:revised.id }, 200);
+    assert.equal(original.report.council.totals.council, 1);
+    assert.equal(replacement.report.council.totals.council, 2);
+    const historyRows = (await httpRequest(presidentAccount, { action:"history" }, 200)).rows;
+    assert.deepEqual(historyRows.filter(row => row.key === saved.metadata.key).map(row => row.version), [2, 1]);
+
+    const require = createRequire(import.meta.url);
+    const PDF = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
+    const Excel = require("../vendor/exceljs/exceljs-4.4.0.min.js");
+    const hash = bytes => createHash("sha256").update(bytes).digest("hex");
+    async function files(dataset) {
+      const pdf = await writeNarrativePdf(PDF, consolidatedNarrative(dataset));
+      const xlsx = await consolidatedWorkbook(Excel, dataset).xlsx.writeBuffer();
+      assert((await PDF.PDFDocument.load(pdf)).getPageCount() > 0);
+      const workbook = new Excel.Workbook();
+      await workbook.xlsx.load(xlsx);
+      const labels = Object.fromEntries(workbook.getWorksheet("General Summary").getSheetValues().filter(Boolean)
+        .map(row => [row[2], row[3]]));
+      assert.equal(labels["Check-in Attendance Rate"], "75.00%");
+      assert.equal(labels["Completed Attendance Rate"], "50.00%");
+      assert.equal(labels.council, dataset.report.council.totals.council);
+      const metadata = Object.fromEntries(workbook.getWorksheet("Report Information").getSheetValues().filter(Boolean)
+        .map(row => [row[1], row[2]]));
+      assert.equal(String(metadata.Version), String(dataset.metadata.version));
+      const workbookContent = workbook.worksheets.map(sheet => [sheet.name, sheet.getSheetValues()]);
+      return { pdf, xlsx, workbookContent: hash(JSON.stringify(workbookContent)) };
+    }
+    const originalFiles = await files(original);
+    const revisedFiles = await files(replacement);
+    const archivedFiles = await files(prior);
+    const integrity = {};
+    for (const format of ["pdf", "xlsx"]) {
+      integrity[format] = { original: hash(originalFiles[format]), archived: hash(archivedFiles[format]), revised: hash(revisedFiles[format]) };
+      if (format === "pdf") assert.equal(integrity.pdf.original, integrity.pdf.archived);
+      assert.notEqual(integrity[format].original, integrity[format].revised);
+    }
+    integrity.xlsx.originalContents = originalFiles.workbookContent;
+    integrity.xlsx.archivedContents = archivedFiles.workbookContent;
+    assert.equal(integrity.xlsx.originalContents, integrity.xlsx.archivedContents);
+    await db.doc("officer_assignments/" + president).update({ status:"completed", actualEndsAtMs:clock() });
+    const revoked = { ...presidentAccount, assignment:"Revoked after generation" };
+    for (const data of [{ action:"preview", filters }, { action:"history" }, save,
+      { action:"download", id:saved.id }, { action:"download", id:revised.id }])
+      await httpRequest(revoked, data, 403);
+
+    const output = process.env.SSU_REPORT_EVIDENCE_DIR;
+    if (output) {
+      await mkdir(output, { recursive: true });
+      for (const format of ["pdf", "xlsx"]) {
+        await writeFile(join(output, "original-v1." + format), originalFiles[format]);
+        await writeFile(join(output, "revised-v2." + format), revisedFiles[format]);
+      }
+      await writeFile(join(output, "local-verification.json"), JSON.stringify({ environment:"Local Firestore emulator with synthetic accounts and HTTP token fixtures", reconciliation,
+        permissionEvidence, integrity,
+        original:{ version: saved.metadata.version, cutoff: saved.metadata.cutoff, generatedAt: saved.metadata.generatedAt },
+        revised:{ version: revised.metadata.version, cutoff: revised.metadata.cutoff, generatedAt: revised.metadata.generatedAt, reason: revised.metadata.reason },
+      }, null, 2) + "\n");
+    }
   } finally {
     await deleteApp(app);
   }

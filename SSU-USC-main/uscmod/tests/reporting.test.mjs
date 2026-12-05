@@ -188,10 +188,9 @@ test("genuine Excel workbook round-trips IDs, literal formula-like names, actual
   );
   assert.ok(first.getCell(14).value instanceof Date);
   assert.equal(first.getCell(14).numFmt, "[h]:mm");
-  assert.equal(
-    read.getWorksheet("Summary").getCell("B14").value,
-    0.6,
-  );
+  const metrics = new Map();
+  read.getWorksheet("Summary").eachRow(row => metrics.set(row.getCell(1).value, row.getCell(2).value));
+  assert.equal(metrics.get("Participation rate"), 0.6);
   assert.equal(ws.views[0].ySplit, 6);
   assert.ok(ws.autoFilter);
 });
@@ -286,6 +285,11 @@ function fixture() {
     history: f.history,
     ...f.authorization,
     clock: () => f.now,
+  };
+  const req = f.req;
+  f.req = (uid, data, role) => {
+    if (uid === "operator") f.enableReportingAssignment();
+    return req(uid, data, role);
   };
   return Object.assign(f, {
     reports: createReportingHandlers(dependencies),

@@ -71,7 +71,7 @@ export function attendanceSummary(rows, event, now) {
     finalized =
       closed &&
       registered.every((r) =>
-        ["Completed", "Incomplete", "Absent"].includes(r.status),
+        r.identityVerified !== false && ["Completed", "Incomplete", "Absent"].includes(r.status),
       );
   return {
     registered: registered.length,
@@ -84,6 +84,8 @@ export function attendanceSummary(rows, event, now) {
       (r) => !["Completed", "Incomplete", "Absent"].includes(r.status),
     ).length,
     attendanceRate: ratio(attended, registered.length),
+    completedAttendanceRate: ratio(registered.filter(r =>
+      r.status === "Completed" && r.timeInAtMs != null && r.timeOutAtMs != null).length, registered.length),
     absenceRate: finalized ? ratio(absent, registered.length) : null,
     finalized,
   };

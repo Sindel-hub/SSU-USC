@@ -1,4 +1,6 @@
 "use strict";
+
+const { registrationIdentities } = require("./reporting-registration-identity.cjs");
 const { createHash } = require("node:crypto");
 const { ServiceError } = require("./settings.cjs");
 const { id } = require("./officer-history.cjs");
@@ -84,8 +86,10 @@ function createReportingHandlers({
     const { effectiveOfficerPermissions } =
       await import("../shared/officer-permissions.js");
     const ps = effectiveOfficerPermissions(p, { legacyFullAccess: false }),
-      admin = p.role === "admin" && request.auth.token.role === "admin",
-      has = (permission) => admin || ps.includes(permission);
+      admin = p.role === "admin" && request.auth.token.role === "admin";
+    const assignment = admin ? null : await db.runTransaction(tx => history.context(tx, request));
+    if (!admin && !assignment) fail("permission-denied", "An active officer assignment is required for reporting.");
+    const has = permission => admin || (ps.includes(permission) && assignment.permissions?.includes(permission));
     const canExport = has("reports.generate");
     const complaints = canExport && (
       has("complaints.view") || has("complaints.review") || has("complaints.report")
@@ -152,11 +156,14 @@ function createReportingHandlers({
         row.academicSnapshot?.[k] || row[k] || "",
       ]),
     );
-    const anon = hash(uid + ":" + (row.uid || row.studentUid || ""));
+    const anon = hash(uid + ":" + (row.studentUid || row.uid || ""));
     return {
       ...minimal,
       uid: anon,
       studentUid: anon,
+      identityVerified: row.identityVerified,
+      recordKey: row.recordKey,
+      canonicalIdentity: row.canonicalIdentity,
       academicSnapshot: minimal,
       registeredAtMs: row.registeredAtMs || mTime(row.registeredAt),
       timeInAtMs: row.timeInAtMs,
@@ -328,14 +335,14 @@ function createReportingHandlers({
           const academic = (
             await import("../shared/event-participation-model.mjs")
           ).academicSnapshot;
-          rows = page.docs.slice(0, 200).map((doc) => {
+          rows = await registrationIdentities(db, page.docs.slice(0, 200).map((doc) => {
             const row = doc.data();
             const saved = academic(row.academicSnapshot || {});
             const legacy = academic(row);
             for (const key of Object.keys(saved)) saved[key] ||= legacy[key];
-            return { ...row, uid: doc.id, academicSnapshot: saved };
-          });
-          const missing = rows.filter((row) =>
+            return { ...row, id: doc.id, academicSnapshot: saved };
+          }));
+          const missing = rows.filter((row) => row.identityVerified &&
             Object.values(row.academicSnapshot).some((value) => !value),
           );
           const ids = [
@@ -363,7 +370,10 @@ function createReportingHandlers({
         } else fail("invalid-argument", "Invalid attendance page.");
         return {
           rows: rows.map((row) =>
-            redactAttendance(row, detailed, request.auth.uid),
+            redactAttendance(data.phase === "registrations" ? {
+              ...row, recordKey: hash(request.auth.uid + ":registration:" + row.id),
+              canonicalIdentity: row.id === row.studentUid,
+            } : row, detailed, request.auth.uid),
           ),
           next: cursor,
           nowMs: started,
@@ -814,9 +824,8 @@ function createReportingHandlers({
       const operationId = id(data.operationId),
         ref = db.doc(`reporting_audit/${request.auth.uid}_${operationId}`);
       await db.runTransaction(async (tx) => {
-        const fresh = await history.context(tx, request, "reports.generate", {
-          includeLegacy: true,
-        });
+        const fresh = await history.context(tx, request, "reports.generate");
+        if (!r.admin && !fresh) fail("permission-denied", "An active officer assignment is required for reporting.");
         if (fresh) {
           const has = (key) => fresh.permissions.includes(key);
           if (

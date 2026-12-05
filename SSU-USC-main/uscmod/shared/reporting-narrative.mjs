@@ -126,7 +126,7 @@ function attendanceNarrative(report, activity) {
   const subject = activity.multiple ? `the ${activity.name}` : activity.name;
   const introduction = `In line with the University Student Council's commitment to monitoring student engagement and participation, this report presents a comprehensive assessment of student attendance during the conduct of ${subject}${scheduling}. The report provides a detailed analysis of student registration and verified attendance across departments, academic programs, and year levels.`;
   const overview = stats.registered
-    ? `Based on the recorded participation data, a total of ${number(stats.registered)} ${activity.multiple ? "student-activity registrations were recorded" : `${stats.registered === 1 ? "student" : "students"} successfully registered for the activity`}. Of this number, ${number(stats.completed)} fulfilled the required attendance verification procedures, resulting in an overall attendance rate of ${rate}.`
+    ? `Based on the recorded participation data, a total of ${number(stats.registered)} ${activity.multiple ? "student-activity registrations were recorded" : `${stats.registered === 1 ? "student" : "students"} successfully registered for the activity`}. Of this number, ${number(stats.completed)} fulfilled the required attendance verification procedures, resulting in an overall Completed Attendance Rate of ${rate}.`
     : "No student registrations were recorded within the selected report scope. An attendance percentage cannot be calculated without registered participants.";
   const outcome = closed
     ? `Furthermore, the records show ${countLabel(stats.absent, "absence")} and ${countLabel(stats.incomplete, "incomplete attendance record")}. These figures provide an overview of actual student participation relative to the total number of registered participants.`
@@ -135,12 +135,12 @@ function attendanceNarrative(report, activity) {
   const knownDepartments = departments.filter(group => !group.missing);
   const deptParagraphs = departments.map(group => group.missing
     ? `The academic department was not recorded for ${countLabel(group.count, "registration")}. Of these, ${number(group.completed)} successfully completed attendance (${percentage(ratio(group.completed, group.count))}).`
-    : `The ${group.label} recorded a total of ${registrationLabel(group.count)}, of whom ${number(group.completed)} successfully completed attendance, resulting in an attendance rate of ${percentage(ratio(group.completed, group.count))}.`);
+    : `The ${group.label} recorded a total of ${registrationLabel(group.count)}, of whom ${number(group.completed)} successfully completed attendance, resulting in a Completed Attendance Rate of ${percentage(ratio(group.completed, group.count))}.`);
   const programs = grouped(rows, row => academicValue(row.college)).flatMap(([college, items]) =>
     participationGroups(items, "program").map(group => {
       const where = college === "Not recorded" ? "Among records without a department" : `Under the ${college}`;
       const program = group.missing ? "the group without a recorded academic program" : `the ${group.label}`;
-      return `${where}, ${program} recorded ${countLabel(group.count, "registration")} and ${countLabel(group.completed, "verified attendee")}, equivalent to an attendance rate of ${percentage(ratio(group.completed, group.count))}.`;
+      return `${where}, ${program} recorded ${countLabel(group.count, "registration")} and ${countLabel(group.completed, "verified attendee")}, equivalent to a Completed Attendance Rate of ${percentage(ratio(group.completed, group.count))}.`;
     }));
   const years = participationGroups(rows, "yearLevel");
   const differences = [departments, participationGroups(rows, "program"), years].some(groups => {
@@ -149,11 +149,11 @@ function attendanceNarrative(report, activity) {
   });
   const yearsParagraphs = years.map(group => {
     const label = group.missing ? "Records without a recorded year level" : `Students belonging to ${group.label}`;
-    return `${label} accounted for ${countLabel(group.count, "registration")}, with ${number(group.completed)} successfully completing attendance, resulting in an attendance rate of ${percentage(ratio(group.completed, group.count))}.`;
+    return `${label} accounted for ${countLabel(group.count, "registration")}, with ${number(group.completed)} successfully completing attendance, resulting in a Completed Attendance Rate of ${percentage(ratio(group.completed, group.count))}.`;
   });
   return [
     ["I. Introduction", [introduction, "The findings presented in this report serve as a reference for documentation, evaluation, and decision-making in the planning and implementation of future Student Council activities.", qualifier]],
-    ["II. General Participation Overview", [overview, outcome]],
+    ["II. General Participation Overview", [overview, `The Check-in Attendance Rate was ${percentage(stats.attendanceRate)}.`, outcome]],
     ["III. Departmental Participation Analysis", [
       knownDepartments.length ? `Student participation was recorded across ${countLabel(knownDepartments.length, "academic department")} of Samar State University.` : "No participation records in this scope identify an academic department.",
       ...deptParagraphs, participationFindings(departments, "departmental"),
@@ -169,7 +169,7 @@ function attendanceNarrative(report, activity) {
       ...yearsParagraphs, participationFindings(years, "year-level"),
     ]],
     ["VI. Summary of Findings", [
-      stats.registered ? `The recorded data indicates that ${number(stats.completed)} out of ${registrationLabel(stats.registered)} successfully completed attendance, resulting in an overall attendance rate of ${rate}.` : "The available records do not establish an attendance rate within the selected report scope.",
+      stats.registered ? `The recorded data indicates that ${number(stats.completed)} out of ${registrationLabel(stats.registered)} successfully completed attendance, resulting in an overall Completed Attendance Rate of ${rate}.` : "The available records do not establish an attendance rate within the selected report scope.",
       differences
         ? "Differences in participation volume or attendance completion were observed across the recorded academic groups. These statistical findings provide the University Student Council with measurable information regarding student participation in the activity."
         : "The available classifications do not show differences in participation volume or attendance completion within comparable groups. The recorded totals remain the basis for documenting participation.",
