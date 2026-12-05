@@ -162,7 +162,7 @@ function officerFixture({ count = 3 } = {}) {
     focus() { document.activeElement = this; }
   };
   const context = vm.createContext({registerAnnouncementMedia(){},
-    state, document, announcementExcerpt, syncDashboardLayout() {}, setText() {}, collection() {}, db: {},
+    state, document, announcementExcerpt, syncDashboardLayout() {}, setText() {}, moduleLoaded() {}, collection() {}, db: {},
     onSnapshot: (_, callback) => { snapshot = callback; },
     window: {
       clearInterval: id => intervals.delete(id),

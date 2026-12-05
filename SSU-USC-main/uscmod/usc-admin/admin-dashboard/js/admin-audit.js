@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 
 import {
   buildAdminWarnings,
@@ -117,8 +118,8 @@ function exportGroup(name, predicate) {
 
 setActiveAdminNav();
 renderAdminIdentity();
-subscribeUsers((value) => { users = value; renderWarnings(); });
-subscribeComplaints((value) => { complaintSummaryByUid = value; renderWarnings(); });
+subscribeUsers((value, error) => { users = value; renderWarnings(); moduleLoaded("users", error); });
+subscribeComplaints((value, error) => { complaintSummaryByUid = value; renderWarnings(); moduleLoaded("complaints", error); });
 subscribeRoleLogs((value, error) => {
   logs = value;
   dom.auditStatusBadge.textContent = error ? 'Unable to load logs' : 'Live from Firestore';
@@ -129,6 +130,7 @@ subscribeRoleLogs((value, error) => {
   }
   renderMetrics();
   renderLogs();
+  moduleLoaded("logs", error);
 }, 100);
 
 function openAuditRecords() {

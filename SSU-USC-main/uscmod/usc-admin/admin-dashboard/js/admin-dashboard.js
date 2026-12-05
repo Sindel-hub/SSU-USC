@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 
 import {
   buildAdminWarnings,
@@ -105,5 +106,5 @@ function refresh() {
 
 setActiveAdminNav();
 renderAdminIdentity();
-subscribeUsers((value) => { users = value; refresh(); });
-subscribeComplaints((value) => { complaintSummaryByUid = value; refresh(); });
+subscribeUsers((value, error) => { users = value; refresh(); moduleLoaded("users", error); });
+subscribeComplaints((value, error) => { complaintSummaryByUid = value; refresh(); moduleLoaded("complaints", error); });

@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 import { registerAnnouncementMedia } from '../../shared/announcement-media.mjs';
 import { attachSurveyButton } from '../../shared/survey-links.mjs';
 import { announcementExcerpt } from "../../shared/announcement-excerpt.mjs";
@@ -29,7 +30,9 @@ if (enrollmentSummary && enrollmentAction) {
     enrollmentAction.textContent = canUploadEnrollment(result) ? "Upload enrollment form" : "View enrollment verification";
   }).catch(() => {
     enrollmentSummary.textContent = "Open enrollment verification to check your status.";
-  });
+  }).finally(() => moduleLoaded("enrollment"));
+} else {
+  moduleLoaded("enrollment");
 }
 
 
@@ -451,6 +454,7 @@ function startComplaintTracklistListener(studentProfile) {
   const studentUid = safeText(auth.currentUser?.uid || studentProfile?.uid);
   if (!studentUid) {
     renderTracklist([]);
+    moduleLoaded("complaints");
     return;
   }
 
@@ -462,10 +466,12 @@ function startComplaintTracklistListener(studentProfile) {
         .map((docItem) => ({ id: docItem.id, ...docItem.data() }))
         .sort((left, right) => getDateMs(getComplaintUpdatedValue(right)) - getDateMs(getComplaintUpdatedValue(left)));
       renderTracklist(complaints);
+      moduleLoaded("complaints");
     },
     (error) => {
       console.error("Dashboard tracklist listener error:", error);
       renderTracklist([]);
+      moduleLoaded("complaints", error);
     }
   );
 }
@@ -791,11 +797,13 @@ function startDashboardEventsListener() {
           .map((docItem) => ({ id: docItem.id, ...docItem.data(), sourceType }))
           .filter((eventItem) => safeText(eventItem.status, "Published") === "Published");
         rebuild();
+        moduleLoaded(collectionName);
       },
       (error) => {
         console.error(`Dashboard ${collectionName} listener error:`, error);
         dashboardEventState.sources[collectionName] = [];
         rebuild();
+        moduleLoaded(collectionName, error);
       }
     );
   };
@@ -885,11 +893,13 @@ function startAnnouncementListener() {
       renderSlider();
       updateSlider();
       restartSlider();
+      moduleLoaded("announcements");
     },
     (error) => {
       console.error("Dashboard announcement listener error:", error);
       dashboardAnnouncements = [];
       renderSlider();
+      moduleLoaded("announcements", error);
     }
   );
 }

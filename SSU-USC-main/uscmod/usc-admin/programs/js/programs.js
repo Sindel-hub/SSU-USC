@@ -420,6 +420,7 @@ export function mountActivityWorkspace(root, portal) {
         bindRegistrationCountListeners(lastEvents);
         updateStats(lastEvents);
         renderEvents(lastEvents);
+        reportFeedReady();
       },
       (error) => {
         if (version !== feedVersion) return;
@@ -431,6 +432,7 @@ export function mountActivityWorkspace(root, portal) {
         engagementAnalytics.setError("Unable to load programs. Reload this page to reconnect.");
         if (programResultsCount) programResultsCount.textContent = "";
         recentEventsList.innerHTML = '<div class="empty-state" role="alert">Unable to load programs. Check your connection and reload the page.</div>';
+        reportFeedReady(error);
       }
     );
   }
@@ -741,9 +743,14 @@ export function mountActivityWorkspace(root, portal) {
   resetEventForm();
   let unsubscribeFeed, refreshTimer;
   let feedVersion = 0;
+  let reportFeedReady;
   return {
-    resume() {
-      if (unsubscribeFeed) return;
+    resume(onReady) {
+      reportFeedReady = onReady;
+      if (unsubscribeFeed) {
+        if (eventsFeedReady) reportFeedReady();
+        return;
+      }
       unsubscribeFeed = subscribeToEvents();
       refreshTimer = setInterval(() => {
         if (eventsFeedReady) { updateStats(lastEvents); renderEvents(lastEvents); }

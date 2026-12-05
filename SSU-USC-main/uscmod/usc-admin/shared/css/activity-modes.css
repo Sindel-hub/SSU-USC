@@ -40,15 +40,6 @@
   outline-offset: 2px;
 }
 
-.activity-mode-status:empty {
-  display: none;
-}
-
-.activity-mode-status {
-  color: #8c2843;
-  margin: 0.5rem 1rem;
-}
-
 @media (max-width: 540px) {
   .activity-mode-switch {
     margin-inline-start: 0;

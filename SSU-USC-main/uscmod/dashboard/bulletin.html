@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../usc-admin/shared/css/officer-mobile-navigation.css?v=admin-drawer-1" />
 <link rel="stylesheet" href="css/mobile-toolbar.css?v=shared-modules-1" />
+  <link rel="stylesheet" href="../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../shared/module-loading.js"></script>
 </head>
 <body class="student-app-shell bulletin-module-shell">
 <header class="dashboard-header">
@@ -31,6 +33,8 @@
 <aside class="student-sidebar page-sidebar"><div class="sidebar-student-mark"><i class="fa-solid fa-user-graduate"></i></div><nav class="student-nav"><a class="student-nav-link" href="dashboard.html"><i class="fa-solid fa-briefcase"></i><span>Dashboard</span></a><a class="student-nav-link active" href="bulletin.html"><i class="fa-solid fa-note-sticky"></i><span>Bulletin Board</span></a><a class="student-nav-link" href="events.html"><i class="fa-regular fa-calendar"></i><span>Events / Programs</span></a><a class="student-nav-link" href="organizational-chart.html"><i class="fa-solid fa-users"></i><span>Governance &amp; Transparency</span></a><a class="student-nav-link" href="../complaint/complaint.html"><i class="fa-solid fa-hand-holding-heart"></i><span>Complaints</span></a><a class="student-nav-link" href="https://drive.google.com/file/d/1SFp-SHhVKCHcHlWLwMxSQe1bdbLRuLMG/preview" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-book-open"></i><span>Student Handbook</span></a><a class="student-nav-link" href="tracklist.html"><i class="fa-solid fa-clipboard-check"></i><span>Student Tracklist</span></a></nav><button class="sidebar-logout" id="studentLogout" type="button"><i class="fa-solid fa-right-from-bracket"></i><span>Logout</span></button></aside>
 
 <div class="student-module-column"><div class="student-module-toolbar"><h1 id="studentModuleTitle">Bulletin Board</h1><div class="dashboard-user-area"><div class="notification-wrap"><button aria-label="Notifications" class="header-icon-btn" id="notificationButton" type="button"><i class="fa-solid fa-bell"></i><span class="notification-dot hidden" id="notificationDot"></span></button><div class="notification-panel hidden" id="notificationPanel"><div class="notification-panel-head"><strong>Notifications</strong><button id="markNotificationsRead" type="button">Mark all as read</button></div><div class="notification-list" id="notificationList"></div></div></div><div class="header-avatar" id="dashboardUserInitials">ST</div><span class="header-user-name" id="dashboardUserName">Student</span></div></div><main class="student-page-main bulletin-page-main">
+      <div data-module-loader="announcements" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
 
 <section aria-label="USC announcements" class="bulletin-carousel" aria-roledescription="carousel">
 <button aria-label="Previous announcements" class="bulletin-carousel-arrow bulletin-carousel-prev" id="bulletinPrev" type="button" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></button>

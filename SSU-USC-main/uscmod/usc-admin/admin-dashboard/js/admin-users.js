@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 import { studentRecordCall } from "../../../shared/student-records-client.js";
 import { bindDirectoryTable } from "./user-directory-table.js?v=2";
 import { callStudentEmailService } from "../../../shared/supabase-email-service.js";
@@ -616,5 +617,6 @@ subscribeUsers((value, error) => {
     if (academicOnly) void loadImportedYear(current);
     else fillEditor(current);
   }
+  moduleLoaded("users", error);
 });
-subscribeComplaints((value) => { complaintSummaryByUid = value; renderTable(); if (selectedUserId) fillEditor(getSelectedUser()); });
+subscribeComplaints((value, error) => { complaintSummaryByUid = value; renderTable(); if (selectedUserId) fillEditor(getSelectedUser()); moduleLoaded("complaints", error); });

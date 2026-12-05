@@ -21,6 +21,8 @@
 <link rel="stylesheet" href="css/student-records-layout.css?v=directory-modal-1">
 <script src="../../vendor/exceljs/exceljs-4.4.0.min.js" defer></script>
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=flat-panels" />
+  <link rel="stylesheet" href="../../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../../shared/module-loading.js"></script>
 </head>
 <body class="officer-app-shell admin-student-records-page">
     <div class="sidebar-backdrop" onclick="document.querySelector('.sidebar').classList.remove('mobile-open');this.classList.remove('active');document.getElementById('usersMenuButton').setAttribute('aria-expanded','false')"></div>
@@ -72,6 +74,8 @@
                     <button class="nav-btn logout-btn" type="button" onclick="logoutAdminOnly()"><span><i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i></span><span>Log Out</span></button>
                 </aside>
 <section class="main na-workspace records-workspace">
+      <div data-module-loader="directory" role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
 <p id="recordsMessage" class="na-status" role="status" aria-live="polite"></p>
 <button id="openStudentDirectory" type="button" class="student-directory-trigger" aria-haspopup="dialog" aria-controls="studentDirectoryDialog"><i class="fa-solid fa-address-book" aria-hidden="true"></i><span>Open Student Directory</span><i class="fa-solid fa-chevron-right" aria-hidden="true"></i></button>
 <section class="na-panel records-import-panel" aria-labelledby="studentImportTitle"><div class="records-section-heading"><div><h2 id="studentImportTitle">Annual student import</h2></div></div>

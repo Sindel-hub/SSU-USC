@@ -4,19 +4,33 @@ const fs=require('fs'),http=require('http'),path=require('path'),assert=require(
 const root=path.resolve(__dirname,'../..');
 const server=http.createServer((req,res)=>{const file=path.resolve(root,'.'+new URL(req.url,'http://local').pathname);if(!file.startsWith(root+'/')||!fs.existsSync(file)||!fs.statSync(file).isFile()){res.writeHead(404);return res.end();}res.setHeader('Content-Type',({'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.svg':'image/svg+xml'})[path.extname(file)]||'application/octet-stream');res.end(fs.readFileSync(file));});
 (async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});try{
-const context=await browser.newContext();await context.addInitScript(()=>{globalThis.USC_AUTH_READY=Promise.resolve(true);globalThis.calls=[];});
+const context=await browser.newContext();await context.addInitScript(()=>{globalThis.USC_AUTH_READY=Promise.resolve(true);globalThis.calls=[];globalThis.summaryReady=new Promise(resolve=>{globalThis.releaseSummary=resolve;});});
 await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base)return route.abort();const p=u.pathname;
 if(p==='/firebase/firebase-config.js')return route.fulfill({contentType:'text/javascript',body:'export const auth={currentUser:{uid:"synthetic"}};'});
-if(p==='/shared/hosted-management-client.js')return route.fulfill({contentType:'text/javascript',body:`export async function hostedManagementCall(action,data){globalThis.calls.push({action,data});if(action==='participationQR')return {payload:'synthetic-qr',student:{fullName:'Synthetic Student',studentId:'TEST-001'}};if(action==='participationHistory')return data.after?{rows:[{source:'events',eventId:'c',status:'Incomplete',timeInAtMs:1},{source:'events',eventId:'d',status:'Absent'},{source:'events',eventId:'e',status:'Registered'}],next:null}:{rows:[{source:'events',eventId:'a',status:'Completed',eventSnapshot:{title:'Campus Assembly',eventDate:'2026-11-18'},academicSnapshot:{studentId:'TEST-001',fullName:'Synthetic Student',college:'Science',program:'Biology',yearLevel:'2'}},{source:'events',eventId:'b',status:'Checked In'}],next:'page-2'};throw Error(action);}`});
-if(/auth-guard|profile-manager\.js|notifications\.js|student-shell\.js|dashboard\/js\/tracklist\.js/.test(p))return route.fulfill({contentType:'text/javascript',body:''});return route.continue();});
+if(p==='/shared/hosted-management-client.js')return route.fulfill({contentType:'text/javascript',body:`export async function hostedManagementCall(action,data){globalThis.calls.push({action,data});if(action==='participationQR')return {payload:'synthetic-qr',student:{fullName:'Synthetic Student',studentId:'TEST-001'}};if(action==='participationHistory')await globalThis.summaryReady;if(action==='participationHistory')return data.after?{rows:[{source:'events',eventId:'c',status:'Incomplete',timeInAtMs:1},{source:'events',eventId:'d',status:'Absent'},{source:'events',eventId:'e',status:'Registered'}],next:null}:{rows:[{source:'events',eventId:'a',status:'Completed',eventSnapshot:{title:'Campus Assembly',eventDate:'2026-11-18'},academicSnapshot:{studentId:'TEST-001',fullName:'Synthetic Student',college:'Science',program:'Biology',yearLevel:'2'}},{source:'events',eventId:'b',status:'Checked In'}],next:'page-2'};throw Error(action);}`});
+if(p==='/dashboard/js/tracklist.js')return route.fulfill({contentType:'text/javascript',body:'import { moduleLoaded } from "../../shared/module-loading.js"; moduleLoaded("complaints");'});
+if(/auth-guard|profile-manager\.js|notifications\.js|student-shell\.js/.test(p))return route.fulfill({contentType:'text/javascript',body:''});return route.continue();});
 const page=await context.newPage();
-for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 5');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';});
+for(const width of [1440,390,320]){await page.setViewportSize({width,height:1000});await page.goto(base+'/dashboard/tracklist.html');
+const loader=page.locator('.tracklist-page-main > [data-module-loader]');
+await loader.getByText('Loading module…').waitFor();
+assert.equal(await page.locator('.student-module-toolbar').isVisible(),true);
+assert.equal(await page.locator('#trackParticipationStats').isVisible(),false);
+await page.screenshot({path:'/tmp/ssu-tracklist-loading-'+width+'.png'});
+if(width<=820){
+  await page.getByRole('button',{name:'Open student navigation'}).click();
+  await page.getByRole('link',{name:'Complaints',exact:true}).waitFor();
+  await page.keyboard.press('Escape');
+}
+await page.evaluate(()=>globalThis.releaseSummary());
+await loader.waitFor({state:'hidden'});
+await page.waitForFunction(()=>document.querySelector('#overviewEventParticipation').textContent==='1 / 5');await page.evaluate(()=>{document.querySelector('#overviewTotalComplaints').textContent='05';});
 assert.equal(await page.locator('.track-hero-copy .mini-overview-card').count(),3);const cards=await page.locator('.mini-overview-card').evaluateAll(xs=>xs.map(x=>{const r=x.getBoundingClientRect();return {top:r.top,right:r.right,left:r.left}}));assert(cards.every(c=>Math.abs(c.top-cards[0].top)<2));assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));if(width>680){const qr=await page.locator('#studentQRCard').boundingBox();assert(qr.x>=cards[2].right);}
 const trackerHeading = page.getByRole('heading', { name: 'Complaints & Feedback Tracker', level: 2 });
 const participationHeading = page.locator('#participationHeading');
 assert.equal(await participationHeading.evaluate(el => getComputedStyle(el).fontSize), await trackerHeading.evaluate(el => getComputedStyle(el).fontSize));
 assert.equal(await page.locator('.track-participation-header .fa-calendar-check').count(), 1);
-assert.equal(await page.getByRole('link', { name: 'Complaints', exact: true }).count(), 1);
+if(width>820)assert.equal(await page.getByRole('link', { name: 'Complaints', exact: true }).count(), 1);
 await page.screenshot({path:'/tmp/tracklist-after-'+width+'.png',fullPage:true});
 const buttonStyles = await page.evaluate(() => {
   const history = document.querySelector('#studentParticipationHistory');
@@ -97,7 +111,9 @@ for (const [url,selector] of [
 ]) {
  await context.route('**/*',route=>{const u=new URL(route.request().url());if(u.origin!==base)return route.abort();if(/\.(?:js|mjs)$/.test(u.pathname)&&!['/shared/app-config.js','/shared/floating-window-close.js'].includes(u.pathname))return route.fulfill({contentType:'text/javascript',body:''});return route.fallback();});
  await page.setViewportSize({width:390,height:700});await page.goto(base+url);
- await page.evaluate(selector=>{const el=document.querySelector(selector);document.documentElement.classList.remove('usc-officer-access-pending');if(!el)throw Error(selector);el.hidden=false;el.classList.remove('hidden');el.removeAttribute('aria-hidden');document.querySelector('#editorPanel')?.classList.remove('hidden');if(el.tagName==='DIALOG')el.showModal();},selector);
+ await page.mouse.move(0,0);
+ // This fixture stubs the module scripts, so mark the panel ready before opening its dialog.
+ await page.evaluate(selector=>{document.querySelectorAll('[data-module-loader]').forEach(loader=>loader.hidden=true);const el=document.querySelector(selector);document.documentElement.classList.remove('usc-officer-access-pending');if(!el)throw Error(selector);el.hidden=false;el.classList.remove('hidden');el.removeAttribute('aria-hidden');document.querySelector('#editorPanel')?.classList.remove('hidden');if(el.tagName==='DIALOG')el.showModal();},selector);
  await page.waitForTimeout(150);const button=page.locator(selector+' button.usc-floating-close').first();assert.equal(await button.evaluate(b=>b.matches(':popover-open')),true,url);
  const rect=await button.boundingBox();assert(rect.x>=0&&rect.y>=0&&rect.x+44<=390&&rect.y+44<=700,url);const outside=await button.evaluate(b=>{const p=b.closest('.usc-floating-panel').getBoundingClientRect(),r=b.getBoundingClientRect();return r.bottom<=p.top+1;});if(!outside)console.log(await button.evaluate(b=>{const p=b.closest('.usc-floating-panel');return {panel:p.outerHTML.slice(0,150),p:p.getBoundingClientRect().toJSON(),b:b.getBoundingClientRect().toJSON(),max:getComputedStyle(p).maxHeight,overflow:getComputedStyle(p).overflow}}));assert(outside,url+' close is outside panel');
  const eventDetails = selector === '#eventsDetailModal';

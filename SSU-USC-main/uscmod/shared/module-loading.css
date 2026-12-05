@@ -16,4 +16,11 @@
 }
 
 [data-module-loader][hidden], [data-module-loader] button[hidden] { display: none !important; }
-[data-module-loader] button { padding: .55rem 1rem; border: 1px solid #aed0eb; border-radius: .5rem; background: #fff; color: #194c7e; }
+[data-module-loader] button {
+  pointer-events: auto;
+  padding: .55rem 1rem;
+  border: 1px solid #aed0eb;
+  border-radius: .5rem;
+  background: #fff;
+  color: #194c7e;
+}

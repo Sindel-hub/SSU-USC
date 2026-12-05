@@ -27,6 +27,8 @@
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=3" />
 <script type="module" src="../shared/js/activity-workspace-glow.js"></script>
 <script src="../../vendor/qr/jsQR.js"></script>
+  <link rel="stylesheet" href="../../shared/module-loading.css?v=panel-1">
+  <script type="module" src="../../shared/module-loading.js"></script>
 </head>
 
 <body class="officer-app-shell event-management-page">
@@ -144,6 +146,8 @@
                 </aside>
 
                 <section class="main">
+      <div data-module-loader="activity" data-activity-loader role="status"><span data-module-message>Loading module…</span><button type="button" hidden>Reload module</button></div>
+
                     <section class="hero">
                         <div class="hero-left">
                             <div class="hero-title event-workspace-header">

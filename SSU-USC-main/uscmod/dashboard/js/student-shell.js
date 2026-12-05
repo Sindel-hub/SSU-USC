@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../shared/module-loading.js";
 
 import { auth } from "../../firebase/firebase-config.js";
 import { signOut } from "https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js";
@@ -60,4 +61,5 @@ if (p) {
   applyIdentity(p);
   document.getElementById("studentLogout")?.addEventListener("click", logout);
   window.logout = logout;
+  moduleLoaded("session");
 }

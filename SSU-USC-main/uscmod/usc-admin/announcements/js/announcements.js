@@ -1,3 +1,4 @@
+import { moduleLoaded } from "../../../shared/module-loading.js";
 import { registerAnnouncementMedia, announcementImages, mountAnnouncementGallery } from '../../../shared/announcement-media.mjs';
 import { initializeAnnouncementReview, saveReviewDraft, clearReviewDraft, draftImage, uploadReviewImage, loadReviewImage } from './announcement-review.js?v=review-polish-1';
 import { activityAttributionText, activityHistoryHref, trackedOfficerAction } from '../../../shared/officer-activity-client.js';
@@ -583,11 +584,13 @@ onSnapshot(
 
         renderAnnouncementStats(liveAnnouncements);
         renderLibrary();
+        moduleLoaded("announcements");
     },
     (error) => {
         console.error("Announcement listener error:", error);
         renderAnnouncementStats([]);
         renderRecentAnnouncements([]);
+        moduleLoaded("announcements", error);
     }
 );
 
