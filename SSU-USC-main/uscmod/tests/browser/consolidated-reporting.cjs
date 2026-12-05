@@ -7,6 +7,8 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 let origin;
 const reports = [];
+let appliedFilters;
+let archive = [];
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
 function payload(filters) {
   const totals = { events: 1, programs: 1, registered: 120, checkIns: 108, completed: 100, absent: 12, incomplete: 8, checkInRate: 90, rate: 100 / 120 * 100 };
@@ -29,6 +31,14 @@ function payload(filters) {
       attendance: { required: 6, attended: 4, notified: 1, unnotified: 1, unclassified: 0, rate: 66.67 } },
     records: [], meetings: [], officers: [], announcements: [], surveys: [], trend: [],
   };
+  if (filters.month === "2026-10") {
+    result.end = start;
+    result.start = Date.parse("2026-10-01T00:00:00+08:00");
+    if (result.complaints) {
+      result.complaints.currentSummary = null;
+      result.complaints.totals.ending = null;
+    }
+  }
   return result;
 }
 const server = http.createServer(async (req, res) => {
@@ -43,7 +53,9 @@ const server = http.createServer(async (req, res) => {
       const metadata = { key: "scope", type: "general", start, end, version: 1, status: "Finalized", generatedAt: end };
       const result = data.action === "preview" ? { report: payload(data.filters), signature: "synthetic", canSave: true,
         canFinalize: true, reportStatus: "Preliminary" } : data.action === "save"
-        ? { id: "snapshot", metadata } : data.action === "download" ? { report: payload({ type: "general" }), metadata } : { rows: [] };
+        ? { id: "snapshot", metadata } : data.action === "download" ? { report: payload({ type: "general" }), metadata } : { rows: archive };
+      if (data.action === "preview") appliedFilters = data.filters;
+      if (data.action === "save") archive = [{ id: "snapshot", ...metadata }];
       reports.push(data.action);
       res.setHeader("Content-Type", "application/json");
       return res.end(JSON.stringify({ data: result }));
@@ -94,22 +106,25 @@ async function run() {
     await page.evaluate(() => globalThis.finishReportAuth(true));
     await page.getByText("83.33%", { exact: true }).first().waitFor();
     const overview = page.locator(".reports-overview");
-    await overview.getByText("Check-in Attendance Rate", { exact: true }).waitFor();
-    await overview.getByText("Completed Attendance Rate", { exact: true }).waitFor();
+    await overview.getByText("Check-in attendance rate", { exact: true }).waitFor();
+    await overview.getByText("Completed attendance rate", { exact: true }).waitFor();
+    await overview.getByText("108 of 120 registrations checked in").waitFor();
+    await overview.getByText("100 of 120 registrations marked complete").waitFor();
+    await overview.getByText("Total cases at cutoff").waitFor();
+    await overview.getByText("Includes complaints from earlier periods").waitFor();
+    await overview.getByText("4 of 6 required attendances met").waitFor();
     await overview.getByText("90.00%", { exact: true }).waitFor();
     assert(await page.getByLabel("Reporting period").isVisible());
+    assert(!await page.getByLabel("Report view").isVisible());
     const filters = ['[name="period"]', '[name="month"]', '#reportFilters button[type="submit"]'];
     await assertCompactControls(page, filters);
     assert.equal(await page.locator(".reports-workspace").evaluate(node => getComputedStyle(node).borderTopWidth), "0px");
-    for (const selector of [".reports-filter-panel", ".reports-overview", ".reports-context", ".reports-panel", ".reports-chart-card"]) {
-      const cards = page.locator(selector);
-      assert(await cards.count() > 0, selector);
-      assert.deepEqual(await cards.evaluateAll(nodes => [...new Set(nodes.map(node => getComputedStyle(node).borderTopWidth))]), ["1px"], selector);
-    }
+    assert.equal(await page.locator(".reports-summary-card").count(), 3);
+    const tops = await page.locator(".reports-summary-card").evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
+    assert(tops.every(top => top === tops[0]), JSON.stringify(tops));
     assert(!await page.getByLabel("Activity type").isVisible());
-    assert.equal(await page.locator(".reports-column").count(), 1);
-    assert.equal(await page.locator(".reports-donut").count(), 1);
-    assert(await page.getByRole("heading", { name: "Officer attendance" }).isVisible());
+    assert.equal(await page.locator(".reports-chart-card").count(), 0);
+    await page.locator(".reports-context").getByText("Preliminary", { exact: true }).waitFor();
     assert(!await page.getByText("Example figures from synthetic data.").isVisible());
     await page.getByText("Data notes (1)", { exact: true }).click();
     assert(await page.getByText("Example figures from synthetic data.").isVisible());
@@ -118,20 +133,35 @@ async function run() {
     if (process.env.SSU_REPORTS_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_SCREENSHOT });
     const links = await page.locator(".officer-module-nav a").allTextContents();
     assert(links.indexOf("Reports & Analytics") === links.indexOf("My O-Tracklists") - 1);
-    await page.getByRole("button", { name: "Events & Participation", exact: true }).click();
-    await page.getByRole("heading", { name: "Activities" }).waitFor();
+    await page.locator('[name="month"]').fill("2026-10");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    const unresolved = overview.locator(".reports-summary-figure").filter({ hasText: "Unresolved at period end" });
+    await unresolved.getByText("Unavailable", { exact: true }).waitFor();
+    assert(!await overview.getByText("Total cases at cutoff").isVisible());
+    await page.getByRole("button", { name: "View participation details" }).click();
+    await page.getByRole("heading", { name: "Department participation" }).waitFor();
+    assert.equal(appliedFilters.month, "2026-10");
+    await page.locator('[name="month"]').fill("2026-11");
+    assert.equal(await page.locator(".reports-tabs [aria-current]").textContent(), "Events & Participation");
+    assert(!await page.getByText("Synthetic event", { exact: true }).isVisible());
+    await page.getByText("Activities (1)", { exact: true }).click();
+    assert(await page.getByText("Synthetic event", { exact: true }).isVisible());
     assert(!await page.getByLabel("Specific activity").isVisible());
     await page.locator("#reportAdvanced summary").click();
     await page.getByLabel("Specific activity").selectOption("events/synthetic");
-    await page.getByRole("button", { name: "Preview report" }).click();
-    await page.getByRole("heading", { name: "Activities" }).waitFor();
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await page.getByRole("heading", { name: "Department participation" }).waitFor();
+    await page.waitForFunction(() => document.getElementById("reportsContent").getAttribute("aria-busy") === "false");
+    assert.equal(appliedFilters.activity, "synthetic");
     await page.getByRole("button", { name: "Complaints & Feedback", exact: true }).click();
     await page.getByRole("heading", { name: "Complaint status" }).waitFor();
+    assert.equal(await page.locator(".reports-donut").count(), 1);
     await page.getByRole("button", { name: "Student Council Activities", exact: true }).click();
     await page.getByRole("heading", { name: "Officer attendance", exact: true }).waitFor();
     await page.getByRole("button", { name: "General Analytics", exact: true }).click();
-    await page.getByRole("heading", { name: "Participation by month" }).waitFor();
+    await page.getByRole("heading", { name: "Period at a glance" }).waitFor();
     await page.getByRole("button", { name: "Report Generation", exact: true }).click();
+    await page.getByRole("button", { name: "Generate and download" }).waitFor();
     await assertCompactControls(page, ['[name="type"]', ...filters]);
     assert(!await page.getByLabel("Start date").isVisible());
     assert(!await page.getByLabel("End date (exclusive)").isVisible());
@@ -145,13 +175,20 @@ async function run() {
       inline: await page.locator(".reports-inline").boundingBox() }));
     if (process.env.SSU_REPORTS_GENERATION_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_GENERATION_SCREENSHOT });
     await page.getByRole("button", { name: "General Analytics", exact: true }).click();
-    await page.getByRole("heading", { name: "Participation by month" }).waitFor();
+    await page.getByRole("heading", { name: "Period at a glance" }).waitFor();
+    await page.setViewportSize({ width: 720, height: 940 });
+    assert(!await page.getByLabel("Report view").isVisible());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     await page.setViewportSize({ width: 390, height: 840 });
+    assert.equal(await page.getByLabel("Report view").inputValue(), "general");
+    assert(!await page.getByRole("navigation", { name: "Reporting sections" }).isVisible());
     await page.waitForFunction(() => document.querySelector(".officer-reference-sidebar").getBoundingClientRect().right <= 0);
     await assertCompactControls(page, filters, false);
-    if (process.env.SSU_REPORTS_MOBILE_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_MOBILE_SCREENSHOT });
+    const mobileTops = await page.locator(".reports-summary-card").evaluateAll(cards => cards.map(card => card.getBoundingClientRect().top));
+    assert(mobileTops[0] < mobileTops[1] && mobileTops[1] < mobileTops[2], JSON.stringify(mobileTops));
+    if (process.env.SSU_REPORTS_MOBILE_SCREENSHOT) await page.screenshot({ path: process.env.SSU_REPORTS_MOBILE_SCREENSHOT, fullPage: true });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
-    await page.getByRole("button", { name: "Report Generation", exact: true }).click();
+    await page.getByLabel("Report view").selectOption("generate");
     await page.locator("#reportFormat").selectOption("both");
     const received = [];
     page.on("download", download => received.push(download));
@@ -163,6 +200,8 @@ async function run() {
     assert(files.some(value => value.startsWith("%PDF-")));
     assert(files.some(value => value.startsWith("PK")));
     assert(reports.includes("save") && reports.includes("download"));
+    await page.getByText("Finalized · Version 1 · Current", { exact: false }).waitFor();
+    assert(await page.locator("#reportHistory").getByRole("button", { name: "Download", exact: true }).isVisible());
     assert.deepEqual(errors, []);
     console.log("PASS reporting navigation, filters, monthly preview, mobile layout and PDF/XLSX downloads from one snapshot.");
   } finally {
