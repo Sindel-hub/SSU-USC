@@ -29,7 +29,7 @@ export function consolidatedNarrative({ report, metadata }) {
     "Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint.",
   ]]);
   if (council) sections.push(["IV. Student Council Activities", [
-    `Official meetings with approved attendance: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. Officer attendance rate: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
+    `${report.council.regularOnly ? "Regular Council Meetings with approved attendance" : "Official meetings with approved attendance"}: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. ${report.council.regularOnly ? "Regular Council Meeting Attendance rate" : "Officer attendance rate"}: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
     `Council accomplishments: ${count(council.council)}. Officer contributions: ${count(council.officer)}. Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
   ]]);
   sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and contribution may describe the same underlying activity."]],
@@ -73,7 +73,7 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
   });
   if (p) collective("Events & Participation", p.totals, rateNames);
   if (c) collective("Complaints & Feedback", c.totals);
-  if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective("Officer Attendance", g.totals.attendance, { rate: "Officer attendance rate" }); }
+  if (g) { collective("Student Council Activities", g.totals); if (g.totals.attendance) collective(g.regularOnly ? "Regular Council Meeting Attendance" : "Officer Attendance", g.totals.attendance, { rate: "Officer attendance rate" }); }
   sheet("General Summary", ["Area", "Metric", "Value"], main);
   if (p) {
     sheet("Events and Programs", ["Title", "Type", "Associated date", "Completion date", "Status", "Status basis"], p.catalog.map(row =>

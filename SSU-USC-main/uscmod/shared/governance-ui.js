@@ -142,7 +142,7 @@ async function mountPersonal(host, uid) {
       const summary = state.months.find(row => row.month === selectedMonth) || tally;
       const meetings = state.meetings.filter(row => !selectedMonth ||
         (row.currentAppointment && row.term === state.term && row.date.startsWith(selectedMonth)));
-      history.replaceChildren(attendanceMetrics(summary, selectedMonth ? "Monthly attendance rate" : "Overall attendance rate"),
+      history.replaceChildren(el("h4", "", "Regular Council Meeting Attendance"), attendanceMetrics(summary, selectedMonth ? "Monthly attendance rate" : "Overall attendance rate"),
         ...meetings.map(row => listItem(row.title,
           [dateAndTerm(row), labelStatus(row.status), timeLabel(row.recordedAtMs)].filter(Boolean).join(" · "),
           row.finalized && row.term === state.term && !openRequests.has(row.id)

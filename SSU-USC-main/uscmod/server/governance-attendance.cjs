@@ -9,7 +9,7 @@ const versionPath = (key, version) => `${COLLECTION}/${key}/publications/${versi
 
 function attendanceReporting({ db, clock }, { audit }, model) {
   const { ROLES, attendanceCounts, attendanceTotals, combineAttendance, combineOfficers,
-    isFinalized, manilaMonth, monthEnd, requiredRoster } = model;
+    MEETING_TYPES, isFinalized, manilaMonth, monthEnd, requiredRoster } = model;
   const monthRef = (term, month) => db.doc(`${COLLECTION}/${monthId(term, month)}`);
   const periodOf = meeting => meeting.date.slice(0, 7);
   const currentMonth = () => manilaMonth(clock());
@@ -52,7 +52,7 @@ function attendanceReporting({ db, clock }, { audit }, model) {
 
   function safeReport(report) {
     return {
-      term: report.term, month: report.month, cutoff: report.cutoff, legacy: Boolean(report.legacy),
+      term: report.term, month: report.month, cutoff: report.cutoff, legacy: Boolean(report.legacy), regularOnly: report.regularOnly === true,
       publishedAtMs: report.publishedAtMs || null, version: report.version || null,
       ...combineAttendance(report.officers),
       officers: report.officers.map(({ assignmentId, ...officer }) => officer),
@@ -61,12 +61,12 @@ function attendanceReporting({ db, clock }, { audit }, model) {
   }
 
   function draft(term, month, sessions, saved = {}) {
-    const included = sessions.filter(row => row.status !== "cancelled").sort((a, b) =>
+    const included = sessions.filter(row => row.meetingType === MEETING_TYPES[0] && row.status !== "cancelled").sort((a, b) =>
       a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     const approved = included.filter(isFinalized);
     const sources = approved.map(row => ({ id: row.id, approvedAtMs: row.approvedAtMs, correctionId: row.lastCorrectionId || null }));
     const report = {
-      term, month, cutoff: monthEnd(month), ...attendanceTotals(approved, { includeAssignments: true }),
+      term, month, regularOnly: true, cutoff: monthEnd(month), ...attendanceTotals(approved, { includeAssignments: true }),
       meetings: approved.map(meetingSummary), sources,
     };
     const contentHash = hash(report);
@@ -80,7 +80,7 @@ function attendanceReporting({ db, clock }, { audit }, model) {
       else state = saved.publishedContentHash === contentHash ? "published" : "revision-required";
     }
     return { report, token, contentHash, card: {
-      term, month, state, conducted: included.filter(row => row.status !== "scheduled").length,
+      term, month, regularOnly: true, state, conducted: included.filter(row => row.status !== "scheduled").length,
       approved: approved.length, pending, participating: report.officers.length,
       required: report.required, attended: report.attended, notified: report.notified,
       unnotified: report.unnotified, rate: report.rate, publishedAtMs: saved.publishedAtMs || null,
@@ -189,6 +189,7 @@ function attendanceReporting({ db, clock }, { audit }, model) {
       attendance: safeReport(selected || {
         term, month, cutoff: month ? null : periods[0]?.cutoff || null,
         legacy: !month && periods.some(row => row.legacy),
+        regularOnly: !month && periods.length > 0 && periods.every(row => row.regularOnly === true),
         officers: month ? [] : combineOfficers(periods.flatMap(row => row.officers)),
         meetings: month ? [] : periods.flatMap(row => row.meetings),
       }),

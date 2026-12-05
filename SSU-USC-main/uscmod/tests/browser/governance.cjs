@@ -150,22 +150,15 @@ async function main() {
     await secretaryPage.locator("[data-org-image]").waitFor({ state: "visible" });
     assert.ok(await secretaryPage.locator("[data-org-update]").isHidden());
     await click(secretaryPage, "Create meeting");
+    await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
+    await topDialog(secretaryPage).getByText("Required officers (5)", { exact: true }).waitFor();
+    assert.equal(await topDialog(secretaryPage).getByRole("checkbox").count(), 0);
+    assert.equal(await topDialog(secretaryPage).getByLabel("Meeting type").count(), 0);
     for (const width of [1440, 390]) {
       await secretaryPage.setViewportSize({ width, height: 1050 });
-      const compact = await topDialog(secretaryPage).getByRole("checkbox").evaluateAll(boxes =>
-        boxes.length > 0 && boxes.every(box => {
-          const checkbox = box.getBoundingClientRect();
-          const label = box.closest("label").getBoundingClientRect();
-          return checkbox.width === 18 && checkbox.height === 18 &&
-            Math.abs(checkbox.x - label.x) < 1 && label.height >= 44;
-        }));
-      assert.equal(compact, true, "Roster uses compact checkboxes and full-size labels");
       await capture(secretaryPage, width === 390 ? "meeting-roster-mobile.png" : "meeting-roster.png");
     }
     await secretaryPage.setViewportSize({ width: 1440, height: 1050 });
-    await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
-    await topDialog(secretaryPage).getByLabel("Synthetic other · Public Information Officer").uncheck();
-    await topDialog(secretaryPage).getByLabel("Synthetic another-rep · USC Representative").uncheck();
     await click(topDialog(secretaryPage), "Create meeting");
     await topDialog(secretaryPage).waitFor({ state: "hidden" }).catch(async error => {
       const message = await topDialog(secretaryPage).locator(".gov-status").textContent();
@@ -212,7 +205,7 @@ async function main() {
     await close(secretaryPage);
     await click(topDialog(secretaryPage), "Close session");
 
-    for (const officer of ["Synthetic second", "Synthetic representative"]) {
+    for (const officer of ["Synthetic second", "Synthetic representative", "Synthetic other", "Synthetic another-rep"]) {
       await click(secretaryPage, "November council meeting");
       const rosterRow = topDialog(secretaryPage).getByRole("row").filter({ hasText: officer });
       await click(rosterRow, "Verify absence");
@@ -338,7 +331,7 @@ async function main() {
     await publisherPage.getByText("Publication History", { exact: true }).first().click();
     await click(publisherPage, "View November 2026 publication history");
     await click(topDialog(publisherPage), "View revision 1");
-    await topDialog(publisherPage).getByText("33.33%", { exact: true }).first().waitFor();
+    await topDialog(publisherPage).getByText("20%", { exact: true }).first().waitFor();
     await close(publisherPage);
     await publisherPage.getByText("0 ready to publish").waitFor();
     await publisherPage.locator(".governance-module").evaluate(node => { node.scrollTop = 0; });
@@ -368,7 +361,7 @@ async function main() {
     assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|private note/i);
     await topDialog(studentPage).getByLabel("Reporting period").selectOption("2026-11");
     await topDialog(studentPage).getByText(/Based on published attendance records through/).waitFor();
-    await topDialog(studentPage).getByText("66.67%", { exact: true }).first().waitFor();
+    await topDialog(studentPage).getByText("40%", { exact: true }).first().waitFor();
     await capture(studentPage, "student-monthly-attendance.png");
     await studentPage.setViewportSize({ width: 390, height: 900 });
     assert.ok(await studentPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
@@ -435,7 +428,7 @@ async function main() {
     await click(find(appointed, "President accountability test"), "Submit for review");
     await find(appointed, "President accountability test").getByText("For consolidation").waitFor();
     assert.deepEqual(errors, []);
-    console.log("Governance roles, monthly attendance publication and revision, compact meeting roster, and legacy President submission passed with isolated synthetic accounts.");
+    console.log("Governance roles, monthly attendance publication and revision, automatic meeting roster, and legacy President submission passed with isolated synthetic accounts.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

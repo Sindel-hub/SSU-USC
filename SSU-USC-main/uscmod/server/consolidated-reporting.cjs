@@ -348,7 +348,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (include("meetings") && scope.internalGovernance) {
         const raw = await byDate(term(db.collection("governance_meetings")),
           ["date", "title", "status", "approvedAtMs", "roster", "term", "meetingType", "startsAtMs"], 250);
-        const sessions = await attendanceReporting({ db, clock }, {}, governance).withHistoricalEligibility(raw);
+        const sessions = await attendanceReporting({ db, clock }, {}, governance)
+          .withHistoricalEligibility(raw.filter(row => row.meetingType === governance.MEETING_TYPES[0]));
         if (sessions.some(row => row.status !== "cancelled" && row.status !== "scheduled" && !governance.isFinalized(row))) limitation("Some meeting attendance is awaiting approval.", true);
         const finalized = sessions.filter(row => row.approvedAtMs <= now && inRange(periodDay(row.date)) && governance.isFinalized(row));
         officers = governance.attendanceTotals(finalized.map(meeting => ({ ...meeting, roster: meeting.roster.map(entry => ({
@@ -367,15 +368,15 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         for (const month of months) {
           if (!month.hasPublication || !Number.isSafeInteger(month.publishedVersion)) continue;
           const saved = (await db.doc(`governance_attendance_months/${month.id}/publications/${month.publishedVersion}`).get()).data();
-          if (!saved || saved.publishedAtMs > now) continue;
+          if (!saved || saved.regularOnly !== true || saved.publishedAtMs > now) continue;
           publications.push({ month: month.month, version: month.publishedVersion, ...governance.combineAttendance(saved.officers || []) });
         }
         if (representative) {
           const ownSource = db.collection("governance_meetings").where("requiredUids", "array-contains", actor);
-          const ownFields = ["date", "title", "status", "approvedAtMs", "roster", "startsAtMs", "term"];
+          const ownFields = ["date", "title", "status", "approvedAtMs", "roster", "startsAtMs", "term", "meetingType"];
           const sessions = await indexed(() => byDate(term(ownSource), ownFields, 150),
             () => bounded(ownSource, ownFields, 150, row => row.term === scope.term && inRange(periodDay(row.date))));
-          const historical = await attendanceReporting({ db, clock }, {}, governance).withHistoricalEligibility(sessions);
+          const historical = await attendanceReporting({ db, clock }, {}, governance).withHistoricalEligibility(sessions.filter(row => row.meetingType === governance.MEETING_TYPES[0]));
           own = historical.filter(row => row.approvedAtMs <= now && governance.isFinalized(row) && inRange(periodDay(row.date)))
             .flatMap(row => governance.requiredRoster(row).filter(entry => entry.uid === actor && entry.assignmentId === scope.assignment)
               .map(entry => ({ title: safeText(row.title), date: periodDay(row.date), status: entry.status })));
@@ -421,7 +422,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           announcements: include("announcements") && announcementsAvailable ? periodRows(announcements).length : null,
           surveys: scope.surveys && include("surveys") && surveyHistoryAvailable ? periodRows(surveys).length : null };
       };
-      return { totals: totals(start, observedEnd), records, meetings, officers, own, publications, announcements, surveys,
+      return { regularOnly: true, totals: totals(start, observedEnd), records, meetings, officers, own, publications, announcements, surveys,
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...totals(from, until) })) };
     }); else if (type === "general") limitation("Student Council Activities is restricted.");
 

@@ -124,10 +124,11 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
     }).sort((a, b) => b.date.localeCompare(a.date));
     const current = own.filter(row => row.term === who.term && row.roster[0].assignmentId === who.assignmentId);
     const currentFinalized = current.filter(row => row.finalized);
+    const regular = currentFinalized.filter(row => row.meetingType === model.MEETING_TYPES[0]);
     const months = [...new Set(current.map(row => row.date.slice(0, 7)))];
     return {
-      term: who.term, totals: attendanceTotals(currentFinalized),
-      months: months.map(month => ({ month, ...attendanceTotals(currentFinalized.filter(row => row.date.startsWith(month))) })),
+      term: who.term, totals: attendanceTotals(regular),
+      months: months.map(month => ({ month, ...attendanceTotals(regular.filter(row => row.date.startsWith(month))) })),
       meetings: own.map(({ roster: [entry], ...meeting }) => ({ ...meeting, currentAppointment: entry.assignmentId === who.assignmentId,
         status: entry.status, recordedAtMs: entry.recordedAtMs || null })),
       accomplishments: accomplishments.filter(row => row.kind === "officer"), corrections,
@@ -156,6 +157,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       }
       allow(profile.role === "officer" && profile.officerAssignmentId, "An active, verified USC appointment is required.");
       const who = await db.runTransaction(tx => actor(tx, request));
+      if (data.view === "meeting-roster") return meetings.previewRoster(who, data);
       if (data.view === "workspace") return workspace(who);
       if (data.view === "attendance-preview") return reporting.preview(who, data);
       if (data.view === "attendance-publications") return reporting.publicationHistory(who, data);

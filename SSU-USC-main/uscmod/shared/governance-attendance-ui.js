@@ -22,7 +22,8 @@ export function attendanceMetrics(report, rateLabel, leading = []) {
 }
 
 export function attendanceReport(report, { published = false, conducted = report.meetings.length } = {}) {
-  const heading = report.month ? "Monthly Officer Attendance Report" : "Overall Attendance";
+  const heading = report.regularOnly ? (report.month ? "Monthly Regular Council Meeting Attendance" : "Regular Council Meeting Attendance")
+    : report.month ? "Monthly Officer Attendance Report" : "Overall Attendance";
   const section = el("section", "gov-disclosure-list gov-attendance-report", el("h3", "", heading),
     empty([report.month ? monthLabel(report.month) : null, report.term ? "Council term · " + report.term : null,
       /^\d{4}\s*[-–—]\s*\d{4}$/.test(report.term) ? "Academic year · " + report.term : null].filter(Boolean).join(" · ")));

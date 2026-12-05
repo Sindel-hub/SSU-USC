@@ -142,8 +142,8 @@ function complaintMetrics(c, metrics, detailed, filteredStatus) {
 function councilMetrics(g, detailed) {
   const { attendance, meetings } = g.totals;
   const items = [];
-  if (meetings != null) items.push(metric(activityNames.meetings, meetings, "fa-calendar-days"));
-  if (attendance) items.push(rateMetric("Officer attendance rate", attendance.rate, "fa-user-check", attendance.attended, attendance.required, "required attendances"));
+  if (meetings != null) items.push(metric(g.regularOnly ? "Finalized regular council meetings" : activityNames.meetings, meetings, "fa-calendar-days"));
+  if (attendance) items.push(rateMetric(g.regularOnly ? "Regular meeting attendance rate" : "Officer attendance rate", attendance.rate, "fa-user-check", attendance.attended, attendance.required, "required attendances"));
   if (detailed) {
     for (const [key, icon] of [["council", "fa-award"], ["officer", "fa-users"], ["announcements", "fa-bullhorn"],
       ["documents", "fa-file-lines"], ["surveys", "fa-clipboard-list"]]) {
@@ -211,7 +211,7 @@ function studentAttendance(parent, p) {
 }
 
 function officerAttendance(parent, g) {
-  const node = panel("Officer attendance outcomes", "Finalized required officer-meeting records.");
+  const node = panel(g.regularOnly ? "Regular Council Meeting Attendance" : "Officer attendance outcomes", "Finalized required officer-meeting records.");
   const stats = g.totals.attendance;
   const entries = stats && stats.required >= stats.attended ? [
     { label: "Attended", value: stats.attended, color: "#23766c" },
@@ -245,7 +245,7 @@ function periods(parent, p, c, g) {
   }
   if (c?.trend.length > 1) transitionTrends(grid, c);
   if (g?.trend.length > 1) {
-    const attendance = panel("Officer attendance rate by month");
+    const attendance = panel(g.regularOnly ? "Regular Council Meeting attendance by month" : "Officer attendance rate by month");
     trend(attendance, g.trend.map(row => ({ month: row.month, rate: row.attendance?.rate })),
       [series("rate", "Officer attendance rate")], { rate: true });
     grid.append(attendance);
@@ -432,7 +432,7 @@ export function renderCouncil(parent, g, { preview = false }) {
   officerAttendance(grid, g);
   councilBreakdown(grid, g);
   if (preview) return;
-  const officerChart = panel("Officer attendance by position", "Officers appear in position order. Counts reflect finalized required attendance.");
+  const officerChart = panel(g.regularOnly ? "Regular meeting attendance by position" : "Officer attendance by position", "Officers appear in position order. Counts reflect finalized required attendance.");
   bars(officerChart, g.officers.map(row => ({
     ...row, label: row.name + (row.position ? " · " + row.position : ""),
     note: count(row.attended) + " of " + count(row.required) + " required attendances",
