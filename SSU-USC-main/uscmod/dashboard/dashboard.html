@@ -6,7 +6,7 @@
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>SSU University Student Council - Student Dashboard</title>
 <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet"/>
-<link href="css/dashboard.css?v=active-navigation-3&amp;enrollment=2&amp;surfaces=1" rel="stylesheet"/>
+<link href="css/dashboard.css?v=active-navigation-3&amp;enrollment=2&amp;surfaces=1&amp;tracklist=1" rel="stylesheet"/>
 <link rel="stylesheet" href="../shared/profile-manager.css?v=enrollment-2" />
   <script src="../shared/app-config.js"></script>
   <script type="module" src="../shared/auth-guard.js"></script>
@@ -21,7 +21,7 @@
 <link rel="stylesheet" href="../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../usc-admin/shared/css/officer-mobile-navigation.css?v=admin-drawer-1" />
 <link rel="stylesheet" href="css/mobile-toolbar.css?v=shared-modules-1" />
-  <link rel="stylesheet" href="../shared/module-loading.css?v=panel-1">
+  <link rel="stylesheet" href="../shared/module-loading.css?v=panel-2">
   <script type="module" src="../shared/module-loading.js"></script>
 </head>
 <body class="student-app-shell">
@@ -132,18 +132,25 @@
 <h2>Student Tracklist</h2>
 <a href="tracklist.html">View details &gt;</a>
 </div>
-<article class="summary-card complaints-card" id="tracklistSection">
-<span class="summary-label">Total Complaints</span>
-<strong id="tracklistTotalCases">0</strong>
-<span class="summary-bottom">All Submitted Records</span>
-<div class="mini-pager"><span></span><span></span><span></span></div>
-</article>
-<div aria-hidden="true" class="hidden-data">
-<span id="tracklistActiveCases">0</span>
-<span id="tracklistResolvedCases">0</span>
-<span id="tracklistLatestUpdate">No updates yet</span>
-<div id="studentTracklist"></div>
-<div id="studentTracklistEmpty"></div>
+<div class="dashboard-tracklist-cards" id="tracklistSection">
+<a class="dashboard-tracklist-card" href="tracklist.html">
+<i class="fa-regular fa-rectangle-list" aria-hidden="true"></i>
+<span>Total Complaints</span>
+<strong id="tracklistTotalCases" aria-live="polite">—</strong>
+<small>All Submitted Records</small>
+</a>
+<a class="dashboard-tracklist-card" href="tracklist.html">
+<i class="fa-regular fa-clock" aria-hidden="true"></i>
+<span>Programs Participation</span>
+<strong id="overviewProgramParticipation" aria-live="polite">— / —</strong>
+<small>Attended out of Registered</small>
+</a>
+<a class="dashboard-tracklist-card" href="tracklist.html">
+<i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+<span>Events Participation</span>
+<strong id="overviewEventParticipation" aria-live="polite">— / —</strong>
+<small>Attended out of Registered</small>
+</a>
 </div>
 </div>
 <div class="dashboard-bulletin" id="announcementSection">
@@ -228,9 +235,9 @@
 </article>
 </div>
 <script src="js/notifications.js?v=activity-posts-1&amp;mobile=1" type="module"></script>
-<script src="js/dashboard.js?v=calendar-fixed-1&amp;paragraphs=1&amp;excerpt=1&amp;enrollment=2" type="module"></script>
+<script src="js/dashboard.js?v=calendar-fixed-1&amp;paragraphs=1&amp;excerpt=1&amp;enrollment=2&amp;tracklist=1" type="module"></script>
 <script type="module" src="../shared/profile-manager.js?v=slide-drawer"></script>
 <script src="../shared/student-sidebar-navigation.js"></script>
 <script type="module" src="js/mobile-navigation.js?v=shared-modules-1"></script>
-<script type="module" src="../shared/participation-student.js"></script></body>
+<script type="module" src="../shared/participation-student.js?v=dashboard-totals-1"></script></body>
 </html>

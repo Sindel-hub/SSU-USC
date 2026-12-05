@@ -168,22 +168,6 @@ function formatDate(value) {
   });
 }
 
-function formatDateTime(value, fallback = "No updates yet") {
-  const date = toValidDate(value) || parseEventDate(value);
-  if (!date) return fallback;
-  return date.toLocaleString([], {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
-  });
-}
-
-function getDateMs(value) {
-  return (toValidDate(value) || parseEventDate(value))?.getTime() || 0;
-}
-
 function getAnnouncementElements() {
   return {
     slidesHost: document.getElementById("announcementSlides"),
@@ -211,17 +195,6 @@ function getProfileElements() {
     heroWelcomeRole: document.getElementById("heroWelcomeRole"),
     heroWelcomeName: document.getElementById("heroWelcomeName"),
     dashboardToday: document.getElementById("dashboardToday")
-  };
-}
-
-function getTracklistElements() {
-  return {
-    totalCases: document.getElementById("tracklistTotalCases"),
-    activeCases: document.getElementById("tracklistActiveCases"),
-    resolvedCases: document.getElementById("tracklistResolvedCases"),
-    latestUpdate: document.getElementById("tracklistLatestUpdate"),
-    list: document.getElementById("studentTracklist"),
-    empty: document.getElementById("studentTracklistEmpty")
   };
 }
 
@@ -336,124 +309,11 @@ function setVoteStats(turnoutData = {}, voterStatus = {}, electionContext = {}) 
   }
 }
 
-function getComplaintStatusClass(status) {
-  const normalizedStatus = safeText(status, "Submitted");
-  const map = {
-    Submitted: "submitted",
-    "Under Review": "review",
-    "In Progress": "progress",
-    Resolved: "resolved",
-    Closed: "closed"
-  };
-  return map[normalizedStatus] || "submitted";
-}
-
-const COMPLAINT_CLASSIFICATION_LEVELS = ["Student Level", "Administrative Level", "Crisis Level"];
-function getComplaintClassification(complaint = {}) {
-  const direct = safeText(complaint?.classification);
-  if (COMPLAINT_CLASSIFICATION_LEVELS.includes(direct)) return direct;
-  const thread = Array.isArray(complaint?.thread) ? complaint.thread : [];
-  for (let index = thread.length - 1; index >= 0; index -= 1) {
-    const fromThread = safeText(thread[index]?.classification);
-    if (COMPLAINT_CLASSIFICATION_LEVELS.includes(fromThread)) return fromThread;
-  }
-  return "Pending Classification";
-}
-
-function getLatestThreadEntry(complaint) {
-  const thread = Array.isArray(complaint?.thread) ? complaint.thread : [];
-  return [...thread].reverse().find((entry) =>
-    safeText(entry?.by).toLowerCase() === "officer"
-    && safeText(entry?.kind).toLowerCase() !== "classification"
-    && !/^status updated from/i.test(safeText(entry?.message))
-  ) || null;
-}
-
-function getComplaintUpdatedValue(complaint) {
-  return complaint?.updatedAt || complaint?.createdAt || null;
-}
-
-function getTracklistProgressLabel(status) {
-  const normalizedStatus = safeText(status, "Submitted");
-  const map = {
-    Submitted: "Case received by USC",
-    "Under Review": "Case is being assessed",
-    "In Progress": "Officer action ongoing",
-    Resolved: "Case resolved",
-    Closed: "Case closed"
-  };
-  return map[normalizedStatus] || "Case received by USC";
-}
-
-function buildTracklistCard(complaint) {
-  const complaintRef = safeText(complaint.complaintRef, complaint.id || "—");
-  const status = safeText(complaint.status, "Submitted");
-  const statusClass = getComplaintStatusClass(status);
-  const category = safeText(complaint.category, "General Concern");
-  const classification = getComplaintClassification(complaint);
-  const subject = safeText(complaint.subject, "Untitled complaint");
-  const details = truncateText(complaint.details, 170);
-  const incidentDate = complaint.incidentDate ? formatDate(complaint.incidentDate) : "Not specified";
-  const submittedAt = formatDateTime(complaint.createdAt, "No submission date");
-  const latestUpdate = formatDateTime(getComplaintUpdatedValue(complaint));
-  const lastEntry = getLatestThreadEntry(complaint);
-  const lastActor = lastEntry ? "USC" : "Pending";
-  const lastMessage = truncateText(lastEntry?.message || "USC feedback will appear here after your complaint has been reviewed.", 150);
-  const lastMessageTime = lastEntry ? formatDateTime(lastEntry?.at, "Recent") : "Awaiting review";
-
-  return `
-    <article class="track-item ${statusClass}">
-      <div class="track-item-head">
-        <div>
-          <div class="track-item-ref">${escapeHtml(complaintRef)}</div>
-          <h3>${escapeHtml(subject)}</h3>
-          <p class="track-item-meta">
-            <span><i class="fa-regular fa-folder-open"></i>${escapeHtml(category)}</span>
-            <span><i class="fa-regular fa-calendar"></i>${escapeHtml(submittedAt)}</span>
-          </p>
-        </div>
-        <span class="track-status ${statusClass}">${escapeHtml(status)}</span>
-      </div>
-      <p class="track-item-details">${escapeHtml(details)}</p>
-      <div class="track-item-chips">
-        <div class="track-item-chip"><i class="fa-regular fa-clock"></i><span>${escapeHtml(getTracklistProgressLabel(status))}</span></div>
-        <div class="track-item-chip"><i class="fa-regular fa-calendar-days"></i><span>Incident: ${escapeHtml(incidentDate)}</span></div>
-        <div class="track-item-chip"><i class="fa-solid fa-layer-group"></i><span>${escapeHtml(classification)}</span></div>
-      </div>
-      <div class="track-item-grid">
-        <div class="track-mini-card"><small>Latest update</small><strong>${escapeHtml(latestUpdate)}</strong></div>
-        <div class="track-mini-card"><small>USC classification</small><strong>${escapeHtml(classification)}</strong></div>
-      </div>
-      <div class="track-thread-preview ${lastEntry ? "officer" : "student"}">
-        <div class="track-thread-head"><strong>${escapeHtml(lastEntry ? "USC feedback" : "Awaiting USC feedback")}</strong><span>${escapeHtml(lastMessageTime)}</span></div>
-        <p>${escapeHtml(lastMessage)}</p>
-      </div>
-    </article>
-  `;
-}
-
-function renderTracklist(complaints) {
-  const els = getTracklistElements();
-  const totalCases = complaints.length;
-  const activeCases = complaints.filter((item) => ["Submitted", "Under Review", "In Progress"].includes(safeText(item.status))).length;
-  const resolvedCases = complaints.filter((item) => ["Resolved", "Closed"].includes(safeText(item.status))).length;
-  const latestCase = complaints[0] || null;
-
-  if (els.totalCases) els.totalCases.textContent = String(totalCases).padStart(2, "0");
-  if (els.activeCases) els.activeCases.textContent = String(activeCases);
-  if (els.resolvedCases) els.resolvedCases.textContent = String(resolvedCases);
-  if (els.latestUpdate) {
-    els.latestUpdate.textContent = latestCase ? formatDateTime(getComplaintUpdatedValue(latestCase)) : "No updates yet";
-  }
-  if (els.list) els.list.innerHTML = complaints.map(buildTracklistCard).join("");
-  if (els.empty) els.empty.style.display = complaints.length ? "none" : "flex";
-  if (els.list) els.list.style.display = complaints.length ? "grid" : "none";
-}
-
 function startComplaintTracklistListener(studentProfile) {
+  const total = document.getElementById("tracklistTotalCases");
   const studentUid = safeText(auth.currentUser?.uid || studentProfile?.uid);
   if (!studentUid) {
-    renderTracklist([]);
+    total.textContent = "Unavailable";
     moduleLoaded("complaints");
     return;
   }
@@ -462,16 +322,13 @@ function startComplaintTracklistListener(studentProfile) {
   onSnapshot(
     complaintsQuery,
     (snapshot) => {
-      const complaints = snapshot.docs
-        .map((docItem) => ({ id: docItem.id, ...docItem.data() }))
-        .sort((left, right) => getDateMs(getComplaintUpdatedValue(right)) - getDateMs(getComplaintUpdatedValue(left)));
-      renderTracklist(complaints);
+      total.textContent = String(snapshot.docs.length).padStart(2, "0");
       moduleLoaded("complaints");
     },
     (error) => {
       console.error("Dashboard tracklist listener error:", error);
-      renderTracklist([]);
-      moduleLoaded("complaints", error);
+      total.textContent = "Unavailable";
+      moduleLoaded("complaints");
     }
   );
 }
