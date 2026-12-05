@@ -179,6 +179,7 @@ function sourceChart(parent, p, aggregates, filteredSource) {
 function statusChart(parent, c, onSelect, filteredStatus) {
   const title = filteredStatus && c.currentSummary ? "Matching complaints at cutoff" : "Complaint status at cutoff";
   const node = panel(title, "Includes cases received before the selected period.");
+  node.classList.add("reports-complaint-status");
   const entries = Object.entries(c.counts).filter(([, value]) => Number.isFinite(value) && value >= 0)
     .map(([label, value]) => ({ label, value, color: COMPLAINT_STATUS_COLORS[label], selectable: label !== "Other" || value > 0 }));
   const named = entries.reduce((total, row) => total + row.value, 0);
@@ -363,6 +364,7 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     "Period totals and historical status figures include all statuses. The filter limits the current snapshot, classifications, and case records.",
     "reports-section-caption"));
   const grid = suite(parent);
+  grid.classList.add("reports-complaint-summary");
   const records = panel("Authorized complaint records");
   const results = element("div");
   const classificationGroups = new Map();

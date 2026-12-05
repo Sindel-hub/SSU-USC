@@ -192,8 +192,25 @@ async function run() {
       await page.getByRole("heading", { name: heading, exact: true }).waitFor();
       await busy();
     };
+    const assertFullWidthTabs = async () => {
+      const layout = await page.locator(".reports-tabs").evaluate(nav => {
+        const { left, right, width } = nav.getBoundingClientRect();
+        const tabs = Array.from(nav.querySelectorAll("button"), tab => {
+          const bounds = tab.getBoundingClientRect();
+          return { left: bounds.left, right: bounds.right, top: bounds.top, width: bounds.width,
+            fits: tab.scrollWidth <= tab.clientWidth + 1 };
+        });
+        return { left, right, width, filterWidth: document.querySelector("#reportFilters").getBoundingClientRect().width, tabs };
+      });
+      assert.equal(layout.tabs.length, 5);
+      assert(Math.abs(layout.width - layout.filterWidth) <= 1);
+      assert(layout.tabs.every(tab => tab.fits && Math.abs(tab.width - layout.tabs[0].width) <= 1 && tab.top === layout.tabs[0].top));
+      assert(Math.abs(layout.tabs[0].left - layout.left) < 2, JSON.stringify(layout));
+      assert(Math.abs(layout.tabs.at(-1).right - layout.right) < 2, JSON.stringify(layout));
+    };
     const scoped = name => page.getByRole("heading", { name, exact: true }).locator("../..");
     await busy();
+    await assertFullWidthTabs();
     assert.equal(await page.locator(".reports-metric").count(), 8);
     assert.equal(await page.locator(".reports-donut").count(), 3);
     await page.getByText("100 of 120 registrations", { exact: true }).waitFor();
@@ -261,6 +278,11 @@ async function run() {
     assert.equal(await activityTable.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending");
 
     await open("Complaints & Feedback", "Complaint indicators");
+    const complaint = await scoped("Complaint status at cutoff").boundingBox();
+    const reconciliation = await scoped("Unresolved complaint reconciliation").boundingBox();
+    const donut = await scoped("Complaint status at cutoff").locator(".reports-donut").boundingBox();
+    assert(complaint.width < reconciliation.width && complaint.y === reconciliation.y);
+    assert(donut.width > 0 && donut.width <= 104 && donut.height === donut.width);
     await capture("complaints");
     assert(!await scoped("Complaints by verified college").getByText(program).isVisible());
     await scoped("Complaints recorded by academic program").getByText(program, { exact: true }).waitFor();
@@ -308,6 +330,7 @@ async function run() {
     await open("General Analytics", "Key performance indicators");
     for (const width of [1024, 720, 390]) {
       await page.setViewportSize({ width, height: 920 });
+      if (width > 540) await assertFullWidthTabs();
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     }
     assert.equal(await page.getByLabel("Report view").inputValue(), "general");
@@ -319,6 +342,9 @@ async function run() {
     failure = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "Complaint indicators" }).waitFor();
+    const mobileDonut = await scoped("Complaint status at cutoff").locator(".reports-donut").boundingBox();
+    assert(mobileDonut.width > 0 && mobileDonut.width <= 90 && mobileDonut.height === mobileDonut.width);
+    await capture("mobile-complaints", true);
     assert(reports.includes("save") && reports.includes("download"));
     assert.deepEqual(errors, []);
     console.log("PASS all five views, chart drilldowns, historical gaps, filters, export, revision, and responsive layout.");

@@ -24,16 +24,34 @@
   display: grid; flex: 0 0 46px; height: 46px; place-items: center;
   border-radius: 14px; background: linear-gradient(145deg, #1a5ca0, #2293c7); color: #fff; font-size: 20px;
 }
-.reports-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; padding: 0 0 12px; border-bottom: 1px solid var(--reports-line); }
+.reports-tabs {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: 100%;
+  margin: 0 0 14px; border: 1px solid var(--reports-line); border-radius: 8px;
+  background: var(--reports-surface);
+}
 .reports-workspace button {
   padding: 6px 11px; min-height: 33px; border: 1px solid #bdd1e4; border-radius: 8px;
   background: #fff; color: #174a80; cursor: pointer; font-weight: 600;
 }
 .reports-workspace button:disabled { opacity: .63; cursor: default; }
 .reports-workspace button:not(:disabled):hover { background: #e9f4fb; }
-.reports-workspace .reports-primary, .reports-tabs button[aria-current] { background: var(--reports-blue); border-color: var(--reports-blue); color: #fff; }
-.reports-workspace .reports-primary:not(:disabled):hover, .reports-tabs button[aria-current]:hover { background: #174784; }
-.reports-tabs button { border-radius: 999px; padding-inline: 13px; }
+.reports-workspace .reports-primary { background: var(--reports-blue); border-color: var(--reports-blue); color: #fff; }
+.reports-workspace .reports-primary:not(:disabled):hover { background: #174784; }
+.reports-workspace .reports-tabs button {
+  position: relative; min-width: 0; min-height: 48px; padding: 8px 7px;
+  border: 0; border-radius: 0; background: transparent; color: var(--reports-muted);
+  line-height: 1.25; text-align: center; overflow-wrap: anywhere;
+}
+.reports-workspace .reports-tabs button:first-child { border-radius: 7px 0 0 7px; }
+.reports-workspace .reports-tabs button:last-child { border-radius: 0 7px 7px 0; }
+.reports-tabs button + button::before {
+  content: ""; position: absolute; inset-block: 11px; inset-inline-start: 0;
+  border-inline-start: 1px solid var(--reports-line);
+}
+.reports-workspace .reports-tabs button[aria-current] {
+  color: var(--reports-blue); background: #eef5fc; box-shadow: inset 0 -3px var(--reports-blue);
+}
+.reports-workspace .reports-tabs button:focus-visible { z-index: 1; outline-offset: -3px; }
 .reports-filter-panel {
   padding: 12px; margin: 0 0 10px; background: var(--reports-surface);
   border: 1px solid var(--reports-line); border-radius: 10px; box-shadow: var(--reports-shadow);
@@ -152,6 +170,13 @@
   gap: 7px; align-items: center; padding: 3px 4px; font-size: 12px;
 }
 .reports-donut-percent { text-align: right; color: var(--reports-muted); font-variant-numeric: tabular-nums; }
+.reports-workspace .reports-complaint-status .reports-donut-wrap {
+  grid-template-columns: minmax(72px, 104px) minmax(0, 195px); gap: 10px;
+}
+.reports-complaint-status .reports-donut strong { font-size: 1.2rem; }
+.reports-complaint-status .reports-donut-legend { gap: 1px; }
+.reports-complaint-status .reports-donut-legend li > :is(button, div) { gap: 5px; }
+.reports-workspace .reports-complaint-status button.reports-chart-link { min-height: 24px; }
 .reports-trend { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr); gap: 2px 7px; }
 .reports-trend .reports-axis { flex-direction: column-reverse; padding-block: 1px; text-align: right; }
 .reports-trend canvas { width: 100%; height: 148px; min-width: 0; }
@@ -190,10 +215,14 @@
 .reports-disclosure:not(:first-child) { margin-top: 8px; }
 .reports-disclosure[open] > summary { margin-bottom: 8px; }
 #reportGeneration, #reportArchive { margin-top: 12px; }
+@container (min-width: 710px) {
+  .reports-complaint-summary:has(> :nth-child(2)) { grid-template-columns: minmax(280px, .85fr) minmax(0, 1.35fr); }
+}
 @container (min-width: 900px) {
   .reports-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .reports-overview-breakdowns:has(> :nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .reports-overview-breakdowns .reports-donut-wrap { grid-template-columns: minmax(82px, .8fr) minmax(0, 1.4fr); gap: 9px; }
+  .reports-complaint-summary .reports-reconcile { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @container (max-width: 660px) {
   .reports-chart-grid { grid-template-columns: minmax(0, 1fr); }
@@ -201,6 +230,10 @@
 }
 @media (max-width: 540px) {
   .reports-tabs { display: none; }
+  .reports-workspace .reports-complaint-status .reports-donut-wrap {
+    grid-template-columns: minmax(72px, 90px) minmax(0, 195px);
+  }
+  .reports-workspace .reports-complaint-status button.reports-chart-link { min-height: 30px; }
   .reports-workspace .reports-section-picker:not([hidden]) {
     display: grid !important; grid-template-columns: max-content minmax(0, 1fr); align-items: center;
     gap: 9px; margin: 0 0 10px; font-size: 13px;
