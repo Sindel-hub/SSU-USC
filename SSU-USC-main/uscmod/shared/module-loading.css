@@ -1,9 +1,22 @@
-:has(> [data-module-loader]:not([hidden])) > :not([data-module-loader]) {
-  display: none !important;
+/* Layered important rules take precedence over the modules' important display and background rules. */
+@layer module-loading {
+  :has(> [data-module-loader]:not([hidden])) {
+    background: #fff !important;
+  }
+
+  :has(> [data-module-loader]:not([hidden])) > :not([data-module-loader]) {
+    display: none !important;
+  }
+
+  [data-module-loader][hidden], [data-module-loader] button[hidden] {
+    display: none !important;
+  }
 }
 
 [data-module-loader] {
   display: grid;
+  box-sizing: border-box;
+  block-size: 100%;
   min-block-size: min(50dvh, 24rem);
   place-content: center;
   justify-items: center;
@@ -15,7 +28,6 @@
   text-align: center;
 }
 
-[data-module-loader][hidden], [data-module-loader] button[hidden] { display: none !important; }
 [data-module-loader] button {
   pointer-events: auto;
   padding: .55rem 1rem;

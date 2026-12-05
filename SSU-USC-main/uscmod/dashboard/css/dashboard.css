@@ -1442,3 +1442,70 @@ body.student-app-shell #dashboardHome :is(.welcome-card, .student-enrollment-sum
 body.student-app-shell #dashboardHome .dashboard-bulletin > .section-label-row {
   padding-inline: 0;
 }
+
+.dashboard-tracklist-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 12px);
+}
+
+.dashboard-tracklist-card {
+  --tracklist-surface: #edf7ff;
+  --tracklist-icon: #d8ecff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 18px 6px;
+  min-width: 0;
+  border-radius: 18px;
+  background: var(--tracklist-surface);
+  box-shadow: var(--student-card-shadow);
+  color: #15386b;
+  text-align: center;
+  text-decoration: none;
+}
+
+.dashboard-tracklist-card:nth-child(2) {
+  --tracklist-surface: #fff5e4;
+  --tracklist-icon: #ffe9c4;
+}
+
+.dashboard-tracklist-card:nth-child(3) {
+  --tracklist-surface: #eaf9f1;
+  --tracklist-icon: #d4f3e3;
+}
+
+.dashboard-tracklist-card:is(:hover, :focus-visible) {
+  outline: 2px solid #2466a8;
+  outline-offset: 2px;
+}
+
+.dashboard-tracklist-card i {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: var(--tracklist-icon);
+  font-size: 19px;
+}
+
+.dashboard-tracklist-card span {
+  flex: 1;
+  font-size: clamp(12px, 1.1vw, 15px);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.dashboard-tracklist-card strong {
+  font-size: clamp(19px, 2vw, 30px);
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-tracklist-card small {
+  color: #4d6784;
+  font-size: clamp(11px, 1vw, 13px);
+  line-height: 1.2;
+}
