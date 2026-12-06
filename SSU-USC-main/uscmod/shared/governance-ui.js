@@ -130,6 +130,7 @@ async function mountPersonal(host, uid) {
     const filter = field("Reporting period", "month", { value: selectedMonth,
       options: [["", "Overall Attendance"], ...state.months.map(row => [row.month, monthLabel(row.month)])] });
     const select = filter.querySelector("select");
+    filter.firstElementChild?.classList.add("track-period-label");
     const history = el("div", "gov-disclosure-list");
     function renderAttendance() {
       selectedMonth = select.value;
@@ -148,7 +149,9 @@ async function mountPersonal(host, uid) {
       history.replaceChildren(el("div", "track-attendance-summary",
         metric(summary?.required ?? 0, "Expected Meetings"), metric(summary?.attended ?? 0, "Meetings Attended"),
         metric(attendanceRate(summary?.rate), "Attendance Rate")),
-        el("h3", "", "Attendance History"), meetings.length ? records : empty("No meetings have been recorded for this period."));
+        el("section", "track-attendance-history", el("h3", "", "Attendance History"), records,
+          meetings.length ? null : el("div", "track-attendance-empty",
+            el("i", "fa-regular fa-calendar-check"), el("p", "", "No attendance records available."))));
     }
     select.addEventListener("change", renderAttendance);
     renderAttendance();

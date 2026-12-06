@@ -128,19 +128,27 @@ body.officer-tracklist-page .officer-activity .track-card-heading h2 { font-size
 }
 .officer-tracklist-overview button.mini-overview-card:focus-visible,
 .track-view-tabs button:focus-visible { outline: 2px solid #1686bd; outline-offset: 2px; }
-.track-view-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px; margin: 16px 0; background: #eaf3fa; border-radius: 12px; }
-.track-view-tabs button { padding: 8px 13px; border: 0; border-radius: 8px; background: transparent; color: #204564; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
-.track-view-tabs button[aria-selected="true"] { background: #1768ad; color: #fff; }
+.track-view-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; padding: 0 0 20px; margin: 14px 0 20px; border-bottom: 1px solid #dce4ed; }
+.track-view-tabs button { min-height: 56px; padding: 8px 6px; border: 0; border-radius: 8px; background: transparent; color: #205f99; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.track-view-tabs button[aria-selected="true"] { background: #e3effa; color: #174e83; }
 .officer-activity [role="tabpanel"][hidden] { display: none !important; }
-.officer-activity [role="tabpanel"] > :is(.gov-disclosure-list, .track-card),
+.officer-activity [role="tabpanel"] > .track-card,
 .officer-activity [data-governance-corrections] {
   min-width: 0; background: #fff; border-radius: 12px; box-shadow: 0 3px 13px #2374aa14; padding: 14px; margin-bottom: 12px;
 }
 .officer-activity [data-governance-corrections] h2, .track-attendance-toolbar h2 { font-size: 17px; }
-.track-attendance-toolbar { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 12px; }
-.track-attendance-toolbar .gov-field { flex: 0 1 200px; }
-body.officer-tracklist-page .track-attendance-toolbar .gov-field select { font-size: 13px !important; min-height: 36px !important; padding: 5px 9px !important; }
-.track-attendance-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+.track-attendance-toolbar { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: center; gap: 16px; }
+.track-attendance-toolbar .gov-field { margin: 0 !important; }
+.track-period-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+body.officer-tracklist-page .track-attendance-toolbar .gov-field select { font-size: 13px !important; min-height: 36px !important; padding: 5px 12px !important; background: #fff !important; border-radius: 999px !important; border-color: #d5dfe8 !important; }
+.track-attendance-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.track-attendance-summary .gov-metric { background: #fff; border: 1px solid #dce4ed; border-radius: 16px; padding: 16px; }
+.track-attendance-history { background: #fff; border: 1px solid #dce4ed; border-radius: 16px; padding: 16px; }
+.track-attendance-history h3 { margin: 0 0 12px; }
+body.officer-tracklist-page .track-attendance-history .gov-table th { background: #fff !important; color: #183d5c !important; }
+.track-attendance-empty { display: grid; justify-items: center; gap: 4px; padding: 24px 8px; color: #59728a; text-align: center; }
+.track-attendance-empty i { color: #7897b3; font-size: 24px; }
+.track-attendance-empty p { margin: 0; }
 .track-attendance-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .track-activity-pagination { display: flex; gap: 10px; align-items: center; padding-top: 10px; }
 .officer-activity .gov-table { min-width: 0; width: 100%; }
@@ -148,7 +156,9 @@ body.officer-tracklist-page .track-attendance-toolbar .gov-field select { font-s
 .officer-activity .gov-table :is(th, td) { overflow-wrap: anywhere; font-size: 14px; padding: 7px 9px; }
 .officer-activity .gov-table-wrap { min-width: 0; }
 @media (max-width: 620px) {
-  .track-attendance-toolbar .gov-field { flex-basis: 100%; }
+  .track-attendance-toolbar { grid-template-columns: minmax(0, 1fr); }
+  .track-view-tabs button { font-size: 13px; min-height: 48px; }
+  .track-attendance-summary .gov-metric { padding: 8px; }
   .officer-activity .gov-table, .officer-activity .gov-table tbody,
   .officer-activity .gov-table tbody tr { display: block; width: 100%; }
   .officer-activity .gov-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
