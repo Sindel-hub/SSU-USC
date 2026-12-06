@@ -2,7 +2,7 @@ import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs";
 import { departmentStyle } from "../../shared/module-analytics-model.mjs";
-import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=outcome-selection-1";
+import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=donut-selection-2";
 
 export function table(parent, headings, rows, { search = false, sort = false, filters, searchColumns, action, pagination = true, emptyLabel = "No records for this scope." } = {}) {
   if (!rows.length) { parent.append(element("p", emptyLabel, "reports-chart-empty")); return; }
@@ -210,7 +210,7 @@ function studentAttendance(parent, p) {
     && outcomes.reduce((sum, [, value]) => sum + value, 0) === t.registered;
   const entries = balanced ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
     .map(([label, value, color]) => ({ label, value, color })) : [];
-  donut(node, entries, { center: "Registrations", interactive: true,
+  donut(node, entries, { center: "Registrations",
     emptyLabel: balanced ? "No registrations for this selection." : "Complete outcome totals are unavailable for this selection." });
   parent.append(node);
 }
@@ -389,8 +389,10 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
   };
   const investigate = c.details.length && !preview ? (department, status) => {
     showRecords(department, status);
-    records.scrollIntoView({ block: "start" });
-    records.querySelector("h2").focus();
+    if (department) {
+      records.scrollIntoView({ block: "start" });
+      records.querySelector("h2").focus();
+    }
   } : null;
   statusChart(grid, c, investigate ? row => investigate("", row.label) : null, filters.complaintStatus);
   const groups = analytics?.departmentRows || c.departments;

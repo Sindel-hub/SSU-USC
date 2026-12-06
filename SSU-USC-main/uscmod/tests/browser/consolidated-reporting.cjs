@@ -239,6 +239,23 @@ async function run() {
     assert.equal(await attendanceOutcomes.locator(".reports-donut strong").innerText(), "120");
     await scoped("Current complaint status").getByText("14", { exact: true }).waitFor();
     await scoped("Officer attendance outcomes").getByText("6", { exact: true }).waitFor();
+    for (const [heading, count, label, secondCount] of [
+      ["Current complaint status", "9", "Submitted", "2"],
+      ["Officer attendance outcomes", "4", "Attended", "2"],
+    ]) {
+      const ring = scoped(heading).locator(".reports-donut");
+      const bounds = await ring.boundingBox();
+      await ring.click({ position: { x: bounds.width * .56, y: 8 } });
+      assert.equal(await ring.locator("strong").innerText(), count);
+      assert.equal(await ring.locator("span").innerText(), label);
+      const angle = heading === "Current complaint status" ? .71 : .83;
+      await ring.click({ position: {
+        x: bounds.width * (.5 + .42 * Math.sin(angle * 2 * Math.PI)),
+        y: bounds.height * (.5 - .42 * Math.cos(angle * 2 * Math.PI)),
+      } });
+      assert.equal(await ring.locator("strong").innerText(), secondCount);
+    }
+    await capture("donut-selection");
     assert(!await page.getByLabel("Report view").isVisible());
     assert.equal(await page.getByText("Data notes", { exact: false }).count(), 0);
     assert.equal(await page.getByRole("heading", { name: "Monthly trends" }).count(), 0);
@@ -302,7 +319,7 @@ async function run() {
     const donut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
     assert(complaint.width > 0);
     assert(!await page.locator('[name="month"]').isVisible());
-    assert(donut.width > 0 && donut.width <= 104 && donut.height === donut.width);
+    assert(donut.width > 0 && donut.width >= 170 && donut.height === donut.width);
     await capture("complaints");
     await scoped("Complaints by department").getByRole("button", {name:"CIT · Cases 2"}).click();
     await scoped("Complaint Records").getByText("CASE-2", { exact: true }).waitFor();
@@ -407,7 +424,7 @@ async function run() {
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "Complaint indicators" }).waitFor();
     const mobileDonut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
-    assert(mobileDonut.width > 0 && mobileDonut.width <= 90 && mobileDonut.height === mobileDonut.width);
+    assert(mobileDonut.width > 0 && mobileDonut.width >= 140 && mobileDonut.height === mobileDonut.width);
     await capture("mobile-complaints", true);
     assert(reports.includes("save") && reports.includes("download"));
     await page.setViewportSize({ width: 1440, height: 920 });

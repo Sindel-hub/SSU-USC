@@ -122,13 +122,12 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
   node.append(plot);
 }
 
-export function donut(node, entries, { center = "Records", onSelect, interactive = false, emptyLabel = "No records for this selection." } = {}) {
+export function donut(node, entries, { center = "Records", onSelect, emptyLabel = "No records for this selection." } = {}) {
   if (!entries.length) { empty(node, emptyLabel); return; }
   const total = entries.reduce((sum, entry) => sum + entry.value, 0);
   const wrap = element("div", null, "reports-donut-wrap");
   const ring = element("div", null, "reports-donut");
-  if (!interactive) ring.setAttribute("aria-hidden", "true");
-  else ring.setAttribute("aria-live", "polite");
+  ring.setAttribute("aria-live", "polite");
   const number = element("strong", count(total));
   const caption = element("span", center);
   ring.append(number, caption);
@@ -137,13 +136,10 @@ export function donut(node, entries, { center = "Records", onSelect, interactive
   const stops = [], segments = [], controls = [];
   let selected;
   const pick = entry => {
-    if (interactive) {
-      selected = selected === entry ? null : entry;
-      number.textContent = count(selected?.value ?? total);
-      caption.textContent = selected?.label ?? center;
-      for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
-    }
-    onSelect?.(entry);
+    selected = selected === entry ? null : entry;
+    number.textContent = count(selected?.value ?? total);
+    caption.textContent = selected?.label ?? center;
+    for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
   };
   for (const [index, entry] of entries.entries()) {
     const color = entry.color || colors[index % colors.length];
@@ -154,8 +150,11 @@ export function donut(node, entries, { center = "Records", onSelect, interactive
       edge += share;
     }
     const li = element("li");
-    const detail = (onSelect || interactive) && entry.selectable !== false ? button(null, () => pick(entry), "reports-chart-link") : element("div");
-    if (interactive && detail.tagName === "BUTTON") {
+    const detail = entry.selectable !== false ? button(null, () => {
+      pick(entry);
+      onSelect?.(entry);
+    }, "reports-chart-link") : element("div");
+    if (detail.tagName === "BUTTON") {
       detail.setAttribute("aria-pressed", "false");
       controls.push({ entry, button: detail });
     }
@@ -168,7 +167,7 @@ export function donut(node, entries, { center = "Records", onSelect, interactive
     legend.append(li);
   }
   if (stops.length) ring.style.background = "conic-gradient(" + stops.join(", ") + ")";
-  if (interactive && total) {
+  if (total) {
     ring.classList.add("reports-interactive-donut");
     ring.addEventListener("click", event => {
       const bounds = ring.getBoundingClientRect();
@@ -177,7 +176,7 @@ export function donut(node, entries, { center = "Records", onSelect, interactive
       const radius = Math.hypot(x, y) / (bounds.width / 2);
       if (radius < .66 || radius > 1) return;
       const angle = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * 100;
-      const segment = segments.find(item => angle < item.end);
+      const segment = segments.find(item => angle < item.end) || segments.at(-1);
       if (segment) pick(segment.entry);
     });
   }
