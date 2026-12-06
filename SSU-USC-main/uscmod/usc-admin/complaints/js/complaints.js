@@ -582,6 +582,9 @@ function renderDeleteAction(selected) {
   deleteComplaintBtn.textContent = status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case";
 }
 
+const reviewMessage = document.getElementById("caseReviewMessage");
+let renderedReview;
+
 function renderDetails() {
   const selected = getSelectedComplaint();
   void renderComplaintAttribution(selected);
@@ -598,8 +601,13 @@ function renderDetails() {
   if (detailPanel) detailPanel.style.display = "block";
 
   if (detailReference) detailReference.value = safeText(selected.complaintRef, selected.id);
-  if (detailStatus) detailStatus.value = safeText(selected.status, "Submitted");
-  syncClassificationUI(selected.classification);
+  const review = JSON.stringify([selected.id, selected.status, selected.classification]);
+  if (renderedReview !== review) {
+    if (detailStatus) detailStatus.value = safeText(selected.status, "Submitted");
+    syncClassificationUI(selected.classification);
+    if (reviewMessage) reviewMessage.textContent = "";
+    renderedReview = review;
+  }
   if (detailCategory) detailCategory.value = safeText(selected.category);
   const officeGuidance = document.getElementById("detailOfficeGuidance");
   if (officeGuidance) {
@@ -612,8 +620,7 @@ function renderDetails() {
 
   void renderAttachmentPreview(selected);
   renderThread(selected);
-  updateStatusFlow(selected.status);
-
+  updateStatusFlow(detailStatus?.value || selected.status);
 }
 
 const complaintsQuery = query(
@@ -708,28 +715,28 @@ if (updateStatusBtn) {
     const previousClassification = normalizeClassification(selected.classification);
 
     if (previousClassification && !nextClassification) {
-      alert("An assigned classification cannot be cleared. Select the correct classification level instead.");
+      reviewMessage.textContent = "An assigned classification cannot be cleared. Select the correct classification level instead.";
       syncClassificationUI(previousClassification);
       return;
     }
 
     if (["In Progress", "Resolved", "Closed"].includes(nextStatus) && !nextClassification) {
-      alert("Assign a classification level before moving this complaint beyond review.");
+      reviewMessage.textContent = "Assign a classification level before moving this complaint beyond review.";
       detailClassification.focus();
       return;
     }
 
     if (nextStatus === "Resolved" && previousStatus !== "Resolved") {
-      feedbackMessage.textContent = "Send feedback with a proof photo to resolve this complaint.";
-      detailReply.focus();
+      reviewMessage.textContent = "To resolve this complaint, add a message and proof photo in Feedback to student, then select Send Feedback.";
       return;
     }
 
     if (nextStatus === previousStatus && nextClassification === previousClassification) {
-      alert("No review changes to save.");
+      reviewMessage.textContent = "No review changes to save. Change the status or classification first.";
       return;
     }
 
+    reviewMessage.textContent = "Saving review…";
     setButtonLoading(updateStatusBtn, true, "Saving...", "Save Review");
 
     try {
@@ -741,14 +748,12 @@ if (updateStatusBtn) {
         status: nextStatus,
         classification: nextClassification
       });
-      alert(nextClassification
-        ? `Review saved as ${nextClassification}.`
-        : "Complaint review status saved.");
+      if (getSelectedComplaint()?.id === selected.id) reviewMessage.textContent = "Review saved.";
     } catch (error) {
       console.error("Error saving complaint review:", error);
-      alert(error?.message || "Failed to save the complaint review.");
-      updateStatusFlow(previousStatus);
-      syncClassificationUI(previousClassification);
+      if (getSelectedComplaint()?.id === selected.id) {
+        reviewMessage.textContent = error?.message || "Failed to save the complaint review. Please try again.";
+      }
     } finally {
       setButtonLoading(updateStatusBtn, false, "Saving...", "Save Review");
     }
