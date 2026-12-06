@@ -33,8 +33,8 @@ export function consolidatedNarrative({ report, metadata }) {
     ...(!report.complaints.snapshotOnly ? ["Submissions and transitions are reported by their respective dates. Resolution and closure may occur on the same complaint."] : []),
   ]]);
   if (council) sections.push(["IV. Student Council Activities", [
-    `${report.council.regularOnly ? "Regular Council Meetings with approved attendance" : "Official meetings with approved attendance"}: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. ${report.council.regularOnly ? "Regular Council Meeting Attendance rate" : "Officer attendance rate"}: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
-    `Council accomplishments: ${count(council.council)}.${Object.hasOwn(council, "officer") ? " Officer contributions: " + count(council.officer) + "." : ""} Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
+    `${report.council.regularOnly ? "Regular Council Meetings with approved attendance" : "Official meetings with approved attendance"}: ${count(council.meetings)}. ${report.council.analyticsVersion ? "Expected officer attendances" : "Required officer attendance records"}: ${count(council.attendance?.required)}. ${report.council.analyticsVersion ? "Attended" : "Recorded officer attendances"}: ${count(council.attendance?.attended)}. ${report.council.regularOnly ? "Regular Council Meeting Attendance rate" : "Officer attendance rate"}: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
+    `Council accomplishments: ${count(council.council)}. ${Object.hasOwn(council, "officer") ? `Officer contributions: ${count(council.officer)}. ` : ""}Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
   ]]);
   sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and council accomplishment may describe the same underlying activity."]],
     ["VI. Follow-up Considerations", [
@@ -111,16 +111,16 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
   }
   if (g) {
     if (g.totals.meetings != null) {
-      sheet("Council Meetings", ["Title", "Date", "Term", "Required", "Attended", "Notified absences", "Unnotified absences", "Rate"],
+      sheet("Council Meetings", ["Title", "Date", "Term", g.analyticsVersion ? "Expected" : "Required", "Attended", "Notified absences", "Unnotified absences", g.analyticsVersion ? "Attendance Rate" : "Rate"],
         g.meetings.map(row => [row.title, dateCell(row.date), row.term, row.required, row.attended, row.notified, row.unnotified, rateCell(row.rate)]), [2], [8]);
-      sheet("Officer Attendance", ["Officer", "Position", "Term", "Required", "Attended", "Notified absences", "Unnotified absences", "Rate"],
+      sheet("Officer Attendance", ["Officer", "Position", "Term", g.analyticsVersion ? "Expected" : "Required", "Attended", "Notified absences", "Unnotified absences", g.analyticsVersion ? "Attendance Rate" : "Rate"],
         g.officers.map(row => [row.name, row.position, row.term, row.required, row.attended, row.notified, row.unnotified, rateCell(row.rate)]), [], [8]);
     }
-    if (g.publications?.length) sheet("Published Officer Attendance", ["Month", "Version", "Required", "Attended", "Rate"],
+    if (g.publications?.length) sheet("Published Officer Attendance", ["Month", "Version", g.analyticsVersion ? "Expected" : "Required", "Attended", g.analyticsVersion ? "Attendance Rate" : "Rate"],
       g.publications.map(row => [row.month, row.version, row.required, row.attended, rateCell(row.rate)]), [], [5]);
     if (g.own?.length) sheet("Own Meeting Attendance", ["Title", "Date", "Status"],
       g.own.map(row => [row.title, dateCell(row.date), row.status]), [2]);
-    for (const [kind, label] of [["council","Council Accomplishments"], ["officer","Officer Accomplishments"], ["document","Governance Documents"]]) {
+    for (const [kind, label] of [["council","Council Accomplishments"], ...(!g.analyticsVersion ? [["officer","Officer Accomplishments"]] : []), ["document","Governance Documents"]]) {
       const rows = g.records.filter(row => row.kind === kind);
       if (rows.length) {
         const historicalColumns = Object.hasOwn(g.totals, "officer") ? ["Officer", "Position"] : [];

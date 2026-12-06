@@ -153,7 +153,7 @@ function councilMetrics(g, detailed) {
   const { attendance, meetings } = g.totals;
   const items = [];
   if (meetings != null) items.push(metric(g.regularOnly ? "Finalized regular council meetings" : activityNames.meetings, meetings, "fa-calendar-days"));
-  if (attendance) items.push(rateMetric(g.regularOnly ? "Regular meeting attendance rate" : "Officer attendance rate", attendance.rate, "fa-user-check", attendance.attended, attendance.required, "required attendances"));
+  if (attendance) items.push(rateMetric(g.regularOnly ? "Regular meeting attendance rate" : "Officer attendance rate", attendance.rate, "fa-user-check", attendance.attended, attendance.required, "expected officer attendances"));
   if (detailed) {
     for (const [key, icon] of [["council", "fa-award"], ["announcements", "fa-bullhorn"],
       ["documents", "fa-file-lines"], ["surveys", "fa-clipboard-list"]]) {
@@ -222,8 +222,8 @@ function officerAttendance(parent, g) {
     { label: "Attended", value: stats.attended, color: "#23766c" },
     { label: "Did not attend", value: stats.required - stats.attended, color: "#af772b" },
   ] : [];
-  donut(node, entries, { center: "Required",
-    emptyLabel: stats ? "No finalized required attendance records." : "Internal finalized attendance is unavailable for this scope." });
+  donut(node, entries, { center: "Expected",
+    emptyLabel: stats ? "No finalized meeting attendance records." : "Internal finalized attendance is unavailable for this scope." });
   parent.append(node);
 }
 
@@ -431,7 +431,7 @@ export function renderCouncil(parent, g, { preview = false }) {
   const officerChart = panel(g.regularOnly ? "Regular meeting attendance by position" : "Officer attendance by position");
   bars(officerChart, g.officers.map(row => ({
     ...row, label: row.name + (row.position ? " · " + row.position : ""),
-    note: count(row.attended) + " of " + count(row.required) + " required attendances",
+    note: count(row.attended) + " of " + count(row.required) + " expected meetings",
   })), [series("rate", "Attendance rate")], { rate: true });
   parent.append(officerChart);
 
@@ -451,14 +451,15 @@ export function renderCouncil(parent, g, { preview = false }) {
   const actions = element("div", null, "reports-record-actions");
   records.append(actions);
   const add = (title, headings, rows) => actions.append(recordDialog(records, title, headings, rows));
-  if (g.records.length) add("Accomplishments and governance documents",
+  const governanceRecords = g.records.filter(row => row.kind === "council" || row.kind === "document");
+  if (governanceRecords.length) add("Accomplishments and governance documents",
     ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome"],
-    g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome]));
-  if (g.meetings.length) add("Meeting attendance", ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+    governanceRecords.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome]));
+  if (g.meetings.length) add("Meeting attendance", ["Meeting", "Date", "Expected", "Attended", "Notified", "Unnotified", "Attendance Rate"],
     g.meetings.map(row => [row.title, date(row.date), row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-  if (g.officers.length) add("Individual officer attendance", ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+  if (g.officers.length) add("Individual officer attendance", ["Officer", "Position", "Expected", "Attended", "Notified", "Unnotified", "Attendance Rate"],
     g.officers.map(row => [row.name, row.position, row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-  if (g.publications?.length) add("Published attendance summaries", ["Month", "Version", "Required", "Attended", "Rate"],
+  if (g.publications?.length) add("Published attendance summaries", ["Month", "Version", "Expected", "Attended", "Attendance Rate"],
     g.publications.map(row => [row.month, row.version, row.required, row.attended, percent(row.rate)]));
   if (g.own?.length) add("My meeting attendance", ["Meeting", "Date", "Status"], g.own.map(row => [row.title, date(row.date), row.status]));
   if (g.announcements.length) add("Published announcements", ["Announcement", "Category", "Date"], g.announcements.map(row => [row.title, row.category, date(row.date)]));

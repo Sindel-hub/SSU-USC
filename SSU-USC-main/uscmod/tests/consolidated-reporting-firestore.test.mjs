@@ -148,14 +148,32 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       status:"Resolved", previousStatus:"Submitted", createdAtMs:december + 750 });
     batch.set(db.doc("governance_records/accomplishment-" + id), { term, status:"approved", kind:"council",
       title:"Verified outcome", date:"2026-11-20", approvedAtMs:midnight("2026-12-02") });
+    batch.set(db.doc("governance_records/document-" + id), { term, status:"published", kind:"document",
+      title:"Published council minutes", date:"2026-11-20", publishedAtMs:date });
+    batch.set(db.doc("governance_records/draft-" + id), { term, status:"draft", kind:"document",
+      title:"Draft council minutes", date:"2026-11-20" });
     batch.set(db.doc("needs_assessment_surveys/" + id), { title:"Closed survey", status:"closed", responseCount:12 });
     batch.set(db.doc("needs_assessment_surveys/scheduled-" + id), { title:"Scheduled close only", status:"published", closesAt:date });
+    batch.set(db.doc("needs_assessment_surveys/archived-" + id), { title:"Archived survey", status:"archived" });
+    for (const prefix of ["archived-", "deleted-", ""]) {
+      batch.set(db.doc("officer_records/other-close-" + prefix + id), { module:"Needs Assessment", action:"Survey close", recordId:prefix + id, createdAtMs:date + 1 });
+    }
     batch.set(db.doc("officer_records/survey-" + id), { module:"Needs Assessment", action:"Survey close", recordId:id, createdAtMs:date });
     for (const owner of [rep, pio]) {
       batch.set(db.doc("governance_records/contribution-" + owner), { status:"approved", kind:"officer", term, ownerUid:owner, assignmentId:owner,
         title:owner === rep ? "Own verified contribution" : "Other private contribution", date:"2026-11-20", approvedAtMs:date + 200 });
     }
     batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"College of Engineering (CoEng)", createdAt:Timestamp.fromMillis(date) });
+    const liveBulletins = Array.from({ length: 11 }, (_, index) => "Live bulletin " + index);
+    for (const [index, title] of liveBulletins.entries()) {
+      batch.set(db.doc(`announcements/live-${id}-${index}`), { title, createdAtMs:date });
+      batch.set(db.doc(`announcement_drafts/live-${id}-${index}`), { status:"published", publishedAtMs:date, content:{ title } });
+    }
+    batch.set(db.doc("announcements/pending-" + id), { title:"Pending bulletin", status:"pending", createdAtMs:date });
+    batch.set(db.doc("archived_announcements/archived-" + id), { post:{ title:"Archived bulletin", createdAtMs:date } });
+    for (const kind of ["archived", "deleted", "unpublished", "pending", "draft"]) {
+      batch.set(db.doc(`announcement_drafts/${kind}-${id}`), { status:"published", publishedAtMs:date, content:{ title:kind } });
+    }
     await batch.commit();
     const termPreview = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
     assert.equal(termPreview.report.councilTerm, term);
@@ -229,7 +247,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const summary = await call({ action:"preview", filters:{ type:"participation", month:"2026-11" } }, rep, "officer");
     assert.equal(summary.report.participation.details.length, 0);
     const representative = (await call({ action:"preview", filters }, rep, "officer")).report;
-    assert.deepEqual(representative.council.records.map(row => row.title), []);
+    assert.deepEqual(representative.council.records.map(row => row.title), ["Published council minutes"]);
     assert.deepEqual(representative.complaints.departments.map(row => row.department), ["CAS"]);
     assert.equal(representative.complaints.details.length, 0);
     await assert.rejects(call({ action:"save", filters, signature:preview.signature }, rep, "officer"), { code:"permission-denied" });
@@ -305,6 +323,12 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const p = monthly.report.participation.totals;
     const c = monthly.report.complaints.totals;
     const g = monthly.report.council.totals;
+    const council = await httpRequest(presidentAccount, { action:"preview", filters:{ ...filters, type:"council" } }, 200);
+    assert.deepEqual(council.report.council.totals, g);
+    assert.deepEqual(council.report.council.announcements.map(row => row.title).sort(), liveBulletins.sort());
+    assert.deepEqual(council.report.council.surveys.map(row => row.title), ["Closed survey"]);
+    assert(!council.report.council.records.some(row => row.kind === "officer"));
+
     const reconciliation = [
       ["Events conducted", 1, p.events], ["Programs conducted", 1, p.programs],
       ["Registrations", 4, p.registered], ["Unique registered students", 2, p.uniqueRegistered],
@@ -316,7 +340,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       ["Complaints reopened", 0, c.reopened], ["Ending unresolved complaints", 2, c.ending],
       ["Official council meetings", 1, g.meetings], ["Required officer attendance", 3, g.attendance.required],
       ["Officer attendances", 2, g.attendance.attended], ["Officer attendance rate (%)", 66.67, Number(g.attendance.rate.toFixed(2))],
-      ["Council accomplishments", 1, g.council], ["Needs Assessments closed", 1, g.surveys],
+      ["Council accomplishments", 1, g.council], ["Governance documents", 1, g.documents], ["Published announcements", liveBulletins.length, g.announcements], ["Needs Assessments closed", 1, g.surveys],
     ].map(([metric, expected, actual]) => ({ metric, expected, actual, result: expected === actual ? "Pass" : "Fail" }));
     for (const row of reconciliation) assert.equal(row.actual, row.expected, row.metric);
 
