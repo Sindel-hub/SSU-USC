@@ -501,6 +501,68 @@ const server = http.createServer(async (req, res) => {
     console.log("PASS: Events and Programs preserve records and unlock all four downloads after official completion and finalization.");
     return;
   }
+  if (process.argv.includes("--monitoring-roster")) {
+    const output = "/workspace/review-artifacts/participation-monitoring";
+    fs.mkdirSync(output, { recursive: true });
+    for (const [source, eventId] of [["events", "assembly"], ["programs", "service"]]) {
+      const prefix = source + "/" + eventId + "/registrations/";
+      for (const [index, uid] of ["first", "second", "other"].entries()) {
+        await f.h.participationRegister(f.req(uid, { source, eventId }));
+        const row = f.records.get(prefix + uid);
+        Object.assign(row.academicSnapshot, { college: index === 2 ? "College of Education" : "College of Arts and Sciences",
+          program: "Synthetic degree", yearLevel: "4th Year", section: "4A" });
+        if (index < 2) row.timeInAtMs = f.now - 60000;
+        if (index === 0) row.timeOutAtMs = f.now;
+      }
+      for (let index = 0; index < 48; index++) {
+        const uid = "zz-" + index.toString().padStart(2, "0");
+        f.records.set(prefix + uid, { studentUid: uid, fullName: "Extra participant " + index, schemaVersion: 1 });
+      }
+      const page = await pageFor("operator", "/usc-admin/" + source + "/" + source + ".html");
+      await page.getByRole("button", { name: "Manage Participation" }).click();
+      const modal = page.getByRole("dialog", { name: "Event Participation Monitoring" });
+      const first = modal.getByRole("button", { name: "Synthetic first", exact: true });
+      await first.waitFor();
+      assert.deepEqual(await modal.getByRole("columnheader").allTextContents(),
+        ["Student Name and ID", "Department", "Registered", "Attended", "Time-in", "Time-out", "Completed"]);
+      assert.deepEqual(await modal.locator(".roster-metric strong").allTextContents(), ["51", "2", "1"]);
+      assert.equal(await modal.getByRole("button", { name: /eligible unregistered/i }).count(), 0);
+      assert.equal(await modal.locator("tbody tr").count(), 50);
+      await modal.getByRole("button", { name: "Load more", exact: true }).click();
+      await modal.getByRole("button", { name: "Extra participant 47", exact: true }).waitFor();
+      assert.equal(await modal.locator("tbody tr").count(), 51);
+
+      await modal.getByLabel("Department", { exact: true }).selectOption("COED");
+      assert.equal(await modal.locator("tbody tr").count(), 1);
+      await modal.getByLabel("Department", { exact: true }).selectOption("");
+      await modal.getByRole("button", { name: /2 Attended/ }).click();
+      assert.equal(await modal.locator("tbody tr").count(), 2);
+      await modal.getByRole("button", { name: /1 Completed/ }).click();
+      assert.equal(await modal.locator("tbody tr").count(), 1);
+      assert.equal(await modal.locator("tbody .participation-check").count(), 3);
+      await first.click();
+      const details = page.getByRole("dialog", { name: "Student participation details" });
+      for (const label of ["Synthetic degree", "4th Year", "4A", "0h 1m", "Completed"]) {
+        await details.getByText(label, { exact: true }).waitFor();
+      }
+      await details.getByRole("button", { name: "Close", exact: true }).click();
+      assert(await first.evaluate(button => document.activeElement === button));
+
+      await modal.getByRole("button", { name: /51 Registered/ }).click();
+      await modal.getByRole("searchbox").fill("synthetic");
+      assert.equal(await modal.locator("tbody tr").count(), 3);
+      assert.equal(await modal.locator("tbody .participation-dash").count(), 3);
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert(await modal.evaluate(node => node.getBoundingClientRect().width <= innerWidth));
+        await modal.screenshot({ path: path.join(output, source + "-" + width + ".png") });
+      }
+      await page.context().close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS: Events and Programs Manage Participation rendering, indicators, filters, roster pagination, student details and mobile layout.");
+    return;
+  }
   if (process.argv.includes("--card-actions")) {
     const output = "/workspace/review-artifacts/participation-card-layout";
     fs.mkdirSync(output, { recursive: true });
@@ -521,7 +583,7 @@ const server = http.createServer(async (req, res) => {
       await manage.click();
       const roster = page.locator("dialog.participation-dialog[open]");
       await roster.getByText(/Synthetic first/i).waitFor();
-      assert(await roster.getByRole("button", { name: "Scan attendance" }).isVisible());
+      assert(await roster.getByRole("button", { name: "Scan Attendance" }).isVisible());
       await roster.getByRole("button", { name: "Close attendance" }).click();
       await analytics.click();
       await page.locator(".module-analytics-panel:visible").getByText("Student Participation Records").waitFor();
@@ -772,6 +834,10 @@ const server = http.createServer(async (req, res) => {
     const track = await video.evaluateHandle(video => video.srcObject.getVideoTracks()[0]);
     await scanner.getByLabel("Close camera scanner").click();
     assert.equal(await track.evaluate(track => track.readyState), "ended");
+    const roster = page.getByRole("dialog", { name: "Event Participation Monitoring" });
+    await roster.getByRole("button", { name: "Participants", exact: true }).click();
+    await roster.getByRole("button", { name: /2 Attended/ }).waitFor();
+    assert.equal(await roster.locator("tbody .participation-check").count(), 4);
     console.log(`PASS: ${source} square scanner, nonblocking camera list, small and off-center QR detection, and consecutive confirmations.`);
     await page.context().close();
   }

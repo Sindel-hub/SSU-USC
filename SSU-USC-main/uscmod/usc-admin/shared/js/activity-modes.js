@@ -2,8 +2,8 @@ import { createModuleLoader } from "../../../shared/module-loading.js";
 import { hasOfficerPermission } from "./officer-rbac.js?v=combined-activities-1";
 
 const modes = {
-  events: { label: "Events", load: () => import("../../events/js/events.js?v=participation-actions") },
-  programs: { label: "Programs", load: () => import("../../programs/js/programs.js?v=participation-actions") },
+  events: { label: "Events", load: () => import("../../events/js/events.js?v=monitoring-roster") },
+  programs: { label: "Programs", load: () => import("../../programs/js/programs.js?v=monitoring-roster") },
 };
 const urlFor = (mode) => new URL(`../../${mode}/${mode}.html`, import.meta.url);
 const modeFor = (url) => Object.keys(modes).find((mode) => url.pathname === urlFor(mode).pathname);

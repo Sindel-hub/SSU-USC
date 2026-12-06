@@ -1,8 +1,8 @@
+import { departmentStyle } from "./department-styles.mjs";
 import { announceAttendanceChange } from "./attendance-updates.js";
 import { studentStatus } from "./student-participation.mjs";
 import {
   styleParticipationDialog,
-  participationBadge,
 } from "./participation-ui.js";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import {
@@ -20,13 +20,38 @@ const escape = (value) =>
   );
 export function mountParticipationOfficer(source, { root, portal }) {
   const dialog = document.createElement("dialog");
-  dialog.className = "participation-dialog";
-  dialog.innerHTML =
-    '<button type="button" class="participation-close" aria-label="Close attendance">×</button><h2>Event Participation Monitoring</h2><h3 data-event-title></h3><div class="participation-message" role="status" aria-live="polite"></div><div class="participation-stats"></div><div class="participation-tabs"><button type="button" data-roster-tab aria-pressed="true">Participants</button><button type="button" data-scanner-tab aria-pressed="false">Scan attendance</button></div><section data-roster><div class="participation-controls"><label>Search student<input type="search" data-search placeholder="Student ID or name"></label><label>Status<select data-status><option value="">All</option>' +
-    PARTICIPATION_STATUSES.map((status) => `<option>${status}</option>`).join(
-      "",
-    ) +
-    '</select></label><button type="button" data-refresh>Refresh</button></div><div class="participation-scroll"><table class="participation-table"><thead><tr><th>Student</th><th>Time-in / out</th><th>Duration</th><th>Status</th></tr></thead><tbody></tbody></table></div><button type="button" data-more hidden>Load more</button></section><section class="participation-card" data-scanner hidden><h3>Attendance scanner</h3><div class="participation-controls"><label>Mode<select data-mode><option value="">Choose scanning mode</option><option value="in">Time-in</option><option value="out">Time-out</option></select></label><label>Camera<select data-camera></select></label><button type="button" data-start>Start camera</button><button type="button" data-stop>Stop camera</button></div><video class="participation-camera" autoplay muted playsinline hidden></video><canvas hidden></canvas><div data-identity></div><button type="button" data-confirm hidden>Confirm Identity and Record Attendance</button><button type="button" data-next>Scan next student</button><h4>Recent attendance activity</h4><ul data-recent></ul></section>';
+  dialog.className = "participation-dialog participation-monitor";
+  dialog.setAttribute("aria-label", "Event Participation Monitoring");
+  dialog.innerHTML = `
+    <button type="button" class="participation-close" aria-label="Close attendance">×</button>
+    <h2>Event Participation Monitoring</h2>
+    <h3 data-event-title></h3>
+    <div class="participation-message" role="status" aria-live="polite"></div>
+    <div class="participation-stats"></div>
+    <div class="participation-tabs">
+      <button type="button" data-roster-tab aria-pressed="true">Participants</button>
+      <button type="button" data-scanner-tab aria-pressed="false">Scan Attendance</button>
+    </div>
+    <section data-roster>
+      <div class="participation-controls">
+        <label>Search student<input type="search" data-search placeholder="Student ID or name"></label>
+        <label>Department<select data-department aria-label="Department"><option value="">All departments</option></select></label>
+        <label>Status<select data-status aria-label="Participation status">
+          <option value="">All participation</option><option value="Attended">Attended</option>
+          ${PARTICIPATION_STATUSES.filter(status => status !== "Not Registered").map(status => `<option>${status}</option>`).join("")}
+        </select></label>
+        <button type="button" data-refresh>Refresh</button>
+      </div>
+      <div class="participation-scroll" tabindex="0" role="region" aria-label="Participant records">
+        <table class="participation-table">
+          <thead><tr>${["Student Name and ID", "Department", "Registered", "Attended", "Time-in", "Time-out", "Completed"].map(label => `<th scope="col">${label}</th>`).join("")}</tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="participation-roster-footer"><span data-count aria-live="polite"></span><button type="button" data-more hidden>Load more</button></div>
+    </section>
+    <section class="participation-card" data-scanner hidden><h3>Attendance scanner</h3><div class="participation-controls"><label>Mode<select data-mode><option value="">Choose scanning mode</option><option value="in">Time-in</option><option value="out">Time-out</option></select></label><label>Camera<select data-camera></select></label><button type="button" data-start>Start camera</button><button type="button" data-stop>Stop camera</button></div><video class="participation-camera" autoplay muted playsinline hidden></video><canvas hidden></canvas><div data-identity></div><button type="button" data-confirm hidden>Confirm Identity and Record Attendance</button><button type="button" data-next>Scan next student</button><h4>Recent attendance activity</h4><ul data-recent></ul></section>
+  `;
   styleParticipationDialog(dialog);
   portal.append(dialog);
   const cameraDialog = document.createElement("dialog");
@@ -53,6 +78,13 @@ export function mountParticipationOfficer(source, { root, portal }) {
       message.textContent = "Scan the student again to confirm their identity.";
     }
   });
+  const detailsDialog = document.createElement("dialog");
+  detailsDialog.className = "participation-dialog participation-student-details";
+  detailsDialog.setAttribute("aria-label", "Student participation details");
+  detailsDialog.innerHTML = '<h2>Student participation details</h2><div data-student-details></div><button type="button" autofocus>Close</button>';
+  detailsDialog.querySelector("button").onclick = () => detailsDialog.close();
+  styleParticipationDialog(detailsDialog);
+  portal.append(detailsDialog);
   const scannerSection = dialog.querySelector("[data-scanner]"),
     scannerAnchor = document.createComment("scanner card"),
     messageAnchor = document.createComment("scanner status");
@@ -68,7 +100,7 @@ export function mountParticipationOfficer(source, { root, portal }) {
   let eventId = "",
     rows = [],
     next = null,
-    rosterUnregistered = false,
+    totals = null,
     stream = null,
     frame = 0,
     lastScanAt = -Infinity,
@@ -77,6 +109,7 @@ export function mountParticipationOfficer(source, { root, portal }) {
     missedFrames = 0,
     pending = null,
     requestVersion = 0,
+    rosterVersion = 0,
     busy = false,
     cameraGeneration = 0;
   const request = (action, data = {}) =>
@@ -142,7 +175,9 @@ export function mountParticipationOfficer(source, { root, portal }) {
   dialog.querySelector(".participation-close").onclick = () => dialog.close();
   dialog.addEventListener("close", () => {
     requestVersion++;
+    rosterVersion++;
     if (cameraDialog.open) cameraDialog.close();
+    if (detailsDialog.open) detailsDialog.close();
     stop();
     clearIdentity();
   });
@@ -156,54 +191,89 @@ export function mountParticipationOfficer(source, { root, portal }) {
     stop();
     clearIdentity();
   });
+  const attended = row => row.timeInAtMs != null;
+  const completed = row => row.status === "Completed";
+  const department = row => row.college ? departmentStyle(row.college).abbreviation : "Not recorded";
+  const indicator = (value, label) => value
+    ? `<span class="participation-check"><span aria-hidden="true">✓</span><span class="roster-visually-hidden">${label}</span></span>`
+    : '<span class="participation-dash" aria-label="No">—</span>';
+
   function render() {
-    const term = get("[data-search]").value.trim().toLowerCase(),
-      status = get("[data-status]").value;
-    const shown = rows.filter(
-      (row) =>
-        (!term ||
-          `${row.studentId} ${row.fullName}`.toLowerCase().includes(term)) &&
-        (!status || row.status === status),
+    const term = get("[data-search]").value.trim().toLowerCase();
+    const status = get("[data-status]").value;
+    const college = get("[data-department]").value;
+    const shown = rows.map((row, index) => ({ row, index })).filter(({ row }) =>
+      (!term || `${row.studentId} ${row.fullName}`.toLowerCase().includes(term)) &&
+      (!college || college === department(row)) &&
+      (!status || (status === "Attended" ? attended(row) : row.status === status)),
     );
-    get("tbody").innerHTML = shown.length
-      ? shown
-          .map(
-            (row) =>
-              `<tr><td><strong>${escape(row.fullName)}</strong><br>${escape(row.studentId)}${row.schoolEmail ? `<br>${escape(row.schoolEmail)}` : ""}<br>${escape([row.college, row.program, row.yearLevel, row.section].filter(Boolean).join(" · "))}</td><td>${escape(manilaTime(row.timeInAtMs))}<br>${escape(manilaTime(row.timeOutAtMs))}</td><td>${escape(durationLabel(row.durationMs))}</td><td>${participationBadge(row.status)}</td></tr>`,
-          )
-          .join("")
-      : '<tr><td colspan="4">No participants found on this page. Load more records if available.</td></tr>';
+    get("tbody").innerHTML = shown.length ? shown.map(({ row, index }) => `
+      <tr>
+        <td><button type="button" class="participation-student-link" data-roster-row="${index}" aria-haspopup="dialog">${escape(row.fullName || "Student")}</button><small>${escape(row.studentId || "—")}</small></td>
+        <td><span title="${escape(row.college)}">${escape(department(row))}</span></td>
+        <td>${indicator(true, "Registered")}</td>
+        <td>${indicator(attended(row), "Attended")}</td>
+        <td>${escape(manilaTime(row.timeInAtMs))}</td>
+        <td>${escape(manilaTime(row.timeOutAtMs))}</td>
+        <td>${indicator(completed(row), "Completed")}</td>
+      </tr>`).join("") : '<tr><td colspan="7">No matching participants.</td></tr>';
+    const filtered = term || status || college;
+    const registered = totals?.registered ?? 0;
+    get("[data-count]").textContent = totals ? (filtered ? `${shown.length} matching in ${rows.length} loaded`
+      : `${registered} registered student${registered === 1 ? "" : "s"}${next ? ` · ${rows.length} loaded` : ""}`) : "";
+    for (const control of dialog.querySelectorAll("[data-roster-metric]")) {
+      control.setAttribute("aria-pressed", String(control.dataset.rosterMetric === status));
+    }
   }
+
+  get("tbody").onclick = event => {
+    const button = event.target.closest("[data-roster-row]");
+    if (!button) return;
+    const row = rows[Number(button.dataset.rosterRow)];
+    if (!row) return;
+    detailsDialog.querySelector("[data-student-details]").innerHTML = `
+      <h3>${escape(row.fullName || "Student")}</h3>
+      <dl>${[
+        ["Student ID", row.studentId], ["School email", row.schoolEmail], ["Department", row.college],
+        ["Academic program", row.program], ["Year level", row.yearLevel], ["Section", row.section],
+        ["Time-in", manilaTime(row.timeInAtMs)], ["Time-out", manilaTime(row.timeOutAtMs)],
+        ["Attendance duration", durationLabel(row.durationMs)], ["Attendance status", row.status],
+      ].map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value || "—")}</dd></div>`).join("")}</dl>`;
+    detailsDialog.showModal();
+  };
+  get(".participation-stats").onclick = event => {
+    const metric = event.target.closest("[data-roster-metric]");
+    if (!metric) return;
+    const status = get("[data-status]");
+    status.value = status.value === metric.dataset.rosterMetric ? "" : metric.dataset.rosterMetric;
+    selectPanel(false);
+    render();
+  };
+
   async function load(append = false) {
-    const version = ++requestVersion;
+    const version = ++rosterVersion;
+    requestVersion++;
     clearIdentity();
     get("[data-refresh]").disabled = true;
+    get("[data-more]").disabled = true;
     try {
-      const status = get("[data-status]").value;
-      if (!append) {
-        rosterUnregistered = status === "Not Registered";
-        next = null;
-      }
-      const page = await request("participationRoster", {
-        after: append ? next : null,
-        unregistered: rosterUnregistered,
-      });
-      if (version !== requestVersion || !dialog.open) return;
+      const page = await request("participationRoster", { after: append ? next : null });
+      if (version !== rosterVersion || !dialog.open) return;
       rows = append ? [...rows, ...page.rows] : page.rows;
       next = page.next;
-      const moreEligible = !next && !rosterUnregistered && !status;
-      if (moreEligible) rosterUnregistered = true;
+      totals = page.totals;
+      const college = get("[data-department]");
+      const selectedCollege = college.value;
+      college.replaceChildren(new Option("All departments", ""), ...[...new Set(rows.map(department))]
+        .sort((a, b) => a.localeCompare(b)).map(value => new Option(value, value)));
+      college.value = [...college.options].some(option => option.value === selectedCollege) ? selectedCollege : "";
       get("[data-event-title]").textContent = page.event.title;
-      get(".participation-stats").innerHTML = Object.entries(page.totals)
-        .map(
-          ([key, value]) =>
-            `<div>${escape({ registered: "Registered", checkedIn: "Checked in", checkedOut: "Checked out", completed: "Completed", incomplete: "Incomplete", absent: "Absent" }[key])}<strong>${value}</strong></div>`,
-        )
-        .join("");
-      get("[data-more]").hidden = !next && !moreEligible;
-      get("[data-more]").textContent = moreEligible
-        ? "Load eligible unregistered students"
-        : "Load more";
+      get(".participation-stats").innerHTML = [
+        ["registered", "", "Registered", "fa-user-group"], ["attended", "Attended", "Attended", "fa-user-check"],
+        ["completed", "Completed", "Completed", "fa-circle-check"],
+      ].map(([key, filter, label, icon]) => `<button type="button" class="roster-metric ${key}" data-roster-metric="${filter}">
+        <i class="fa-solid ${icon}" aria-hidden="true"></i><strong>${escape(totals[key])}</strong>${label}</button>`).join("");
+      get("[data-more]").hidden = !next;
       get("[data-recent]").replaceChildren(
         ...page.recent.map((item) => {
           const entry = document.createElement("li");
@@ -214,13 +284,17 @@ export function mountParticipationOfficer(source, { root, portal }) {
       message.textContent = "";
       render();
     } catch (error) {
-      if (version === requestVersion) message.textContent = error.message;
+      if (version === rosterVersion) message.textContent = error.message;
     } finally {
-      get("[data-refresh]").disabled = false;
+      if (version === rosterVersion) {
+        get("[data-refresh]").disabled = false;
+        get("[data-more]").disabled = false;
+      }
     }
   }
   get("[data-search]").oninput = render;
-  get("[data-status]").onchange = () => load();
+  get("[data-status]").onchange = render;
+  get("[data-department]").onchange = render;
   get("[data-refresh]").onclick = () => load();
   get("[data-more]").onclick = () => load(true);
   get("[data-stop]").onclick = stop;
@@ -425,12 +499,17 @@ export function mountParticipationOfficer(source, { root, portal }) {
     stop();
     rows = [];
     next = null;
+    totals = null;
+    get(".participation-stats").replaceChildren();
+    get("[data-department]").replaceChildren(new Option("All departments", ""));
+    get("[data-more]").hidden = true;
     eventId = button.dataset.manageAttendance;
     get("[data-search]").value = "";
     get("[data-status]").value = "";
     get("[data-recent]").replaceChildren();
     get("[data-mode]").value = "";
     selectPanel(false);
+    render();
     dialog.showModal();
     load();
   });
