@@ -1,4 +1,4 @@
-import { complaintRecords, complaintSummaryTable } from "../usc-admin/reports-analytics/report-dashboard.js?v=complaint-records-1";
+import { complaintRecords, complaintSummaryTable } from "../usc-admin/reports-analytics/report-dashboard.js?v=verified-complaint-departments";
 import { departmentStyle } from "./module-analytics-model.mjs";
 import { moduleLoaded } from "./module-loading.js";
 import { timestampMillis } from "./engagement-report-model.mjs";
@@ -454,7 +454,7 @@ function complaintReport() {
   ].join(" · ");
   setOptions(
     form.elements.college,
-    analytics.departments.map(row => row.value),
+    analytics.departments.map(row => row.value).filter(code => model.COMPLAINT_DEPARTMENTS.includes(code)),
     "All Departments",
   );
   form.elements.college.value = state.college || "";
@@ -475,7 +475,7 @@ function complaintReport() {
     donut("Complaint status", chartCounts, "status") +
     bars(
       "Complaints by department",
-      analytics.breakdown,
+      analytics.breakdown.filter(row => model.COMPLAINT_DEPARTMENTS.includes(row.value)),
       "department",
     ) +
     bars(

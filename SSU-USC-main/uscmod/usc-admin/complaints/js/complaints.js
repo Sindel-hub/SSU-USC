@@ -5,7 +5,7 @@ import { openComplaintReports } from "../../../shared/complaint-report-dialog.js
 import { activityHistoryHref, trackedOfficerAction } from '../../../shared/officer-activity-client.js';
 import { hostedManagementCall } from '../../../shared/hosted-management-client.js';
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
-import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, UNKNOWN_COMPLAINT_DEPARTMENT, complaintTimestamp } from "../../../shared/reporting-model.mjs";
+import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, complaintTimestamp } from "../../../shared/reporting-model.mjs";
 import { departmentName, sortComplaints } from "./complaint-inbox-model.mjs";
 import { auth, db } from "../../../firebase/firebase-config.js";
 import { callSecure } from "../../../shared/security-client.js?v=feedback-proof-1";
@@ -129,7 +129,7 @@ const referenceMessage = document.getElementById('complaintReferenceMessage');
 const referenceClear = document.getElementById('clearComplaintReference');
 const departmentFilter = document.getElementById("complaintDepartmentFilter");
 const statusFilter = document.getElementById("complaintStatusFilter");
-for (const label of [...COMPLAINT_DEPARTMENTS, UNKNOWN_COMPLAINT_DEPARTMENT]) departmentFilter?.add(new Option(label, label));
+for (const label of COMPLAINT_DEPARTMENTS) departmentFilter?.add(new Option(label, label));
 for (const label of [...COMPLAINT_STATUSES, "Other"]) statusFilter?.add(new Option(label, label));
 let inboxPage = 0, inboxSort = "date", inboxDescending = true;
 const hasComplaintFilters = () => !!(referenceSearch || monthFilter || yearFilter || departmentFilter?.value || statusFilter?.value);
@@ -396,7 +396,7 @@ function renderInbox() {
     `<th scope="col"${key === inboxSort ? ` aria-sort="${inboxDescending ? "descending" : "ascending"}"` : ""}><button type="button" data-inbox-sort="${key}">${label}</button></th>`).join("");
   const body = page.map(item => `<tr data-complaint-row="${escapeHtml(item.id)}" class="${item.id === selectedComplaintId ? "is-selected" : ""}">
     <td><button class="complaint-case-link" type="button" data-case-id="${escapeHtml(item.id)}">${escapeHtml(safeText(item.complaintRef, "Not Recorded"))}</button></td>
-    <td>${escapeHtml(safeText(item.subject, "Untitled complaint"))}</td><td>${escapeHtml(departmentName(item))}</td>
+    <td>${escapeHtml(safeText(item.subject, "Untitled complaint"))}</td><td>${escapeHtml(COMPLAINT_DEPARTMENTS.includes(departmentName(item)) ? departmentName(item) : "—")}</td>
     <td>${escapeHtml(complaintTimestamp(item.createdAt) ? day(item.createdAt) : "Not Recorded")}</td>
     <td><span class="badge ${getBadgeClass(item.status)}">${escapeHtml(complaintStatusKey(item.status || "Submitted"))}</span></td>
   </tr>`).join("");
