@@ -1,8 +1,5 @@
 import { moduleLoaded } from "../../../shared/module-loading.js";
-import { COMPLAINT_STATUS_COLORS, complaintDepartmentSummary, complaintStatusKey, day } from "../../../shared/reporting-model.mjs";
-import { departmentStyle } from "../../../shared/department-styles.mjs";
-import { bars, panel } from "../../reports-analytics/report-charts.js?v=outcome-selection-1";
-import { complaintSummaryTable } from "../../reports-analytics/report-dashboard.js?v=complaint-records-1";
+import { COMPLAINT_STATUS_COLORS, complaintStatusKey, day } from "../../../shared/reporting-model.mjs";
 import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
 import { activityHistoryHref, trackedOfficerAction } from '../../../shared/officer-activity-client.js';
@@ -304,28 +301,6 @@ function renderComplaintAnalytics() {
     if (student) classificationStats.get(complaintClassificationForRecord(item))?.add(student);
     counts[complaintStatusKey(item.status)]++;
   }
-  const summary = document.getElementById("complaintDepartmentSummary");
-  if (summary) {
-    summary.replaceChildren();
-    const groups = normalized.map(item => ({
-      department: departmentName(item), status: item.status || "Submitted", count: 1,
-    }));
-    const selectRecords = (department, status) => {
-      referenceInput.value = "";
-      monthSelect.value = yearSelect.value = "";
-      departmentFilter.value = department;
-      statusFilter.value = status;
-      applyReferenceSearch();
-      referenceInput.focus();
-    };
-    const chart = panel("Complaints by department");
-    bars(chart, complaintDepartmentSummary(groups).rows.map(row => ({
-      label: row.department, count: row.total, color: departmentStyle(row.department).color,
-    })), [{ key: "count", label: "Cases" }], { integer: true, onSelect: row => selectRecords(row.label, "") });
-    summary.append(chart);
-    complaintSummaryTable(summary, groups, selectRecords);
-  }
-
   setCount("analyticsUniqueStudents", allStudents.size);
   document.getElementById("analyticsTotalComplaints").textContent =
     `${normalized.length} total complaint${normalized.length === 1 ? "" : "s"}`;
