@@ -4,7 +4,7 @@ import { ABSENT, ATTENDED, attendanceTotals, isFinalized, MEETING_TYPES, PENDING
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
   metric, mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
 import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=private-publication-1";
-import { editRecord, recordDetails } from "./governance-record-ui.js?v=monitoring-scope-1";
+import { editRecord, recordDetails } from "./governance-record-ui.js?v=completed-council-activities";
 
 function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
