@@ -100,7 +100,9 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       meetings: manage ? termMeetings.map(row => ({ ...row, legacyPublished: row.hasDisclosure === true, counts: reporting.meetingSummary(row) })).sort(sort) : [],
       attendance, attendanceTerms,
       summaries: manage ? attendanceTotals(termMeetings.filter(isFinalized)) : null,
-      corrections: corrections.filter(row => row.status === "review" && row.ownerPosition !== ROLES.president),
+      corrections: corrections.filter(row => ["review", "approved", "returned"].includes(row.status) &&
+        row.ownerPosition !== ROLES.president).sort((a, b) => Number(b.status === "review") - Number(a.status === "review") ||
+          (b.reviewedAtMs || b.requestedAtMs || 0) - (a.reviewedAtMs || a.requestedAtMs || 0)),
       alerts: role === ROLES.president ? absenceAlerts(termMeetings) : [],
       delegated: delegates, activities,
       appointments: appointments.filter(row => row.administration === who.term)

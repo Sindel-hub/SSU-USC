@@ -53,7 +53,7 @@ export function attendanceReport(report, { published = false, conducted = report
 }
 
 async function openPreview(row, refresh) {
-  const { panel, body } = dialog("Monthly report preview");
+  const { panel, body } = dialog("Monthly attendance preview");
   const message = status();
   message.textContent = "Loading approved attendance…";
   body.append(message);
@@ -62,7 +62,7 @@ async function openPreview(row, refresh) {
     message.textContent = "";
     body.append(el("span", "gov-badge", publicationLabel(result.state)), attendanceReport(result.report, { conducted: result.conducted }));
     if (result.canPublish) {
-      body.append(el("div", "gov-actions", button(result.version ? "Republish Monthly Report" : "Publish Monthly Report",
+      body.append(el("div", "gov-actions", button(result.version ? "Republish monthly attendance" : "Publish monthly attendance",
         event => run(event.currentTarget, message, async () => {
           await act("monthlyAttendancePublish", { month: row.month, previewToken: result.previewToken });
           panel.close();
@@ -95,32 +95,33 @@ async function showPublicationHistory(row) {
   }
 }
 
+export function publishedAttendanceHistory(cards) {
+  const published = cards.filter(row => row.version);
+  if (!published.length) return null;
+  return el("section", "gov-workspace-card", el("h3", "", "Attendance Publication History"),
+    ...published.map(row => {
+      const title = monthLabel(row.month);
+      return el("article", "gov-row", el("div", "", el("h4", "", title),
+        empty("Revision " + row.version + " · " + timeLabel(row.publishedAtMs))),
+      button("View " + title + " publication history", () => showPublicationHistory(row)));
+    }));
+}
+
 export function monthlyReports(cards, refresh, canPublish) {
-  const section = el("section", "gov-section", el("h3", "", "Monthly Attendance Reports"));
-  const list = el("div", "gov-disclosure-list");
-  const publications = el("details", "gov-worklist", el("summary", "", "Publication History"));
+  const section = el("section", "gov-workspace-card", el("h3", "", "Monthly Attendance Publication"));
+  const list = el("div", "gov-workspace-list");
   for (const row of cards) {
-    const title = monthLabel(row.month);
     const actions = el("div", "gov-actions");
-    if (row.state !== "no-meetings") actions.append(button("Preview Monthly Report", () => openPreview(row, refresh)));
+    if (row.state !== "no-meetings") actions.append(button("Preview monthly attendance", () => openPreview(row, refresh)));
     if (canPublish && ["ready", "revision-required"].includes(row.state))
-      actions.append(button(row.version ? "Republish Monthly Report" : "Publish Monthly Report",
+      actions.append(button(row.version ? "Republish monthly attendance" : "Publish monthly attendance",
         () => openPreview(row, refresh), "gov-primary"));
-    if (row.version) {
-      const link = button("View " + title + " publication history", () => showPublicationHistory(row));
-      publications.append(el("article", "gov-row", el("div", "", el("h4", "", title),
-        empty("Revision " + row.version + " · " + timeLabel(row.publishedAtMs))), link));
-    }
-    list.append(el("article", "gov-section",
-      el("div", "gov-bar", el("h4", "", title), el("span", "gov-badge", publicationLabel(row.state))),
-      empty([row.term, row.publishedAtMs ? "Last published " + timeLabel(row.publishedAtMs) : null].filter(Boolean).join(" · ")),
-      row.state === "no-meetings" ? null : el("div", "gov-metrics", metric(row.conducted, "Meetings conducted"),
-        metric(row.approved, "Approved meetings"), metric(row.pending, "Pending meeting approvals"),
-        metric(row.participating, "Participating officers"), metric(row.required, "Required records"),
-        metric(row.attended, "Attended"), metric(attendanceRate(row.rate), "Monthly attendance rate")),
-      actions));
+    list.append(el("article", "gov-workspace-card gov-publication-month",
+      el("div", "gov-bar", el("h4", "", monthLabel(row.month)), el("span", "gov-badge", publicationLabel(row.state))),
+      row.state === "no-meetings" ? null : el("div", "gov-metrics", metric(row.conducted, "Meetings Conducted"),
+        metric(row.required, "Expected Attendances"), metric(row.attended, "Recorded Attendances"),
+        metric(attendanceRate(row.rate), "Attendance Rate")), actions));
   }
-  if (!cards.some(row => row.version)) publications.append(empty("No monthly attendance reports have been published."));
-  section.append(list, publications);
-  return section;
+  section.append(list);
+  return el("div", "gov-workspace-panel", section, publishedAttendanceHistory(cards));
 }
