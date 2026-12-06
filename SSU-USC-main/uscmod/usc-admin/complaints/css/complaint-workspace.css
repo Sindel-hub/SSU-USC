@@ -259,3 +259,5 @@ body.officer-app-shell.complaint-management-page .main .complaint-chart-panel {
   border-radius: 12px !important; box-shadow: 0 5px 16px rgb(44 139 190 / 9%) !important;
 }
 body.complaint-management-page .complaint-inbox-table th { font-weight: 600; }
+
+.case-delete-actions[hidden] { display: none !important; }

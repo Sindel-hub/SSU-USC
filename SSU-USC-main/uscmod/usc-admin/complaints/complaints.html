@@ -17,7 +17,7 @@
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="css/complaint-workspace.css?v=feedback-proof-1" />
+<link rel="stylesheet" href="css/complaint-workspace.css?v=retention-visibility-2" />
 <link rel="stylesheet" href="../../shared/scrollbars.css?v=2" />
 <link rel="stylesheet" href="../../shared/module-analytics.css?v=complaint-status-1" />
 <link rel="stylesheet" href="../shared/css/activity-workspace.css?v=complaints-1" />
@@ -262,7 +262,7 @@
 </footer>
 
     <script src="../shared/js/nav-active.js?v=combined-activities-1"></script>
-  <script type="module" src="js/complaints.js?v=retention-action-1"></script>
+  <script type="module" src="js/complaints.js?v=retention-visibility-2"></script>
   <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
@@ -336,6 +336,7 @@
                   </div>
                 </div>
 
+                <p id="caseReviewMessage" class="case-feedback-message" role="status"></p>
                 <div class="row-actions case-review-actions">
                   <button class="mini-btn primary" id="updateStatusBtn" type="button" data-rbac-permission="complaints.review"><i class="fa-solid fa-floppy-disk"></i> Save Review</button>
                 </div>
@@ -359,7 +360,7 @@
                 </section>
 
                 <p id="complaintRetentionNote" class="case-feedback-message" hidden>Cases managed by the council are retained for reporting and activity history.</p>
-                <div class="row-actions case-delete-actions">
+                <div class="row-actions case-delete-actions" hidden>
                   <button class="mini-btn danger" id="deleteComplaintBtn" type="button" data-rbac-permission="complaints.status" hidden><i class="fa-solid fa-trash-can"></i> Delete Resolved Case</button>
                 </div>
                 <div id="complaintAttribution" hidden></div>
