@@ -26,8 +26,25 @@ function meetingMutations({ db, clock }, { ref, get, appointment, personalReview
     allow(who.position === ROLES.secretary);
     const day = date(data.date);
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(data.time || "")) fail("invalid-argument", "Enter a valid meeting time.");
-    const roster = await db.runTransaction(tx => requiredRoster(tx, who.term, Date.parse(day + "T" + data.time + ":00+08:00")));
-    return { officers: roster.map(({ name, position }) => ({ name, position })) };
+    const startsAtMs = Date.parse(`${day}T${data.time}:00+08:00`);
+    const officers = await db.runTransaction(async tx => {
+      const roster = await requiredRoster(tx, who.term, startsAtMs);
+      return Promise.all(roster.map(async ({ uid, name, position }) => {
+        const profile = (await tx.get(db.doc(`users/${uid}`))).data();
+        const studentId = profile?.studentId;
+        const school = typeof studentId === "string" && /^\d{1,64}$/.test(studentId)
+          ? (await tx.get(db.doc(`school_accounts/${studentId}`))).data() : null;
+        const verified = school?.uid === uid ? school
+          : profile?.schoolProvisioned === true && profile.isVerifiedStudent === true ? profile : null;
+        const fullName = typeof verified?.fullName === "string" ? verified.fullName.trim() : "";
+        const nameParts = verified && [verified.firstName, verified.middleName, verified.lastName, verified.suffix]
+          .filter(part => typeof part === "string" && part.trim()).map(part => part.trim()).join(" ");
+        return { name: fullName || nameParts || name, position };
+      }));
+    });
+    const positions = Object.values(ROLES);
+    officers.sort((a, b) => positions.indexOf(a.position) - positions.indexOf(b.position) || a.name.localeCompare(b.name));
+    return { officers };
   }
 
   async function create(tx, who, data) {
