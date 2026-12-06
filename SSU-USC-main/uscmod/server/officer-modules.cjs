@@ -80,6 +80,7 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
       await requireActiveRole(request, ["officer"], { useOfficerProfile: true });
       const { module, action, input = {}, recordId, operationId, sourceCollection } = request.data || {};
       if (action === "complete" && !recordId) fail("Select an activity to complete.");
+      if (module === "complaints" && action === "delete" && !recordId) fail("Select a complaint to delete.");
       if (module === "announcements" && action === "publish") throw new ServiceError("failed-precondition", "Save a draft and complete content review before publishing.");
       const permission = Object.hasOwn(permissions, module) && permissions[module];
       if (!permission) fail("Unsupported officer module.");
@@ -100,7 +101,25 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           result = saved;
           return;
         }
-        if (module === "complaints") {
+        if (module === "complaints" && action === "delete") {
+          if (!a.permissions.includes("complaints.status")) {
+            throw new ServiceError("permission-denied", "Complaint status permission is required.");
+          }
+          const ref = db.doc(`complaints/${documentId}`);
+          const complaint = (await tx.get(ref)).data();
+          if (complaint) {
+            const [chunks, photos] = await Promise.all([
+              tx.get(ref.collection("attachmentChunks").limit(451)),
+              tx.get(ref.collection("feedbackPhotos").limit(451)),
+            ]);
+            if (chunks.size + photos.size > 450) fail("This complaint contains too many attachments to delete in one operation.");
+            for (const child of [...chunks.docs, ...photos.docs]) tx.delete(child.ref);
+            tx.delete(ref);
+            history.append(tx, a, { module: "Complaints", action: "Deleted", status: "Deleted",
+              recordId: documentId, previousStatus: complaint.status || "Submitted" });
+          }
+          result = { ok: true };
+        } else if (module === "complaints") {
           if (action !== "review") fail("This tracked workflow supports complaint review only.");
           const ref = db.doc(`complaints/${documentId}`), snap = await tx.get(ref);
           if (!snap.exists) throw new ServiceError("not-found", "Complaint not found.");

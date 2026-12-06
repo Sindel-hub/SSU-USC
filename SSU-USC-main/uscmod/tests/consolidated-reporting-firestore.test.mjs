@@ -382,6 +382,21 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     integrity.xlsx.originalContents = originalFiles.workbookContent;
     integrity.xlsx.archivedContents = archivedFiles.workbookContent;
     assert.equal(integrity.xlsx.originalContents, integrity.xlsx.archivedContents);
+    const deletePermissions = [...presidentPermissions, "complaints.review", "complaints.status"];
+    await db.doc("users/" + president).update({ officerPermissions: deletePermissions });
+    await db.doc("officer_assignments/" + president).update({ permissions: deletePermissions });
+    const testComplaint = db.doc("complaints/cleanup-" + id);
+    await testComplaint.set({ status: "Submitted" });
+    await testComplaint.collection("attachmentChunks").doc("chunk").set({ payload: "synthetic" });
+    await testComplaint.collection("feedbackPhotos").doc("photo").set({ image: "synthetic" });
+    const deleteRequest = { auth: { uid: president, token: { role: "officer" } }, data: {
+      module: "complaints", action: "delete", operationId: "cleanup-" + id, recordId: testComplaint.id,
+    } };
+    assert.deepEqual(await officerModuleAction(deleteRequest), { ok: true });
+    assert.deepEqual(await officerModuleAction(deleteRequest), { ok: true });
+    assert.equal((await testComplaint.get()).exists, false);
+    assert((await testComplaint.collection("attachmentChunks").get()).empty);
+    assert((await testComplaint.collection("feedbackPhotos").get()).empty);
     await db.doc("officer_assignments/" + president).update({ status:"completed", actualEndsAtMs:clock() });
     const revoked = { ...presidentAccount, assignment:"Revoked after generation" };
     for (const data of [{ action:"preview", filters }, { action:"history" }, save,

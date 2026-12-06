@@ -5,7 +5,7 @@ import { bars, panel } from "../../reports-analytics/report-charts.js?v=outcome-
 import { complaintSummaryTable } from "../../reports-analytics/report-dashboard.js?v=complaint-records-1";
 import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
-import { activityHistoryHref } from '../../../shared/officer-activity-client.js';
+import { activityHistoryHref, trackedOfficerAction } from '../../../shared/officer-activity-client.js';
 import { hostedManagementCall } from '../../../shared/hosted-management-client.js';
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
 import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, UNKNOWN_COMPLAINT_DEPARTMENT, complaintTimestamp } from "../../../shared/reporting-model.mjs";
@@ -100,7 +100,6 @@ const feedbackMessage = document.getElementById("caseFeedbackMessage");
 const updateStatusBtn = document.getElementById("updateStatusBtn");
 const sendReplyBtn = document.getElementById("sendReplyBtn");
 const deleteComplaintBtn = document.getElementById("deleteComplaintBtn");
-const complaintRetentionNote = document.getElementById("complaintRetentionNote");
 let complaintOperator;
 const operator = auth.currentUser;
 if (operator) {
@@ -573,13 +572,15 @@ async function renderComplaintAttribution(selected) {
   }
 }
 
+function canDeleteComplaint(selected) {
+  if (!selected || !complaintOperator) return false;
+  if (complaintOperator.role === "officer" && complaintOperator.officePosition === "President") return true;
+  return complaintOperator.role === "admin" && ["Resolved", "Closed"].includes(safeText(selected.status));
+}
+
 function renderDeleteAction(selected) {
-  const retained = Boolean(complaintOperator?.officerAssignmentId);
-  if (complaintRetentionNote) complaintRetentionNote.hidden = !selected || !retained;
   if (!deleteComplaintBtn) return;
-  const status = safeText(selected?.status);
-  deleteComplaintBtn.closest(".case-delete-actions").hidden = !complaintOperator || retained || !["Resolved", "Closed"].includes(status);
-  deleteComplaintBtn.textContent = status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case";
+  deleteComplaintBtn.closest(".case-delete-actions").hidden = !canDeleteComplaint(selected);
 }
 
 const reviewMessage = document.getElementById("caseReviewMessage");
@@ -763,39 +764,39 @@ if (updateStatusBtn) {
 if (deleteComplaintBtn) {
   deleteComplaintBtn.addEventListener("click", async () => {
     const selected = getSelectedComplaint();
-    if (!selected || !complaintOperator || complaintOperator.officerAssignmentId) return;
-
-    const status = safeText(selected.status, "Submitted");
-    if (!["Resolved", "Closed"].includes(status)) {
-      alert("Only complaints that are already Resolved or Closed can be deleted.");
-      return;
-    }
+    if (!canDeleteComplaint(selected) || deleteComplaintBtn.disabled) return;
 
     const complaintRef = safeText(selected.complaintRef, selected.id);
-    const confirmed = confirm(`Permanently delete complaint ${complaintRef}?\n\nThis will remove the complaint record and its stored attachment. This action cannot be undone.`);
+    const confirmed = confirm(`Permanently delete complaint ${complaintRef}?\n\nThis removes the case from Complaint Management and future reports. The deletion audit is retained. This action cannot be undone.`);
     if (!confirmed) return;
 
-    setButtonLoading(deleteComplaintBtn, true, "Deleting...", status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case");
+    setButtonLoading(deleteComplaintBtn, true, "Deleting...", "Delete case");
 
     try {
-      await callSecure("deleteComplaintCase", { complaintId: selected.id });
+      if (complaintOperator.role === "officer") {
+        await trackedOfficerAction({ module: "complaints", action: "delete", recordId: selected.id });
+      } else {
+        await callSecure("deleteComplaintCase", { complaintId: selected.id });
+      }
 
-      selectedComplaintId = null;
+      if (selectedComplaintId === selected.id) {
+        selectedComplaintId = null;
+        document.getElementById("complaintCaseDialog")?.close();
+      }
       liveComplaints = liveComplaints.filter((item) => item.id !== selected.id);
       olderComplaints = olderComplaints.filter((item) => item.id !== selected.id);
       analyticsComplaints = analyticsComplaints.filter(item => item.id !== selected.id); updateReferenceUI();
       mergeComplaintPages();
-      document.getElementById('complaintCaseDialog')?.close();
       renderInbox();
       renderDetails();
       scheduleCountRefresh();
-    moduleLoaded("complaints");
+      moduleLoaded("complaints");
       alert("Complaint deleted permanently.");
     } catch (error) {
       console.error("Error deleting complaint:", error);
       alert(error?.message || "Failed to delete the complaint.");
     } finally {
-      setButtonLoading(deleteComplaintBtn, false, "Deleting...", status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case");
+      setButtonLoading(deleteComplaintBtn, false, "Deleting...", "Delete case");
     }
   });
 }
