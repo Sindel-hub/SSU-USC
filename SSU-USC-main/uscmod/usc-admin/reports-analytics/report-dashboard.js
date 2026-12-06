@@ -1,6 +1,6 @@
 import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
-import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs";
+import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs?v=verified-complaint-departments";
 import { departmentStyle } from "../../shared/module-analytics-model.mjs";
 import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=integrated-reports";
 
@@ -333,13 +333,13 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
 }
 
 export function complaintSummaryTable(parent, groups, onSelect) {
-  const { rows, total } = complaintDepartmentSummary(groups);
+  const { rows, total } = complaintDepartmentSummary(groups, { verifiedOnly: true });
   const summary = panel("Complaint Status by Department");
   const cell = (value, department, status) => value > 0 && onSelect
     ? button(String(value), () => onSelect(department, status), "reports-chart-link") : value;
   table(summary, ["Department", ...COMPLAINT_STATUSES, "Total"], [...rows, total].map(row => [
-    row.department, ...COMPLAINT_STATUSES.map(status => cell(row.counts[status], row === total ? "" : row.department, status)),
-    cell(row.total, row === total ? "" : row.department, ""),
+    row.department, ...COMPLAINT_STATUSES.map(status => row === total ? row.counts[status] : cell(row.counts[status], row.department, status)),
+    row === total ? row.total : cell(row.total, row.department, ""),
   ]), { pagination: false });
   summary.querySelector("tbody tr:last-child")?.classList.add("reports-department-total");
   const other = total.total - Object.values(total.counts).reduce((sum, count) => sum + count, 0);
@@ -350,7 +350,7 @@ export function complaintSummaryTable(parent, groups, onSelect) {
 export function complaintRecords(parent, rows, openRecord, { department = "", status = "" } = {}) {
   const headings = ["Reference ID", "Subject", "College Department", "Date Submitted", "Status"];
   table(parent, headings, rows.map(row => {
-    const values = [row.reference || "Not Recorded", row.subject || "Untitled complaint", row.department,
+    const values = [row.reference || "Not Recorded", row.subject || "Untitled complaint", COMPLAINT_DEPARTMENTS.includes(row.department) ? row.department : "—",
       row.received ? { value: date(row.received), sort: row.received } : "Not Recorded", complaintStatusKey(row.status)];
     const open = openRecord ? button(values[1], () => openRecord(row, open), "reports-chart-link") :
       recordDialog(parent, "Complaint details", [], [
@@ -362,7 +362,7 @@ export function complaintRecords(parent, rows, openRecord, { department = "", st
     open.dataset.openRecord = "";
     return [values[0], open, ...values.slice(2)];
   }), { search: true, searchColumns: [0, 1], sort: true, filters: [
-    { label: "College Department", column: 2, value: department, options: [...new Set(rows.map(row => row.department))] },
+    { label: "College Department", column: 2, value: department, options: COMPLAINT_DEPARTMENTS.filter(code => rows.some(row => row.department === code)) },
     { label: "Status", column: 4, value: status, options: [...new Set(rows.map(row => complaintStatusKey(row.status)))] },
   ] });
 }
@@ -399,7 +399,7 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
   statusChart(grid, c, investigate ? row => investigate("", row.label) : null);
   const groups = analytics?.departmentRows || c.departments;
   const breakdown = panel("Complaints by department");
-  const rows = complaintDepartmentSummary(groups).rows.map(row => ({
+  const rows = complaintDepartmentSummary(groups, { verifiedOnly: true }).rows.map(row => ({
     label: row.department, total: row.total, color: departmentStyle(row.department).color,
   }));
   bars(breakdown, rows, [series("total", "Cases")], {

@@ -1,9 +1,9 @@
 import { moduleLoaded } from "../../shared/module-loading.js";
 import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
-import { COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
+import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
 import { button, element } from "./report-charts.js?v=integrated-reports";
-import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=integrated-reports";
+import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=verified-complaint-departments";
 
 const zone = "Asia/Manila";
 const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
@@ -231,7 +231,7 @@ function initialize() {
       renderParticipation(target, p, dashboard?.participation, { filters, drill, breadcrumbs: isPreview ? null : breadcrumb(filters), preview: isPreview });
     }
     if (c) {
-      if (!isPreview && !filters.college) fill(controls.college, [...new Set(c.departments.map(row => row.department))]);
+      if (!isPreview && !filters.college) fill(controls.college, COMPLAINT_DEPARTMENTS.filter(code => c.departments.some(row => row.department === code)));
       renderComplaints(target, c, dashboard?.complaints, { filters, preview: isPreview });
     }
     if (g) renderCouncil(target, g, { preview: isPreview });

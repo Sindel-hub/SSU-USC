@@ -354,7 +354,9 @@ async function run() {
     await scoped("Complaints by department").getByRole("button", {name:"CIT · Cases 2"}).click();
     await scoped("Complaint Records").getByText("CASE-2", { exact: true }).waitFor();
     const departmentSummary = scoped("Complaint Status by Department");
-    await departmentSummary.getByRole("row", {name:/Grand total/}).getByRole("cell", {name:"14", exact:true}).waitFor();
+    assert.equal(await departmentSummary.getByText("Not Recorded", { exact: true }).count(), 0);
+    assert.equal(await scoped("Complaints by department").getByText("Not Recorded", { exact: true }).count(), 0);
+    await departmentSummary.getByRole("row", {name:/Verified department total/}).getByRole("cell", {name:"13", exact:true}).waitFor();
     await scoped("Current complaint status").getByRole("button", { name: /Resolved/ }).click();
     const records = scoped("Complaint Records");
     await records.getByText("CASE-2").waitFor();

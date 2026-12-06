@@ -22,11 +22,12 @@ export function complaintTimestamp(value, now = Date.now()) {
   return Number.isFinite(time) && time >= Date.UTC(2000, 0, 1) && time <= now ? time : null;
 }
 
-export function complaintDepartmentSummary(groups) {
+export function complaintDepartmentSummary(groups, { verifiedOnly = false } = {}) {
   const counts = new Map(COMPLAINT_DEPARTMENTS.map(department =>
     [department, { department, total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])) }]));
   for (const group of groups) {
     const department = complaintDepartment(group);
+    if (verifiedOnly && department === UNKNOWN_COMPLAINT_DEPARTMENT) continue;
     if (!counts.has(department)) counts.set(department, {
       department, total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])),
     });
@@ -35,7 +36,7 @@ export function complaintDepartmentSummary(groups) {
     row.total += group.count;
     if (status !== "Other") row.counts[status] += group.count;
   }
-  const total = { department: "Grand total", total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])) };
+  const total = { department: verifiedOnly ? "Verified department total" : "Grand total", total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])) };
   for (const row of counts.values()) {
     total.total += row.total;
     for (const status of COMPLAINT_STATUSES) total.counts[status] += row.counts[status];
