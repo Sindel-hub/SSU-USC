@@ -578,7 +578,7 @@ function renderDeleteAction(selected) {
   if (complaintRetentionNote) complaintRetentionNote.hidden = !selected || !retained;
   if (!deleteComplaintBtn) return;
   const status = safeText(selected?.status);
-  deleteComplaintBtn.hidden = !complaintOperator || retained || !["Resolved", "Closed"].includes(status);
+  deleteComplaintBtn.closest(".case-delete-actions").hidden = !complaintOperator || retained || !["Resolved", "Closed"].includes(status);
   deleteComplaintBtn.textContent = status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case";
 }
 

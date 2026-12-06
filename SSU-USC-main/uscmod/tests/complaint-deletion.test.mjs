@@ -12,7 +12,7 @@ test("delete action is present and terminal-state gated", () => {
   assert.match(js, /\["Resolved", "Closed"\]\.includes\(status\)/);
   assert.match(html, /id="complaintRetentionNote"[^>]*hidden/);
   assert.match(js, /retained = Boolean\(complaintOperator\?\.officerAssignmentId\)/);
-  assert.match(js, /deleteComplaintBtn\.hidden = !complaintOperator \|\| retained/);
+  assert.match(js, /case-delete-actions"\)\.hidden = !complaintOperator \|\| retained/);
   assert.match(js, /callSecure\("deleteComplaintCase"/);
 });
 
