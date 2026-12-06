@@ -8,6 +8,37 @@ const require = createRequire(import.meta.url);
 const { historyFixture } = require('./helpers/officer-history-fixture.cjs');
 const { POSITIONS } = require('../server/officer-history.cjs');
 const { DEPARTMENTS } = require('../functions/needs-assessment-model.js');
+test('active President can delete an open complaint and its attachments with one audit entry', async () => {
+  const f = historyFixture();
+  await f.assign('first', 'President');
+  await f.assign('second', 'Treasurer');
+  f.records.set('complaints/test-case', { status: 'Submitted', subject: 'Private complaint' });
+  f.records.set('complaints/test-case/attachmentChunks/chunk', { payload: 'synthetic' });
+  f.records.set('complaints/test-case/feedbackPhotos/photo', { image: 'synthetic' });
+  f.records.set('complaints/other-case', { status: 'Closed' });
+  const data = { module: 'complaints', action: 'delete', recordId: 'test-case', operationId: 'delete-test-case' };
+
+  await assert.rejects(f.h.officerModuleAction(f.req('second', data)), { code: 'permission-denied' });
+  assert(f.records.has('complaints/test-case'));
+  assert.deepEqual(await f.h.officerModuleAction(f.req('first', data)), { ok: true });
+  assert.deepEqual(await f.h.officerModuleAction(f.req('first', data)), { ok: true });
+  assert(![...f.records.keys()].some(path => path === 'complaints/test-case' || path.startsWith('complaints/test-case/')));
+  assert(f.records.has('complaints/other-case'));
+  const deletions = f.reports().filter(row => row.module === 'Complaints' && row.action === 'Deleted');
+  assert.equal(deletions.length, 1);
+  assert.equal(deletions[0].previousStatus, 'Submitted');
+  assert.equal(deletions[0].officerUid, 'first');
+  assert.equal(deletions[0].snapshot, null);
+
+  await f.h.officerAssignmentManage(f.req('admin', {
+    action: 'complete', assignmentId: 'assignment-first', reason: 'Approved turnover',
+  }));
+  await assert.rejects(f.h.officerModuleAction(f.req('first', {
+    ...data, recordId: 'other-case', operationId: 'delete-after-turnover',
+  }, 'officer')), { code: 'permission-denied' });
+  assert(f.records.has('complaints/other-case'));
+});
+
 test('supported offices can be appointed, including draft-only Executive Secretary', async () => {
   const f = historyFixture();
   assert.deepEqual(Object.keys(POSITIONS), ['Executive Secretary', 'President', 'Treasurer', 'Public Information Officer', 'USC Representative']);

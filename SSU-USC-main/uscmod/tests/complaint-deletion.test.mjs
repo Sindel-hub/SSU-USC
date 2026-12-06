@@ -7,15 +7,13 @@ const js = fs.readFileSync(new URL("../usc-admin/complaints/js/complaints.js", i
 const security = fs.readFileSync(new URL("../shared/security-client.js", import.meta.url), "utf8");
 const rules = fs.readFileSync(new URL("../firestore.rules", import.meta.url), "utf8");
 
-test("delete action is present and terminal-state gated", () => {
+test("President delete action uses hosted authorization while the legacy route stays terminal-state gated", () => {
   assert.match(html, /id="deleteComplaintBtn"[^>]*hidden/);
-  assert.match(js, /\["Resolved", "Closed"\]\.includes\(status\)/);
-  assert.match(html, /id="complaintRetentionNote"[^>]*hidden/);
-  assert.match(js, /retained = Boolean\(complaintOperator\?\.officerAssignmentId\)/);
-  assert.match(js, /case-delete-actions"\)\.hidden = !complaintOperator \|\| retained/);
+  assert.match(js, /complaintOperator\.officePosition === "President"/);
+  assert.match(js, /\["Resolved", "Closed"\]\.includes\(safeText\(selected\.status\)\)/);
+  assert.match(js, /trackedOfficerAction\(\{ module: "complaints", action: "delete"/);
   assert.match(js, /callSecure\("deleteComplaintCase"/);
 });
-
 test("browser deletion removes attachment chunks and complaint together", () => {
   assert.match(security, /browserDeleteComplaintCase/);
   assert.match(security, /attachmentChunks/);
