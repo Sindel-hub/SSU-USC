@@ -216,6 +216,7 @@ async function main() {
     await click(secretaryPage, "November council meeting");
     await click(topDialog(secretaryPage), "Submit for approval");
 
+    await secretaryPage.getByRole("tab", { name: "Accomplishments" }).click();
     await click(secretaryPage, "Prepare council report");
     await topDialog(secretaryPage).getByLabel("Completed event or program").selectOption("events/assembly");
     await fill(secretaryPage, { "Actual outcome": "The council delivered three leadership workshops." });
@@ -223,6 +224,7 @@ async function main() {
     await click(find(secretaryPage, "Student Leadership Summit"), "Review details");
     await click(topDialog(secretaryPage), "Submit for approval");
 
+    await secretaryPage.getByRole("tab", { name: "Governance Documents" }).click();
     await click(secretaryPage, "Upload governance document");
     await fill(secretaryPage, { Title: "November Council Minutes", Date: "2026-11-21",
       "Description for publication": "The approved minutes record the council agenda.", "Reference number": "USC-MIN-11" });
@@ -266,18 +268,47 @@ async function main() {
     await click(find(representativePage, "Department consultation"), "Submit for review");
 
     await secretaryPage.reload();
+    await secretaryPage.getByRole("tab", { name: "Accomplishments" }).click();
     await click(find(secretaryPage, "Department consultation"), "Review details");
     await click(topDialog(secretaryPage), "Consolidate and submit");
-    await secretaryPage.getByText("Pending approval", { exact: true }).last().waitFor({ state: "visible" });
+    await find(secretaryPage, "Department consultation").getByText("Pending approval", { exact: true }).waitFor();
 
     const presidentPage = await open(president, chartPath);
     await presidentPage.locator("[data-org-image]").waitFor();
     assert.ok(await presidentPage.locator("[data-org-update]").isHidden());
-    await presidentPage.getByLabel("Approval status").selectOption("review");
-    await capture(presidentPage, "president-meeting-history.png");
+    const workspace = presidentPage.locator("[data-governance-workspace]");
+    assert.equal(await workspace.getByRole("tab").count(), 4);
+    assert.equal(await workspace.getByLabel("Council term").count(), 0);
+    assert.equal(await workspace.getByLabel("Meeting type").count(), 0);
+    assert.deepEqual(await workspace.getByRole("columnheader").allTextContents(),
+      ["Meeting", "Date", "Expected", "Attended", "Attendance Rate", "Approval Status"]);
+    const attendancePanel = workspace.getByRole("tabpanel", { name: "Officer Attendance" });
+    await attendancePanel.getByLabel("Approval status").selectOption("review");
+    await presidentPage.setViewportSize({ width: 390, height: 950 });
+    assert(await attendancePanel.locator(".gov-table-wrap").first().evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await workspace.evaluate(node => node.scrollIntoView({ block: "start" }));
+    await capture(presidentPage, "governance-attendance-mobile.png");
+    await presidentPage.setViewportSize({ width: 1440, height: 1050 });
     await click(presidentPage, "November council meeting");
     await click(topDialog(presidentPage), "Approve summary");
+    await presidentPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
+    await attendancePanel.getByLabel("Approval status").selectOption("approved");
+    await attendancePanel.getByRole("heading", { name: "Attendance Summary by Officer" }).waitFor();
+    assert.equal(await attendancePanel.getByRole("columnheader", { name: "Notified absences" }).count(), 0);
+    await workspace.evaluate(node => node.scrollIntoView({ block: "start" }));
+    await capture(presidentPage, "president-meeting-history.png");
+    const previousMeeting = [...f.records.entries()].find(([key, row]) => key.startsWith("governance_meetings/") && row.title === "November council meeting")[1];
+    f.records.set("officer_assignments/historical", { administration: "2025-2026", status: "completed" });
+    f.records.set("governance_meetings/earlier-fixture", {
+      ...previousMeeting, title: "Earlier council meeting", term: "2025-2026", date: "2025-11-21",
+    });
+    await presidentPage.reload();
+    await attendancePanel.getByLabel("Reporting month").focus();
+    await attendancePanel.getByLabel("Reporting month").selectOption("2025-2026|2025-11");
+    await attendancePanel.getByRole("button", { name: "Earlier council meeting" }).waitFor();
+    await attendancePanel.getByLabel("Reporting month").selectOption("");
     for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+      await presidentPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
       await click(find(presidentPage, title), "Review details");
       await click(topDialog(presidentPage), "Approve");
     }
@@ -288,24 +319,31 @@ async function main() {
 
     const publisherPage = await open(pio, chartPath);
     await publisherPage.locator("[data-org-update]").waitFor({ state: "visible" });
-    const november = page => page.locator("article.gov-section").filter({
+    const november = page => page.locator("article.gov-publication-month").filter({
       has: page.getByRole("heading", { name: "November 2026", exact: true }),
     });
-    await click(november(publisherPage), "Preview Monthly Report");
+    await click(november(publisherPage), "Preview monthly attendance");
     await topDialog(publisherPage).getByText("In Progress", { exact: true }).waitFor();
-    assert.equal(await topDialog(publisherPage).getByRole("button", { name: "Publish Monthly Report" }).count(), 0);
+    assert.equal(await topDialog(publisherPage).getByRole("button", { name: "Publish monthly attendance" }).count(), 0);
     assert.doesNotMatch(await topDialog(publisherPage).innerText(), /Confidential test note/);
     await close(publisherPage);
     f.advance(Date.parse("2026-12-01T00:00:00+08:00") - f.now);
     await publisherPage.reload();
-    await click(november(publisherPage), "Preview Monthly Report");
+    await click(november(publisherPage), "Preview monthly attendance");
     await capture(publisherPage, "pio-monthly-preview.png");
-    await click(topDialog(publisherPage), "Publish Monthly Report");
+    await click(topDialog(publisherPage), "Publish monthly attendance");
     for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+      await publisherPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
       await click(find(publisherPage, title), "Preview record");
       await click(topDialog(publisherPage), "Publish record");
     }
     await publisherPage.getByText("0 ready to publish").waitFor();
+    const accomplishments = publisherPage.getByRole("tabpanel", { name: "Accomplishments" });
+    await accomplishments.getByLabel("Publication status").selectOption("unpublished");
+    await accomplishments.getByText("No accomplishments match these filters.").waitFor();
+    await accomplishments.getByLabel("Publication status").selectOption("published");
+    await accomplishments.getByText("Student Leadership Summit", { exact: true }).waitFor();
+    await capture(publisherPage, "governance-accomplishments.png");
 
     await representativePage.reload();
     await representativePage.getByLabel("Reporting period").selectOption("2026-11");
@@ -316,19 +354,24 @@ async function main() {
     await click(topDialog(representativePage), "Save");
     await representativePage.getByText(/A correction was requested in the browser fixture/).waitFor();
     await presidentPage.reload();
-    await presidentPage.locator("summary").filter({ hasText: "Attendance correction requests" }).click();
+    await presidentPage.getByRole("tab", { name: "Correction Requests" }).click();
     await click(presidentPage, "Review correction");
     await click(topDialog(presidentPage), "Approve correction");
     await topDialog(presidentPage).getByLabel("Corrected status").selectOption("Present");
     await fill(presidentPage, { Reason: "Verified in the fixture." });
     await click(topDialog(presidentPage), "Save");
     await presidentPage.waitForFunction(() => !document.querySelector(".gov-dialog[open]"));
+    await presidentPage.getByLabel("Request status").selectOption("approved");
+    await click(presidentPage, "View correction");
+    await topDialog(presidentPage).getByText("Corrected status · Present", { exact: true }).waitFor();
+    assert.equal(await topDialog(presidentPage).getByRole("button", { name: "Approve correction" }).count(), 0);
+    await close(presidentPage);
     await publisherPage.reload();
-    await click(november(publisherPage), "Preview Monthly Report");
+    await click(november(publisherPage), "Preview monthly attendance");
     await topDialog(publisherPage).getByText("Revision Required", { exact: true }).waitFor();
-    await click(topDialog(publisherPage), "Republish Monthly Report");
+    await click(topDialog(publisherPage), "Republish monthly attendance");
     await topDialog(publisherPage).waitFor({ state: "hidden" });
-    await publisherPage.getByText("Publication History", { exact: true }).first().click();
+    await publisherPage.getByRole("heading", { name: "Attendance Publication History" }).waitFor();
     await click(publisherPage, "View November 2026 publication history");
     await click(topDialog(publisherPage), "View revision 1");
     await topDialog(publisherPage).getByText("20%", { exact: true }).first().waitFor();

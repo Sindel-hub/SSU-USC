@@ -1,9 +1,9 @@
 import { moduleLoaded } from "./module-loading.js";
 import "./governance-ui.js";
-import { ABSENT, ATTENDED, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
+import { ABSENT, ATTENDED, attendanceTotals, isFinalized, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
-  mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
-import { attendanceMetrics, attendanceRate, monthLabel, monthlyReports, publicationLabel } from "./governance-attendance-ui.js";
+  metric, mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
+import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=workspace-tabs";
 import { editRecord, recordDetails } from "./governance-record-ui.js";
 
 function createMeeting(refresh) {
@@ -177,13 +177,17 @@ function correctionDetails(row, refresh) {
   const data = { id: row.id };
   const change = async () => { await refresh(); panel.close(); };
   body.append(el("p", "", row.ownerName + " · " + row.ownerPosition),
-    empty("Recorded status · " + labelStatus(row.original.status)), el("p", "gov-copy", row.reason),
-    el("div", "gov-actions",
-      button("Approve correction", () => requestReason("Approve attendance correction", "correctionApprove", data, change, [
-        field("Corrected status", "status", { options: choices("Choose a status",
-          options([...ATTENDED, ...ABSENT].filter(value => value !== row.original.status))), required: true }),
-      ]), "gov-primary"),
-      button("Return request", () => requestReason("Return attendance correction", "correctionReturn", data, change))));
+    el("span", "gov-badge", labelStatus(row.status)),
+    empty("Recorded status · " + labelStatus(row.original.status)), el("p", "gov-copy", row.reason));
+  if (row.corrected) body.append(empty("Corrected status · " + labelStatus(row.corrected.status)));
+  if (row.reviewedAtMs) body.append(empty("Reviewed · " + timeLabel(row.reviewedAtMs)));
+  if (row.reviewReason) body.append(el("p", "gov-copy", row.reviewReason));
+  if (row.status === "review") body.append(el("div", "gov-actions",
+    button("Approve correction", () => requestReason("Approve attendance correction", "correctionApprove", data, change, [
+      field("Corrected status", "status", { options: choices("Choose a status",
+        options([...ATTENDED, ...ABSENT].filter(value => value !== row.original.status))), required: true }),
+    ]), "gov-primary"),
+    button("Return request", () => requestReason("Return attendance correction", "correctionReturn", data, change))));
 }
 
 function recordActions(row, state, refresh, panel) {
@@ -210,76 +214,174 @@ function recordActions(row, state, refresh, panel) {
   return el("div", "", message, el("div", "gov-actions", ...actions));
 }
 
-function workspaceRows(title, items, render, vacant, note) {
-  return el("details", "gov-worklist", el("summary", "", el("span", "", title), el("span", "gov-badge", items.length)),
-    note ? empty(note) : null, ...(items.length ? items.map(render) : [empty(vacant)]));
+function recordList(title, rows, render, vacant, filters, actions) {
+  const section = el("section", "gov-workspace-card", el("div", "gov-bar", el("h3", "", title), actions));
+  const fields = filters.map(({ label, name, choices: values }) => field(label, name, { options: values }));
+  const inputs = fields.map(node => node.querySelector("select"));
+  const results = el("div", "gov-workspace-list");
+  function renderRows() {
+    const matches = rows.filter(row => filters.every(({ matches }, index) =>
+      !inputs[index].value || matches(row, inputs[index].value)));
+    results.replaceChildren(...(matches.length ? matches.map(render) : [empty(vacant)]));
+  }
+  for (const input of inputs) input.addEventListener("change", renderRows);
+  if (fields.length) section.append(el("div", "gov-filter", ...fields));
+  section.append(results);
+  renderRows();
+  return section;
 }
 
-function attendanceHistory(state, refresh) {
-  const section = el("section", "gov-section", el("h3", "", "Meeting Attendance History"));
+function attendanceTable(headings, rows) {
+  const wrap = table(headings, rows);
+  wrap.classList.add("gov-compact-attendance");
+  wrap.querySelector("table").setAttribute("role", "table");
+  for (const group of wrap.querySelectorAll("thead, tbody")) group.setAttribute("role", "rowgroup");
+  for (const row of wrap.querySelectorAll("tr")) row.setAttribute("role", "row");
+  for (const header of wrap.querySelectorAll("th")) header.setAttribute("role", "columnheader");
+  for (const row of wrap.querySelectorAll("tbody tr")) {
+    [...row.cells].forEach((cell, i) => {
+      cell.setAttribute("role", "cell");
+      const label = el("span", "gov-mobile-cell-label", headings[i]);
+      label.setAttribute("aria-hidden", "true");
+      cell.prepend(label);
+    });
+  }
+  return wrap;
+}
+
+function attendanceHistory(state, refresh, selection, earlierAttendance) {
+  const section = el("section", "gov-workspace-card", el("h3", "", "Meeting Attendance History"));
+  const monthsIn = scope => [...new Set([...scope.meetings.map(row => row.date.slice(0, 7)), ...scope.attendance.map(row => row.month)])].sort().reverse();
+  const currentMonths = monthsIn(state);
   const filters = el("div", "gov-filter",
-    field("Council term", "term", { value: state.term, options: options(state.attendanceTerms) }),
-    field("Reporting month", "month", { options: [["", "All months"]] }),
-    field("Meeting type", "type", { options: choices("All meeting types", options(MEETING_TYPES)) }),
-    field("Approval status", "approval", { options: choices("All statuses", [
+    field("Reporting month", "month", { value: selection.month, options: choices("All months", currentMonths.map(month => [month, monthLabel(month)])) }),
+    field("Approval status", "approval", { value: selection.approval, options: choices("All statuses", [
       ["approved", "Approved"], ["review", "Pending Approval"], ["returned", "Returned"], ["scheduled", "Scheduled"],
       ["open", "Scanning open"], ["closed", "Absence review"], ["cancelled", "Cancelled"],
     ]) }));
-  const [term, month, type, approval] = filters.querySelectorAll("select");
-  const message = status();
-  const results = el("div", "gov-disclosure-list");
-  let scope = state;
-  section.append(filters, message, results);
-
-  function render() {
-    const cards = new Map(scope.attendance.map(row => [row.month, row]));
-    const rows = scope.meetings.filter(row => (!month.value || row.date.startsWith(month.value)) &&
-      (!type.value || row.meetingType === type.value) &&
-      (!approval.value || (row.approvedAtMs ? "approved" : row.status) === approval.value));
-    const selected = month.value ? cards.get(month.value) : scope.summaries;
-    results.replaceChildren();
-    if (selected) results.append(attendanceMetrics(selected, month.value ? "Internal monthly attendance rate" : "Internal overall attendance rate"));
-    results.append(rows.length ? table(["Meeting", "Type", "Date", "Required", "Attended", "Attendance rate", "Approval", "Reporting month", "Monthly publication"],
-      rows.map(row => {
-        const key = row.date.slice(0, 7);
-        const card = cards.get(key);
-        const counts = row.counts;
-        const reportState = row.status === "cancelled" ? "Excluded" :
-          row.legacyPublished && !card?.version ? "Previously published" : publicationLabel(card?.state);
-        return [button(row.title, () => meetingDetails(row, term.value === state.term ? state.role : null, refresh), "gov-link"),
-          row.meetingType, dateLabel(row.date), counts.required, counts.attended, row.approvedAtMs ? attendanceRate(counts.rate) : "—", meetingStatus(row),
-          monthLabel(key), reportState];
-      })) : empty("No meetings match these filters."));
-    if (selected?.officers?.length) results.append(el("details", "gov-worklist", el("summary", "", "Finalized totals by officer"),
-      table(["Officer", "Position", "Required meetings", "Attended", "Notified absences", "Unnotified absences", "Rate"],
-        selected.officers.map(row => [row.name, row.position, row.required, row.attended,
-          row.notified, row.unnotified, attendanceRate(row.rate)]))));
-  }
-
-  function loadMonths() {
-    month.replaceChildren(new Option("All months", ""), ...scope.attendance.map(row => new Option(monthLabel(row.month), row.month)));
+  const [month, approval] = filters.querySelectorAll("select");
+  const results = el("div", "gov-attendance-results");
+  const historyStatus = status();
+  const previousTerms = state.attendanceTerms.filter(term => term !== state.term);
+  const historical = new Map();
+  let loaded = false;
+  async function loadEarlierMonths() {
+    if (loaded || !previousTerms.length) return;
+    loaded = true;
+    const initial = selection.month;
+    const outcomes = await Promise.allSettled(previousTerms.map(term => earlierAttendance(term)));
+    const groups = outcomes.flatMap((outcome, index) => {
+      if (outcome.status !== "fulfilled") return [];
+      const term = previousTerms[index];
+      const scope = outcome.value;
+      const entries = monthsIn(scope).map(key => {
+        const option = new Option(monthLabel(key), term + "|" + key);
+        historical.set(option.value, { scope, key });
+        return option;
+      });
+      if (!entries.length) return [];
+      const group = el("optgroup", "", ...entries);
+      group.label = term;
+      return [group];
+    });
+    month.append(...groups);
+    if (historical.has(initial) && !month.value) month.value = initial;
+    if (outcomes.some(outcome => outcome.status === "rejected")) historyStatus.textContent = "Some earlier attendance months could not be loaded.";
     render();
   }
-  term.addEventListener("change", () => {
-    for (const input of [month, type, approval]) input.disabled = true;
-    results.replaceChildren();
-    void run(term, message, async () => {
-      try {
-        scope = term.value === state.term ? state : await read("attendance-history", { term: term.value });
-        loadMonths();
-      } finally {
-        for (const input of [month, type, approval]) input.disabled = false;
-      }
-    });
-  });
-  for (const input of [month, type, approval]) input.addEventListener("change", render);
-  loadMonths();
+  section.append(filters, historyStatus, results);
+
+  function render() {
+    selection.month = month.value;
+    selection.approval = approval.value;
+    const earlier = historical.get(month.value);
+    const scope = earlier?.scope || state;
+    const selectedMonth = earlier?.key || month.value;
+    const monthRows = scope.meetings.filter(row => !selectedMonth || row.date.startsWith(selectedMonth));
+    const rows = monthRows.filter(row => !approval.value || (row.approvedAtMs ? "approved" : row.status) === approval.value);
+    const card = scope.attendance.find(row => row.month === selectedMonth);
+    const calculationRows = selectedMonth && card?.regularOnly ? rows.filter(row => row.meetingType === MEETING_TYPES[0]) : rows;
+    const selected = (!approval.value && (selectedMonth ? card : scope.summaries)) ||
+      attendanceTotals(calculationRows.filter(isFinalized));
+    const conducted = selectedMonth && card && !approval.value ? card.conducted :
+      calculationRows.filter(row => !["scheduled", "cancelled"].includes(row.status)).length;
+    results.replaceChildren(el("div", "gov-metrics",
+      metric(conducted, "Meetings Conducted"), metric(selected.required, "Expected Attendances"),
+      metric(selected.attended, "Recorded Attendances"), metric(attendanceRate(selected.rate), "Attendance Rate")),
+    rows.length ? attendanceTable(["Meeting", "Date", "Expected", "Attended", "Attendance Rate", "Approval Status"],
+      rows.map(row => [button(row.title, () => meetingDetails(row, earlier ? null : state.role, refresh), "gov-link"),
+        dateLabel(row.date), row.counts.required, row.counts.attended, row.approvedAtMs ? attendanceRate(row.counts.rate) : "—", meetingStatus(row)]))
+      : empty("No meetings match these filters."),
+    el("h3", "", "Attendance Summary by Officer"),
+    selected.officers?.length ? attendanceTable(["Officer", "Position", "Expected", "Attended", "Attendance Rate"],
+      selected.officers.map(row => [row.name, row.position, row.required, row.attended, attendanceRate(row.rate)]))
+      : empty("No finalized attendance matches these filters."));
+  }
+
+  for (const input of [month, approval]) input.addEventListener("change", render);
+  month.addEventListener("focus", () => void loadEarlierMonths(), { once: true });
+  if (selection.month.includes("|")) void loadEarlierMonths();
+  else render();
   return section;
+}
+
+function workspaceTabs(tabs, selection) {
+  const nav = el("div", "gov-workspace-tabs");
+  nav.setAttribute("role", "tablist");
+  nav.setAttribute("aria-label", "Governance Workspace sections");
+  const panels = el("div", "gov-workspace-panels");
+  const controls = new Map();
+  function select(key) {
+    selection.tab = key;
+    for (const [id, { control, panel }] of controls) {
+      control.setAttribute("aria-selected", String(id === key));
+      control.tabIndex = id === key ? 0 : -1;
+      panel.hidden = id !== key;
+    }
+  }
+  for (const [key, label, contents] of tabs) {
+    const control = button(label, () => select(key));
+    control.id = "gov-tab-" + key;
+    control.setAttribute("role", "tab");
+    const panel = el("div", "gov-workspace-panel", ...contents);
+    panel.id = "gov-panel-" + key;
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", control.id);
+    control.setAttribute("aria-controls", panel.id);
+    nav.append(control);
+    panels.append(panel);
+    controls.set(key, { control, panel });
+  }
+  nav.addEventListener("keydown", event => {
+    const keys = [...controls.keys()];
+    const index = keys.indexOf(selection.tab);
+    const target = {
+      ArrowLeft: (index + keys.length - 1) % keys.length, ArrowRight: (index + 1) % keys.length,
+      Home: 0, End: keys.length - 1,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    select(keys[target]);
+    controls.get(keys[target]).control.focus();
+  });
+  if (tabs.length) select(controls.has(selection.tab) ? selection.tab : tabs[0][0]);
+  return [nav, panels];
 }
 
 async function mount(host) {
   const message = status();
   const root = el("div", "gov-workspace");
+  const selection = { tab: "attendance", month: "", approval: "" };
+  const historicalAttendance = new Map();
+  const earlierAttendance = term => {
+    if (!historicalAttendance.has(term)) {
+      historicalAttendance.set(term, read("attendance-history", { term }).catch(error => {
+        historicalAttendance.delete(term);
+        throw error;
+      }));
+    }
+    return historicalAttendance.get(term);
+  };
   host.replaceChildren(message, root);
   async function refresh() {
     const state = await read("workspace");
@@ -292,58 +394,65 @@ async function mount(host) {
       return;
     }
     const meetings = state.meetings;
-    const records = state.records.filter(row => row.status !== "published");
-    const pending = president ? [...meetings.filter(row => row.status === "review"), ...records.filter(row =>
-      row.status === "review" && (row.kind !== "officer" || row.ownerPosition !== ROLES.president)), ...corrections, ...delegated]
-      : [];
+    const records = [...state.records, ...delegated.filter(row => row.scope !== "attendance-correction")];
+    const requests = [...corrections, ...delegated.filter(row => row.scope === "attendance-correction")];
+    const pending = president ? meetings.filter(row => row.status === "review").length + records.filter(row =>
+      row.status === "review" && (row.kind !== "officer" || row.ownerPosition !== ROLES.president)).length +
+      requests.filter(row => row.status === "review").length : 0;
     const ready = pio ? records.filter(row => row.status === "approved").length +
       state.attendance.filter(row => ["ready", "revision-required"].includes(row.state)).length : 0;
-    const renderRecord = row => listItem(row.title, [dateAndTerm(row), row.category].filter(Boolean).join(" · "),
+    const renderRecord = row => listItem(row.title, [dateLabel(row.date), row.category].filter(Boolean).join(" · "),
       [button(pio ? "Preview record" : "Review details", () => recordDetails(row, panel => recordActions(row, state, refresh, panel)))], row.status);
-    const renderCorrection = row => listItem(row.title, row.ownerName + " · " + row.ownerPosition,
-      [button("Review correction", () => correctionDetails(row, refresh))], row.status);
-    const prepare = secretary ? el("div", "gov-actions",
-      button("Prepare council report", () => editRecord("council", state, null, refresh)),
-      button("Upload governance document", () => editRecord("document", state, null, refresh))) : null;
-    root.replaceChildren(el("div", "gov-bar", el("h2", "", "Governance Workspace"),
-      president || pio ? el("span", "gov-badge", pio ? ready + " ready to publish" : pending.length + " pending approval") : null),
-      empty([role, state.term].filter(Boolean).join(" · ")));
-    if (prepare) root.append(prepare);
-    if (president && alerts.length) root.append(el("section", "gov-alert",
-      el("h3", "", "Internal CBL attendance alerts"),
-      empty("Three consecutive unnotified absences in required regular council meetings are flagged for authorized review."),
-      ...alerts.map(row => el("p", "", row.name + " · " + row.position + " · " + row.streak + " consecutive unnotified absences · " + dateLabel(row.date)))));
+    const renderCorrection = row => listItem(row.title, [row.ownerName, row.ownerPosition, timeLabel(row.requestedAtMs)].filter(Boolean).join(" · "),
+      [button(row.status === "review" ? "Review correction" : "View correction", () => correctionDetails(row, refresh))],
+      row.status === "approved" ? "Approved" : row.status);
+    const approval = {
+      label: "Approval status", name: "approval",
+      choices: choices("All statuses", [["draft", "Draft"], ["consolidation", "For consolidation"], ["review", "Pending approval"],
+        ["returned", "Returned"], ["approved", "Approved"]]),
+      matches: (row, value) => row.status === value || (value === "approved" && row.status === "published"),
+    };
+    const publication = {
+      label: "Publication status", name: "publication",
+      choices: choices("All publication statuses", [["published", "Published"], ["unpublished", "Unpublished"]]),
+      matches: (row, value) => (row.status === "published") === (value === "published"),
+    };
+    const accomplishment = {
+      label: "Accomplishment type", name: "kind",
+      choices: choices("All accomplishments", [["council", "Council"], ["officer", "Individual officer"]]),
+      matches: (row, value) => row.kind === value,
+    };
+    const tabs = [];
     if (role !== ROLES.representative) {
-      const attendance = el("section", "gov-section", el("div", "gov-bar", el("h2", "", "Officer Attendance"),
-        secretary ? button("Create meeting", () => createMeeting(refresh), "gov-primary") : null));
-      const monthly = monthlyReports(state.attendance, refresh, pio);
-      if (pio) attendance.append(monthly);
+      const attendance = [];
+      if (pio) attendance.push(monthlyReports(state.attendance, refresh, true));
       else {
-        const history = attendanceHistory(state, refresh);
-        const modes = el("div", "gov-attendance-modes");
-        const selectMode = showMonthly => {
-          history.hidden = showMonthly;
-          monthly.hidden = !showMonthly;
-          meetingsButton.setAttribute("aria-pressed", String(!showMonthly));
-          monthlyButton.setAttribute("aria-pressed", String(showMonthly));
-        };
-        const meetingsButton = button("Officer Attendance", () => selectMode(false));
-        const monthlyButton = button("Monthly Attendance Reports", () => selectMode(true));
-        modes.append(meetingsButton, monthlyButton);
-        attendance.append(modes, history, monthly);
-        selectMode(false);
+        if (secretary) attendance.push(el("div", "gov-actions", button("Create meeting", () => createMeeting(refresh), "gov-primary")));
+        if (president && alerts.length) attendance.push(el("section", "gov-alert", el("h3", "", "Internal CBL attendance alerts"),
+          ...alerts.map(row => el("p", "", row.name + " · " + row.position + " · " + row.streak + " consecutive unnotified absences · " + dateLabel(row.date)))));
+        attendance.push(attendanceHistory(state, refresh, selection, earlierAttendance), publishedAttendanceHistory(state.attendance));
       }
-      const recordList = workspaceRows(pio ? "Approved records" : "Accomplishments and governance documents", records, renderRecord, "No records awaiting action.");
-      recordList.open = Boolean(records.length);
-      root.append(attendance, recordList);
+      tabs.push(["attendance", "Officer Attendance", attendance]);
     }
-    if (president) root.append(workspaceRows("Attendance correction requests", corrections, renderCorrection, "No corrections awaiting review."));
-    if (delegated.length) root.append(workspaceRows("Council-authorized independent review", delegated,
-      row => row.scope === "attendance-correction" ? renderCorrection(row) : renderRecord(row), ""));
-    if (role !== ROLES.representative) {
-      const history = state.records.filter(row => row.status === "published");
-      root.append(workspaceRows("Published accomplishments and documents", history, renderRecord, "No records have been published for this term."));
-    }
+    if (role !== ROLES.representative || records.some(row => row.kind !== "document")) tabs.push(["accomplishments", "Accomplishments", [
+      recordList("Accomplishments", records.filter(row => row.kind !== "document"), renderRecord, "No accomplishments match these filters.",
+        [accomplishment, approval, publication], secretary ? button("Prepare council report", () => editRecord("council", state, null, refresh), "gov-primary") : null),
+    ]]);
+    if (role !== ROLES.representative) tabs.push(["documents", "Governance Documents", [
+      recordList("Governance Documents", records.filter(row => row.kind === "document"), renderRecord, "No documents match these filters.",
+        [approval, publication], secretary ? button("Upload governance document", () => editRecord("document", state, null, refresh), "gov-primary") : null),
+    ]]);
+    if (president || requests.length) tabs.push(["corrections", "Correction Requests", [
+      recordList("Attendance Correction Requests", requests, renderCorrection, "No requests match these filters.", [{
+        label: "Request status", name: "request-status",
+        choices: choices("All requests", [["review", "Pending"], ["approved", "Approved"], ["returned", "Returned"]]),
+        matches: (row, value) => row.status === value,
+      }]),
+    ]]);
+    host.hidden = false;
+    root.replaceChildren(el("div", "gov-bar", el("h2", "", "Governance Workspace"),
+      president || pio ? el("span", "gov-badge", pio ? ready + " ready to publish" : pending + " pending approval") : null),
+      ...workspaceTabs(tabs, selection));
   }
   message.textContent = "Loading governance workspace…";
   try {
