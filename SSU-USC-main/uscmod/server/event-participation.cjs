@@ -667,6 +667,7 @@ function createEventParticipationHandlers({
         rows.push({
           uid: unregistered ? doc.id : item.studentUid,
           ...academic,
+          ...(!unregistered && typeof item.schoolEmail === "string" ? { schoolEmail: item.schoolEmail } : {}),
           registeredAtMs:
             record?.registeredAtMs || m.milliseconds(record?.registeredAt),
           timeInAtMs: record?.timeInAtMs ?? null,

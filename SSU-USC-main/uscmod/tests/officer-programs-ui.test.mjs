@@ -29,7 +29,7 @@ test('program search and status combine without changing the source events or re
   c.renderEvents(events);
   assert.match(c.recentEventsList.innerHTML, /Leadership workshop/);
   assert.doesNotMatch(c.recentEventsList.innerHTML, /Assembly/);
-  assert.match(c.recentEventsList.innerHTML, /Participants \(3\)/);
+  assert.match(c.recentEventsList.innerHTML, /3 registered students/);
   assert.equal(c.programResultsCount.textContent, '1 of 2 programs');
   c.programStatusFilter.value = 'Awaiting completion';
   c.renderEvents(events);
@@ -38,7 +38,7 @@ test('program search and status combine without changing the source events or re
   c.renderEvents(events);
   assert.match(c.recentEventsList.innerHTML, /Assembly/);
   assert.match(c.recentEventsList.innerHTML, /data-complete-activity="past"/);
-  assert.doesNotMatch(c.recentEventsList.innerHTML, /data-view-participants/);
+  assert.doesNotMatch(c.recentEventsList.innerHTML, /data-manage-attendance/);
   assert.equal(events.length, 2);
   assert.equal(c.registrationCounts.get('future'), 3);
 });
@@ -47,7 +47,12 @@ test('redesigned program cards escape user content and retain management hooks a
   c.renderEvents([{...events[0], title:'<script>alert(1)</script>', venue:'<Hall>', description:'Bring your ID', participationNotes:'<img onerror=x>', startTime:'09:00', endTime:'12:00'}]);
   const html=c.recentEventsList.innerHTML;
   assert.doesNotMatch(html, /<script>|<img onerror/);
-  for (const value of ['&lt;script&gt;', '&lt;Hall&gt;', 'Bring your ID', '09:00 - 12:00', 'data-delete-event="future"', 'data-view-participants="future"', 'data-rbac-permission="programs.manage"', 'Community Partner']) assert.ok(html.includes(value), value);
+  for (const value of ['&lt;script&gt;', '&lt;Hall&gt;', 'Bring your ID', '09:00 - 12:00', 'data-delete-event="future"', 'data-manage-attendance="future"', 'data-rbac-permission="programs.manage"', 'Community Partner']) assert.ok(html.includes(value), value);
+  c.hasOfficerPermission = () => false;
+  c.renderEvents([{ id: "read-only", title: "Read-only activity", registrationMode: "internal" }]);
+  assert.match(c.recentEventsList.innerHTML, /data-view-details/);
+  assert.match(c.recentEventsList.innerHTML, /data-open-analytics/);
+  assert.doesNotMatch(c.recentEventsList.innerHTML, /data-manage-attendance|data-edit-event|data-delete-event/);
 });
 test('empty library is distinct from a filter with no matches', () => {
   const c = renderer();
