@@ -219,7 +219,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const summary = await call({ action:"preview", filters:{ type:"participation", month:"2026-11" } }, rep, "officer");
     assert.equal(summary.report.participation.details.length, 0);
     const representative = (await call({ action:"preview", filters }, rep, "officer")).report;
-    assert.deepEqual(representative.council.records.map(row => row.title), ["Own verified contribution"]);
+    assert.deepEqual(representative.council.records.map(row => row.title), []);
     assert.deepEqual(representative.complaints.departments.map(row => row.department), ["CAS"]);
     assert.equal(representative.complaints.details.length, 0);
     await assert.rejects(call({ action:"save", filters, signature:preview.signature }, rep, "officer"), { code:"permission-denied" });
@@ -290,7 +290,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       ["Complaints reopened", 0, c.reopened], ["Ending unresolved complaints", 2, c.ending],
       ["Official council meetings", 1, g.meetings], ["Required officer attendance", 3, g.attendance.required],
       ["Officer attendances", 2, g.attendance.attended], ["Officer attendance rate (%)", 66.67, Number(g.attendance.rate.toFixed(2))],
-      ["Council accomplishments", 1, g.council], ["Officer contributions", 2, g.officer], ["Needs Assessments closed", 1, g.surveys],
+      ["Council accomplishments", 1, g.council], ["Needs Assessments closed", 1, g.surveys],
     ].map(([metric, expected, actual]) => ({ metric, expected, actual, result: expected === actual ? "Pass" : "Fail" }));
     for (const row of reconciliation) assert.equal(row.actual, row.expected, row.metric);
 

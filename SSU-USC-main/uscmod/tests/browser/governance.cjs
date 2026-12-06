@@ -217,7 +217,7 @@ async function main() {
     await click(secretaryPage, "November council meeting");
     await click(topDialog(secretaryPage), "Submit for approval");
 
-    await secretaryPage.getByRole("tab", { name: "Accomplishments" }).click();
+    await secretaryPage.getByRole("tab", { name: "Council Accomplishments" }).click();
     await click(secretaryPage, "Prepare council report");
     const councilForm = topDialog(secretaryPage);
     await councilForm.getByLabel("Supporting PDF (optional and private)").waitFor();
@@ -260,25 +260,12 @@ async function main() {
     assert.equal(await representativePage.getByRole("button", { name: /Generate.*Report/ }).count(), 0);
     const legacyPage = await open("operator", personalPath);
     await legacyPage.locator("#myOfficerQR svg").waitFor();
-    await legacyPage.getByText(/A verified appointment is required/).waitFor();
-    await legacyPage.getByText(/Ask a system administrator to verify your term in Officer Management/).waitFor();
-    assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).isDisabled(), true);
-    await capture(legacyPage, "appointment-required.png");
+    await legacyPage.getByText(/A verified appointment is required to scan/).waitFor();
+    await legacyPage.getByRole("tabpanel", { name: "My Attendance" }).getByText(/Ask a system administrator to verify your term in Officer Management/).waitFor();
+    assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).count(), 0);
     await legacyPage.close();
-    await click(representativePage, "Submit accomplishment");
-    await fill(representativePage, { Title: "Department consultation", Date: "2026-11-21",
-      "Individual contribution": "I gathered concerns from students in my department.", "Actual outcome": "The council received a summary." });
-    await topDialog(representativePage).getByLabel("Supporting PDF (private)").setInputFiles({
-      name: "consultation.pdf", mimeType: "application/pdf", buffer: pdf,
-    });
-    await click(topDialog(representativePage), "Save draft");
-    await click(find(representativePage, "Department consultation"), "Submit for review");
-
-    await secretaryPage.reload();
-    await secretaryPage.getByRole("tab", { name: "Accomplishments" }).click();
-    await click(find(secretaryPage, "Department consultation"), "Review details");
-    await click(topDialog(secretaryPage), "Consolidate and submit");
-    await find(secretaryPage, "Department consultation").getByText("Pending approval", { exact: true }).waitFor();
+    assert.equal(await representativePage.getByRole("heading", { name: "My Accomplishments" }).count(), 0);
+    assert.match(await representativePage.locator("[data-meeting-attendance]").innerText(), /^\d+ \/ \d+$/);
 
     const presidentPage = await open(president, chartPath);
     await presidentPage.locator("[data-org-image]").waitFor();
@@ -334,7 +321,7 @@ async function main() {
     await attendancePanel.getByRole("button", { name: "Earlier council meeting" }).waitFor();
     await attendancePanel.getByLabel("Reporting month").selectOption("");
     for (const title of ["Student Leadership Summit", "November Council Minutes"]) {
-      await presidentPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
+      await presidentPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Council Accomplishments" }).click();
       await click(find(presidentPage, title), "Review details");
       await click(topDialog(presidentPage), "Approve");
     }
@@ -359,13 +346,13 @@ async function main() {
     await capture(publisherPage, "pio-monthly-preview.png");
     await click(topDialog(publisherPage), "Publish monthly attendance");
     for (const title of ["Student Leadership Summit", "November Council Minutes"]) {
-      await publisherPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
+      await publisherPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Council Accomplishments" }).click();
       await click(find(publisherPage, title), "Preview record");
       await click(topDialog(publisherPage), "Publish record");
     }
     await publisherPage.getByText("0 ready to publish").waitFor();
-    await publisherPage.getByRole("tab", { name: "Accomplishments" }).click();
-    const accomplishments = publisherPage.getByRole("tabpanel", { name: "Accomplishments" });
+    await publisherPage.getByRole("tab", { name: "Council Accomplishments" }).click();
+    const accomplishments = publisherPage.getByRole("tabpanel", { name: "Council Accomplishments" });
     await accomplishments.getByLabel("Publication status").selectOption("unpublished");
     await accomplishments.getByText("No accomplishments match these filters.").waitFor();
     await accomplishments.getByLabel("Publication status").selectOption("published");
@@ -373,12 +360,22 @@ async function main() {
     await capture(publisherPage, "governance-accomplishments.png");
 
     await representativePage.reload();
+    await representativePage.getByRole("button", { name: /Recorded Activities/ }).click();
+    await representativePage.getByRole("heading", { name: "Activities by Module" }).waitFor();
+    await representativePage.getByRole("columnheader", { name: "Activity", exact: true }).waitFor();
+    await representativePage.setViewportSize({ width: 390, height: 900 });
+    assert(await representativePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await capture(representativePage, "activity-history-mobile.png");
+    await representativePage.setViewportSize({ width: 1440, height: 1050 });
+    await representativePage.getByRole("button", { name: /Activities This Month/ }).click();
+    await representativePage.getByRole("tab", { name: "My Attendance" }).click();
     await representativePage.getByLabel("Reporting period").selectOption("2026-11");
-    await representativePage.getByText("Monthly attendance rate", { exact: true }).waitFor();
+    await representativePage.getByText("Attendance Rate", { exact: true }).waitFor();
     await capture(representativePage, "officer-monthly-attendance.png");
-    await click(find(representativePage, "November council meeting"), "Request correction");
+    await click(representativePage.getByRole("row").filter({ hasText: "November council meeting" }), "Request correction");
     await fill(representativePage, { Reason: "A correction was requested in the browser fixture." });
     await click(topDialog(representativePage), "Save");
+    await representativePage.getByRole("tab", { name: "Correction Requests" }).click();
     await representativePage.getByText(/A correction was requested in the browser fixture/).waitFor();
     await presidentPage.reload();
     await presidentPage.getByRole("tab", { name: "Correction Requests" }).click();
@@ -504,29 +501,17 @@ async function main() {
 
     const appointed = await open("operator", personalPath);
     await appointed.locator("#myOfficerQR svg").waitFor();
-    const submit = appointed.getByRole("button", { name: "Submit accomplishment", exact: true });
-    await submit.scrollIntoViewIfNeeded();
-    await capture(appointed, "president-accomplishments.png");
-
+    assert.equal(await appointed.getByRole("button", { name: "Submit accomplishment" }).count(), 0);
     await appointed.route("**/api/management", route => {
       if (route.request().postDataJSON()?.data?.command !== "personalQr") return route.continue();
       return route.fulfill({ status: 503, json: { error: { code: "unavailable", message: "QR service unavailable in fixture." } } });
     });
     await appointed.reload();
     await appointed.getByText("QR service unavailable in fixture.", { exact: true }).waitFor();
-    await submit.click();
-    await fill(appointed, {
-      Title: "President accountability test", Date: "2026-11-21",
-      "Individual contribution": "Prepared the meeting agenda.", "Actual outcome": "The council reviewed the agenda.",
-    });
-    await topDialog(appointed).getByLabel("Supporting PDF (private)").setInputFiles({
-      name: "agenda.pdf", mimeType: "application/pdf", buffer: pdf,
-    });
-    await click(topDialog(appointed), "Save draft");
-    await click(find(appointed, "President accountability test"), "Submit for review");
-    await find(appointed, "President accountability test").getByText("For consolidation").waitFor();
+    await appointed.getByRole("tab", { name: "My Attendance" }).waitFor();
+    await appointed.getByRole("heading", { name: "Regular Council Meeting Attendance" }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("Governance roles, monthly attendance publication and revision, automatic meeting roster, and legacy President submission passed with isolated synthetic accounts.");
+    console.log("Governance roles, monthly attendance publication and revision, automatic meeting roster, and legacy President appointment passed with isolated synthetic accounts.");
   } finally {
     await browser?.close();
     await new Promise(resolve => server.close(resolve));

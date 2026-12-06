@@ -3,14 +3,7 @@ const { createHash } = require("node:crypto");
 const { allow, requireState, fail, date, select, safeUrl, text, id, queryRows } = require("./governance-common.cjs");
 const { PDFDocument, PDFName } = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.js");
 
-const EVIDENCE_ACTIONS = new Map([
-  ["Events", ["Published"]], ["Programs", ["Published"]],
-  ["Bulletin Board", ["Published", "Published reviewed announcement"]],
-  ["Complaints", ["Resolved", "Responded"]],
-  ["Needs Assessment", ["Survey publish", "Survey close"]],
-]);
-const eligibleHistory = entry => Boolean(EVIDENCE_ACTIONS.get(entry.module)?.includes(entry.action));
-const KINDS = ["council", "officer", "document"];
+const KINDS = ["council", "document"];
 const MAX_PDF_BYTES = 512 * 1024;
 
 function eligibleActivity(event, clock) {
@@ -56,7 +49,6 @@ function publicRecord(record) {
     category: record.category || "", reference: record.reference || "", description: record.publicDescription || "",
     outcome: record.outcome || "", publicationDateMs: record.publishedAtMs,
     ...(record.kind === "council" ? { activity: record.activity } : {}),
-    ...(record.kind === "officer" ? { officerName: record.ownerName, officerPosition: record.ownerPosition } : {}),
     ...(record.kind === "document" ? { pdf: Boolean(record.attachmentName), related: record.related || null } : {}),
   };
 }
@@ -73,7 +65,7 @@ async function activityChoices(db, clock) {
     .map(event => ({ id: event.id, source: event.source, title: event.title, date: event.eventDate || event.archivedEventDate }))
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
-function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { ROLES, DOCUMENT_CATEGORIES, ATTENDED }) {
+function recordMutations({ db, clock }, { ref, get, audit }, { ROLES, DOCUMENT_CATEGORIES }) {
   async function linkedActivity(tx, input, completed = false) {
     if (!input) return null;
     const source = select(input.source, ["events", "programs"], "Choose an event or program.");
@@ -107,43 +99,17 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
   }
   async function readAttachment(tx, who, data) {
     const record = await get(tx, ref("governance_records", data.id));
-    const delegate = who && (await tx.get(ref("governance_reviewer_authorizations", record.id))).data();
-    const permitted = who && record.kind === "officer" && record.ownerPosition === ROLES.president &&
-      record.term === who?.term && record.ownerUid !== who.uid && delegate?.active === true &&
-      delegate.scope === "officer-accomplishment" && delegate.reviewerAssignmentId === who.assignmentId &&
-      delegate.term === who.term && typeof delegate.councilAuthorization === "string" && delegate.councilAuthorization.trim();
-    allow(canRead(who, record) || permitted, "This attachment is private.");
+    allow(KINDS.includes(record.kind) && canRead(who, record), "This attachment is private.");
     const file = await get(tx, ref("governance_files", record.id));
     return { filename: file.filename, base64: file.base64 };
   }
 
   async function save(tx, who, data, upload) {
     const kind = select(data.kind, KINDS, "Choose a governance record type.");
-    if (kind !== "officer") allow(who.position === ROLES.secretary);
+    allow(who.position === ROLES.secretary);
     const related = await linkedActivity(tx, data.event, kind === "council");
     if (kind === "council") requireState(related, "Select the source event or program.");
-    let contribution = null;
-    if (kind === "officer" && data.historyId) {
-      const entry = await get(tx, ref("officer_records", data.historyId));
-      allow(entry.officerUid === who.uid && entry.assignmentId === who.assignmentId &&
-        eligibleHistory(entry),
-      "Choose a qualifying activity from your own current assignment.");
-      contribution = { id: entry.id, module: entry.module, action: entry.action, recordId: entry.recordId, atMs: entry.createdAtMs };
-    }
-    if (kind === "officer" && data.evidenceMeetingId) {
-      const session = await get(tx, ref("governance_meetings", data.evidenceMeetingId));
-      const attended = session.roster.find(row => row.uid === who.uid && row.assignmentId === who.assignmentId);
-      allow(session.term === who.term && session.approvedAtMs && ATTENDED.includes(attended?.status),
-        "Choose a finalized meeting you were required to attend.");
-      if (related || contribution) fail("invalid-argument", "Choose one reference for this contribution.");
-      contribution = { id: session.id, module: "Officer Attendance", action: "Verified meeting attendance",
-        recordId: session.id, atMs: session.startsAtMs };
-    }
-    const unique = kind === "council" ? `council/${related.source}/${related.id}`
-      : kind === "officer" ? `officer/${who.assignmentId}/${related ? `${related.source}/${related.id}`
-        : contribution && ["Events", "Programs"].includes(contribution.module) ? `${contribution.module.toLowerCase()}/${contribution.recordId}`
-        : contribution ? `${contribution.module}/${contribution.action}/${contribution.recordId || contribution.id}`
-        : `external/${date(data.date)}/${text(data.title, "record title", 160).toLowerCase()}`}` : "";
+    const unique = kind === "council" ? `council/${related.source}/${related.id}` : "";
     const operationId = id(data.operationId);
     const recordId = data.id ? id(data.id) : unique ? createHash("sha256").update(unique).digest("hex") : operationId;
     const reference = ref("governance_records", recordId);
@@ -154,7 +120,7 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
     }
     if (data.id) {
       requireState(existing && existing.kind === kind && ["draft", "returned"].includes(existing.status), "Only drafts and returned records may be edited.");
-      allow(existing.term === who.term && (kind !== "officer" || existing.ownerUid === who.uid));
+      allow(existing.term === who.term);
       requireState((existing.sourceKey || "") === unique,
         "A referenced activity cannot be changed on an existing report.");
     }
@@ -164,7 +130,6 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
       ? select(data.category, DOCUMENT_CATEGORIES, "Choose a non-financial document category.")
       : text(data.category, "activity category", 120, true);
     if (related && meeting) fail("invalid-argument", "Choose one related event, program or meeting.");
-    if (related && contribution) fail("invalid-argument", "Choose one reference for this contribution.");
     const newRecord = {
       kind, term: who.term, status: "draft", sourceKey: unique, title: kind === "council"
         ? text(related.title, "activity title", 160) : text(data.title, "record title", 160),
@@ -175,9 +140,6 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
       outcome: kind === "document" ? "" : text(data.outcome, "actual outcome", 2500),
       event: related ? { id: related.id, source: related.source } : null,
       meetingId: meeting?.id || null, related: meeting?.title || related?.title || "",
-      historyId: contribution?.module === "Officer Attendance" ? "" : contribution?.id || "",
-      evidenceMeetingId: contribution?.module === "Officer Attendance" ? contribution.id : "",
-      evidenceSource: contribution,
       attachmentName: upload?.filename || existing?.attachmentName || "",
       updatedAtMs: clock(),
     };
@@ -197,34 +159,24 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
     if (data.command === "recordSave") return save(tx, who, data, upload);
     const reference = ref("governance_records", data.id);
     const record = await get(tx, reference);
-    allow(record.term === who.term);
+    allow(KINDS.includes(record.kind) && record.term === who.term);
     const patch = {};
     switch (data.command) {
       case "recordSubmit":
-        allow(record.kind === "officer" ? record.ownerUid === who.uid : who.position === ROLES.secretary);
+        allow(who.position === ROLES.secretary);
         requireState(["draft", "returned"].includes(record.status), "Only drafts and returned records can be submitted.");
         if (record.kind === "council") {
           patch.activity = await activitySnapshot(tx, await linkedActivity(tx, record.event, true));
           patch.publicDescription = patch.activity.description.slice(0, 2500);
         }
-        if (record.kind === "officer" && !record.evidenceSource)
-          requireState(record.attachmentName, "Attach a supporting PDF before submitting a contribution without system evidence.");
-        patch.status = record.kind === "officer" ? "consolidation" : "review";
+        patch.status = "review";
         patch.submittedBy = who.uid;
         patch.submittedAtMs = clock();
-        break;
-      case "recordConsolidate":
-        allow(who.position === ROLES.secretary);
-        requireState(record.kind === "officer" && record.status === "consolidation", "This accomplishment is not awaiting consolidation.");
-        patch.status = "review";
-        patch.consolidatedBy = who.uid;
-        patch.consolidatedAtMs = clock();
         break;
       case "recordReturn":
       case "recordApprove":
         requireState(record.status === "review", "Only submitted records may be reviewed.");
-        if (record.kind === "officer") patch.councilAuthorization = await personalReview(tx, who, record, "officer-accomplishment");
-        else allow(who.position === ROLES.president);
+        allow(who.position === ROLES.president);
         patch.status = data.command === "recordApprove" ? "approved" : "returned";
         patch.reviewedBy = who.uid;
         patch.reviewedAtMs = clock();
@@ -233,7 +185,6 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
         break;
       case "recordPublish":
         allow(who.position === ROLES.pio);
-        requireState(["council", "document"].includes(record.kind), "Individual officer accomplishments end at approval.");
         requireState(record.status === "approved", "Only approved records may be published.");
         patch.status = "published";
         patch.publishedBy = who.uid;
@@ -246,24 +197,10 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
     tx.update(reference, patch);
     audit(tx, who, record.id, data.command, {
       ...(patch.returnReason ? { reason: patch.returnReason } : {}),
-      ...(patch.councilAuthorization ? { councilAuthorization: patch.councilAuthorization } : {}),
     });
     return { id: record.id, status: patch.status };
   }
   return { update, readAttachment };
 }
 
-async function attributableActivity(db, who) {
-  const entries = await queryRows(db.collection("officer_records").where("assignmentId", "==", who.assignmentId));
-  const unique = new Map();
-  for (const row of entries) {
-    if (row.officerUid !== who.uid || !eligibleHistory(row)) continue;
-    const key = `${row.module}/${row.action}/${row.recordId}`;
-    if (!unique.has(key)) unique.set(key, {
-      id: row.id, title: row.module === "Complaints" ? "" : row.recordTitle || "",
-      module: row.module, action: row.action, atMs: row.createdAtMs,
-    });
-  }
-  return [...unique.values()].sort((a, b) => b.atMs - a.atMs);
-}
-module.exports = { readUpload, recordMutations, attributableActivity, activityChoices, publicRecord };
+module.exports = { readUpload, recordMutations, activityChoices, publicRecord };

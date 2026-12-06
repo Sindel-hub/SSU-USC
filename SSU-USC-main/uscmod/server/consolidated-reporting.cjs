@@ -24,7 +24,7 @@ function canonicalDataset(value) {
 }
 const day = 86400000;
 const permittedFields = ["type", "period", "month", "from", "until", "source", "activity", "activities", "college", "program", "yearLevel", "section", "complaintStatus", "council"];
-const parts = ["council", "officer", "document", "meetings", "announcements", "surveys"];
+const parts = ["council", "document", "meetings", "announcements", "surveys"];
 const safeText = (value, length = 200) => typeof value === "string" ? value.slice(0, length) : "";
 const knownId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
@@ -447,7 +447,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const recordFields = ["kind", "title", "date", "category", "outcome", "status", "term", "approvedAtMs", "publishedAtMs",
         "ownerUid", "ownerName", "ownerPosition", "assignmentId", "reference", "publicDescription", "related"];
       let records = [], meetings = [], officers = [], own = [], publications = [], announcements = [], surveys = [];
-      if (["council", "officer", "document"].some(include)) {
+      if (["council", "document"].some(include)) {
         const source = term(db.collection("governance_records"));
         records = (await Promise.all([
           byDate(source, recordFields, 500),
@@ -457,11 +457,6 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         records = [...new Map(records.map(row => [row.id, row])).values()];
         if (scope.internalGovernance && records.some(row => row.status === "review" && include(row.kind))) limitation("Some council records are awaiting approval.", true);
         const visibleRecord = row => {
-          if (row.kind === "officer") {
-            const approved = row.approvedAtMs || (row.status === "published" && row.publishedAtMs);
-            return ["approved", "published"].includes(row.status) && approved > 0 && approved <= now &&
-              (scope.internalGovernance || (row.ownerUid === actor && row.assignmentId === scope.assignment));
-          }
           if (row.status === "published" && row.publishedAtMs <= now) return true;
           if (row.status !== "approved" || !(row.approvedAtMs <= now)) return false;
           return scope.internalGovernance || role === governance.ROLES.pio;
@@ -469,10 +464,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         records = records.filter(row => include(row.kind) && visibleRecord(row))
           .map(row => ({ kind: row.kind, date: row.kind === "document" && row.publishedAtMs ? row.publishedAtMs : periodDay(row.date),
             basis: row.kind === "document" && row.publishedAtMs ? "Publication" : row.kind === "document" ? "Issuance" : "Activity",
-            title: safeText(row.title), category: safeText(row.category), status: row.kind === "officer" && row.status === "published" ? "approved" : row.status, term: safeText(row.term),
+            title: safeText(row.title), category: safeText(row.category), status: row.status, term: safeText(row.term),
             reference: safeText(row.kind === "document" ? row.reference : ""),
-            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500),
-            officer: row.kind === "officer" ? safeText(row.ownerName) : "", position: row.kind === "officer" ? safeText(row.ownerPosition) : "" }))
+            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500) }))
           .filter(row => inRange(row.date));
       }
       if (include("meetings") && scope.internalGovernance) {
@@ -547,7 +541,6 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         return { meetings: scope.internalGovernance && include("meetings") ? selected.length : null,
           attendance: scope.internalGovernance && include("meetings") ? governance.combineAttendance(selected) : null,
           council: include("council") ? recordRows.filter(row => row.kind === "council").length : null,
-          officer: include("officer") ? recordRows.filter(row => row.kind === "officer").length : null,
           documents: include("document") ? recordRows.filter(row => row.kind === "document").length : null,
           announcements: include("announcements") && announcementsAvailable ? periodRows(announcements).length : null,
           surveys: scope.surveys && include("surveys") && surveyHistoryAvailable ? periodRows(surveys).length : null };

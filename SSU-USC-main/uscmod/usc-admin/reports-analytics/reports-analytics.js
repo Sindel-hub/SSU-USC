@@ -3,7 +3,7 @@ import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
 import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
 import { button, element } from "./report-charts.js?v=integrated-reports";
-import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=verified-complaint-departments";
+import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=monitoring-scope-1";
 
 const zone = "Asia/Manila";
 const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: zone });

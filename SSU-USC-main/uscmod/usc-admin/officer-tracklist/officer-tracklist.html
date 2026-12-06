@@ -17,7 +17,7 @@
 <link rel="stylesheet" href="../../shared/engagement-analytics.css?v=4" />
 <link rel="stylesheet" href="../../dashboard/css/student-pages.css?v=student-layout-2" />
 <link rel="stylesheet" href="../../dashboard/css/tracklist-qr.css?v=mobile-png-1" />
-<link rel="stylesheet" href="officer-tracklist.css?v=inline-qr" />
+<link rel="stylesheet" href="officer-tracklist.css?v=attendance-reference-1" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -152,10 +152,11 @@
     <section class="track-overview-banner officer-tracklist-overview" aria-label="Tracklist overview">
       <div class="track-hero-top">
         <div class="track-hero-copy">
-          <h2>Activity Overview</h2>
+          <h2>Your Service, Your Impact</h2>
           <div class="track-overview-cards">
-            <article class="mini-overview-card total"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-rectangle-list"></i></span><div class="overview-copy"><small>Total recorded activities</small><strong data-total>—</strong></div></article>
-            <article class="mini-overview-card active"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span><div class="overview-copy"><small>Activities this month</small><strong data-month>—</strong></div></article>
+            <button type="button" data-track-jump="attendance" class="mini-overview-card total"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-calendar-check"></i></span><div class="overview-copy"><small>Meeting Attendance</small><strong data-meeting-attendance>—</strong><small>Attended out of expected finalized meetings</small></div></button>
+            <button type="button" data-track-jump="activity" class="mini-overview-card active"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-rectangle-list"></i></span><div class="overview-copy"><small>Recorded Activities</small><strong data-total>—</strong></div></button>
+            <button type="button" data-track-jump="month" class="mini-overview-card participation"><span class="overview-icon" aria-hidden="true"><i class="fa-regular fa-clock"></i></span><div class="overview-copy"><small>Activities This Month</small><strong data-month>—</strong></div></button>
           </div>
         </div>
         <section class="track-hero-qr" id="officerQRCard" aria-labelledby="trackOfficerQRTitle">
@@ -167,8 +168,14 @@
         </section>
       </div>
     </section>
-    <section class="gov-section" data-governance-personal aria-label="Personal officer attendance"></section>
-    <div data-officer-activity></div>
+    <div class="track-view-tabs" role="tablist" aria-label="Officer records">
+      <button type="button" id="track-tab-attendance" data-track-tab="attendance" role="tab" aria-selected="true" aria-controls="track-attendance">My Attendance</button>
+      <button type="button" id="track-tab-activity" data-track-tab="activity" role="tab" aria-selected="false" aria-controls="track-activity" tabindex="-1">Activity History</button>
+      <button type="button" id="track-tab-corrections" data-track-tab="corrections" role="tab" aria-selected="false" aria-controls="track-corrections" tabindex="-1">Correction Requests</button>
+    </div>
+    <section id="track-attendance" role="tabpanel" aria-labelledby="track-tab-attendance" data-governance-personal></section>
+    <section id="track-activity" role="tabpanel" aria-labelledby="track-tab-activity" data-officer-activity hidden></section>
+    <section id="track-corrections" role="tabpanel" aria-labelledby="track-tab-corrections" data-governance-corrections hidden></section>
 </section></main></div></div>
 <footer class="officer-shared-footer">
   <div class="officer-footer-main">
@@ -205,12 +212,12 @@
 </dialog>
 
     <script src="../shared/js/nav-active.js?v=combined-activities-1"></script>
-    <script type="module" src="officer-tracklist.js?v=inline-qr"></script>
+    <script type="module" src="officer-tracklist.js?v=tabbed-records-1"></script>
     <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2&amp;refinements=1"></script>
   <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
 <script src="../../vendor/qr/qrcode.js"></script>
-<script type="module" src="../../shared/governance-ui.js?v=private-publication-1"></script>
+<script type="module" src="../../shared/governance-ui.js?v=attendance-reference-1"></script>
 </body>
 
 </html>

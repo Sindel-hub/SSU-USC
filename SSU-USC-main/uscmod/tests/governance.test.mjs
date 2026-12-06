@@ -165,7 +165,6 @@ test("finalized required attendance denominators, private absence review, and in
   assert.equal(corrected.ownerUid, rep);
   assert.equal(corrected.reviewedBy, president);
   assert.ok(corrected.requestedAtMs && corrected.reviewedAtMs);
-  assert.deepEqual((await read(rep, "personal")).evidenceMeetings.map(row => row.id), [id]);
   assert.equal([...f.records].find(([path, row]) => path.startsWith("governance_audit/") &&
     row.action === "correctionApprove")[1].corrected.status, "Present");
 
@@ -266,44 +265,18 @@ test("official PDFs and officer contributions have independent authorization and
   f.records.set("officer_records/history-duplicate", { ...f.records.get("officer_records/history-test") });
   f.records.set("officer_records/history-draft", { assignmentId: assignment(rep), officerUid: rep,
     recordId: "private-draft", module: "Bulletin Board", action: "Draft saved", createdAtMs: f.now });
-  const attributed = (await read(rep, "personal")).activity;
-  assert.equal(attributed.length, 1);
-  assert.equal(attributed[0].title, "");
-  await assert.rejects(act(pio, "recordSave", draft("officer", { historyId: attributed[0].id })), denied);
-  const { id: linked } = await act(rep, "recordSave", draft("officer", { historyId: attributed[0].id }));
-  await act(rep, "recordSubmit", { id: linked });
-  await assert.rejects(act(president, "recordApprove", { id: linked }), wrongState);
-  await act(secretary, "recordConsolidate", { id: linked });
-  await act(president, "recordApprove", { id: linked });
-  await assert.rejects(act(pio, "recordPublish", { id: linked }), wrongState);
-  assert.equal((await read(rep, "personal")).accomplishments.find(row => row.id === linked).status, "approved");
-  assert.doesNotMatch(JSON.stringify((await read("student")).records), /classified-complaint-id|Private complaint title|history-test|assignmentId/);
-
-  const { id: external } = await act(president, "recordSave", draft("officer", { title: "External council consultation" }));
-  await assert.rejects(act(president, "recordSubmit", { id: external }), wrongState);
-  await act(president, "recordSave", draft("officer", { id: external, title: "External council consultation", attachment: file }));
-  await assert.rejects(act(rep, "recordSave", draft("officer", { id: external })), denied);
-  await act(president, "recordSubmit", { id: external });
-  await act(secretary, "recordConsolidate", { id: external });
-  await assert.rejects(act(president, "recordApprove", { id: external }), denied);
-  await assert.rejects(act(rep, "recordApprove", { id: external }), denied);
-  f.records.set("governance_reviewer_authorizations/" + external, { active: true, scope: "officer-accomplishment",
-    reviewerAssignmentId: assignment(rep), term, councilAuthorization: "Independent council review fixture" });
-  assert.equal((await read(rep, "workspace")).delegated[0].id, external);
-  await act(rep, "recordApprove", { id: external });
-  await assert.rejects(act(pio, "recordPublish", { id: external }), wrongState);
-  const historical = f.records.get("governance_records/" + external);
-  Object.assign(historical, { status: "published", publishedAtMs: f.now,
-    disclosure: { kind: "officer", title: historical.title, publicationDateMs: f.now } });
-  assert.equal((await read("student")).records.some(row => row.kind === "officer"), false);
-  assert.equal((await read(president, "personal")).accomplishments.find(row => row.id === external).status, "approved");
-  assert.equal(historical.status, "published");
-  await assert.rejects(read("student", "attachment", { id: external }), denied);
-  assert.doesNotMatch(JSON.stringify((await read("student")).records), /Independent council review fixture|base64|attachmentName/);
-  const representativeAccess = await read("another-rep", "workspace");
-  assert.deepEqual(representativeAccess.meetings, []);
-  assert.deepEqual(representativeAccess.records, []);
-  assert.deepEqual(representativeAccess.delegated, []);
+  const historical = { kind: "officer", term, ownerUid: rep, status: "published", title: "Historical officer accomplishment",
+    disclosure: { kind: "officer", title: "Historical officer accomplishment", publicationDateMs: f.now } };
+  f.records.set("governance_records/retired-officer-record", historical);
+  await assert.rejects(act(rep, "recordSave", draft("officer")), invalid);
+  for (const command of ["recordSubmit", "recordApprove", "recordReturn", "recordPublish"])
+    await assert.rejects(act(president, command, { id: "retired-officer-record" }), denied);
+  await assert.rejects(act(secretary, "recordConsolidate", { id: "retired-officer-record" }), invalid);
+  await assert.rejects(read(rep, "attachment", { id: "retired-officer-record" }), denied);
+  assert(!Object.hasOwn(await read(rep, "personal"), "accomplishments"));
+  assert(!(await read(president, "workspace")).records.some(row => row.kind === "officer"));
+  assert(!(await read("student")).records.some(row => row.kind === "officer"));
+  assert.deepEqual(f.records.get("governance_records/retired-officer-record"), historical);
 });
 
 test("November report, Manila cutoff, correction revisions and weighted December totals", async () => {

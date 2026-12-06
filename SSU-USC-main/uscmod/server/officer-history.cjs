@@ -259,7 +259,7 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
         const permissions = effectiveOfficerPermissions(profile, { legacyFullAccess: !profile.officerAssignmentId });
         const authorizedModules = Object.keys(ACTIVITY_MODULES).filter(module => profile.role === "admin" || ACTIVITY_MODULES[module].some(p => permissions.includes(p)));
         const allOfficers = profile.role === "admin" || (profile.officePosition === "President" && permissions.includes("dashboard.view"));
-        const { recordModule, recordId, search = "", module = "", officer = "", year = "", from = "", to = "", action = "", status = "", after, report = false } = request.data || {};
+        const { recordModule, recordId, search = "", module = "", officer = "", year = "", from = "", to = "", action = "", status = "", after, report = false, tracklist = false, currentMonth = false, ownOnly = false } = request.data || {};
         const onRecord = Boolean(recordModule || recordId);
         if (onRecord && (!authorizedModules.includes(recordModule) || !recordId)) fail("permission-denied", "This office cannot view this record's activity.");
         const modules = onRecord ? [recordModule] : allOfficers ? authorizedModules :
@@ -287,20 +287,42 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
           id, module, action, status, recordId, recordTitle: module === "Complaints" ? null : recordTitle || snapshot?.title || null,
           officerUid, officerName, position, administration, createdAtMs
         })).sort((a, b) => b.createdAtMs - a.createdAtMs || a.id.localeCompare(b.id));
+        async function attachComplaintReferences(rows) {
+          const complaintIds = [...new Set(rows.filter(row => row.module === "Complaints" && typeof row.recordId === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(row.recordId))
+            .map(row => row.recordId))];
+          const references = new Map();
+          for (let i = 0; i < complaintIds.length; i += 150) {
+            const refs = complaintIds.slice(i, i + 150).map(key => db.doc("complaints/" + key));
+            const cases = db.getAll ? await db.getAll(...refs, { fieldMask: ["complaintRef"] }) : await Promise.all(refs.map(ref => ref.get()));
+            for (const item of cases) {
+              const reference = item.data()?.complaintRef;
+              if (typeof reference === "string" && reference.length <= 160) references.set(item.id, reference);
+            }
+          }
+          for (const row of rows) if (row.module === "Complaints") row.complaintReference = references.get(row.recordId) || "";
+        }
+        if (tracklist === true && search.trim()) await attachComplaintReferences(entries);
         const month = activityDate(clock()).slice(0, 7);
         const summary = { total: entries.length, month: 0, modules: Object.fromEntries(modules.map(name => [name, 0])) };
+        const ownSummary = { total: 0, month: 0 };
         const officers = new Map(), years = new Set(), actions = new Set(), statuses = new Set(), matches = [], term = search.trim().toLowerCase();
         for (const row of entries) {
           const day = activityDate(row.createdAtMs);
           if (day.startsWith(month)) summary.month++;
           summary.modules[row.module]++;
+          if (row.officerUid === request.auth.uid) {
+            ownSummary.total++;
+            if (day.startsWith(month)) ownSummary.month++;
+          }
           if (!officers.has(row.officerUid)) officers.set(row.officerUid, row.officerName || row.officerUid);
           if (row.administration) years.add(row.administration);
           if (row.action) actions.add(row.action);
           if (row.status) statuses.add(row.status);
+          if (tracklist === true && ownOnly === true && row.officerUid !== request.auth.uid) continue;
+          if (tracklist === true && currentMonth === true && !day.startsWith(month)) continue;
           if (action && row.action !== action || status && row.status !== status) continue;
           if (module && row.module !== module && ACTIVITY_LABELS[row.module] !== module || officer && row.officerUid !== officer || year && row.administration !== year || from && day < from || to && day > to) continue;
-          if (term && ![row.action, row.recordId, row.recordTitle, row.officerName, row.position].some(value => value?.toLowerCase().includes(term))) continue;
+          if (term && ![row.action, row.recordId, row.recordTitle, row.complaintReference, row.officerName, row.position].some(value => value?.toLowerCase().includes(term))) continue;
           matches.push(row);
         }
         if (report === true) {
@@ -312,7 +334,8 @@ function createOfficerHistory({ db, adminAuth, requireActiveRole, requireRecentA
         if (cursorId && cursorIndex < 0) fail("invalid-argument", "Refresh the activities before loading more.");
         const start = cursorIndex + 1;
         const items = matches.slice(start, start + 30);
-        return { items, next: matches.length > start + items.length ? items.at(-1).id : null, summary,
+        if (tracklist === true && !term) await attachComplaintReferences(items);
+        return { items, next: matches.length > start + items.length ? items.at(-1).id : null, summary, ...(tracklist === true ? { ownSummary, viewerUid: request.auth.uid } : {}),
           officers: allOfficers || onRecord ? [...officers].map(([value, label]) => ({ value, label })) : [], years: [...years].sort().reverse(), actions: [...actions].sort(), statuses: [...statuses].sort() };
       },
       async officerTracklist(request) {

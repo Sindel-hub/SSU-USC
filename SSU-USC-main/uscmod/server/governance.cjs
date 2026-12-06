@@ -4,13 +4,13 @@ const { active } = require("./officer-term.cjs");
 const { allow, fail, queryRows, common } = require("./governance-common.cjs");
 const { attendanceReporting } = require("./governance-attendance.cjs");
 const { meetingMutations } = require("./governance-meetings.cjs");
-const { recordMutations, readUpload, activityChoices, attributableActivity, publicRecord } = require("./governance-records.cjs");
+const { recordMutations, readUpload, activityChoices, publicRecord } = require("./governance-records.cjs");
 
 const MEETING_COMMANDS = new Set([
   "meetingCreate", "meetingOpen", "meetingLookup", "meetingScan", "meetingClose", "meetingAbsence",
   "meetingSubmit", "meetingReturn", "meetingApprove", "meetingCancel", "meetingCorrectionRequest",
 ]);
-const RECORD_COMMANDS = new Set(["recordSave", "recordSubmit", "recordConsolidate", "recordReturn", "recordApprove", "recordPublish"]);
+const RECORD_COMMANDS = new Set(["recordSave", "recordSubmit", "recordReturn", "recordApprove", "recordPublish"]);
 
 function createGovernanceHandlers(dependencies) {
   let loaded;
@@ -22,7 +22,7 @@ function createGovernanceHandlers(dependencies) {
 }
 
 function governance({ db, requireActiveRole, history, clock = Date.now }, model) {
-  const { ROLES, ATTENDED, absenceAlerts, attendanceTotals, requiredRoster, isFinalized } = model;
+  const { ROLES, absenceAlerts, attendanceTotals, requiredRoster, isFinalized } = model;
   const helpers = common({ db, history, clock }, model);
   const { actor, ref } = helpers;
   const reporting = attendanceReporting({ db, clock }, helpers, model);
@@ -43,7 +43,6 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
     });
   }
   const publishableRecord = row => row.kind === "council" || row.kind === "document";
-  const approvalStatus = row => row.kind === "officer" && row.status === "published" ? { ...row, status: "approved" } : row;
 
   async function disclosures() {
     const [posts, sessions, assignments] = await Promise.all([
@@ -67,7 +66,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
     const grants = await queryRows(list("reviewer_authorizations").where("reviewerAssignmentId", "==", who.assignmentId), 100);
     const relevant = grants.filter(grant => grant.active === true && grant.term === who.term && grant.councilAuthorization);
     const authorized = await Promise.all(relevant.map(async grant => {
-      const collection = grant.scope === "officer-accomplishment" ? "records" : grant.scope === "attendance-correction" ? "corrections" : null;
+      const collection = grant.scope === "attendance-correction" ? "corrections" : null;
       if (!collection) return null;
       const snapshot = await ref(`governance_${collection}`, grant.id).get();
       const record = snapshot.data();
@@ -93,7 +92,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
     const workingRecords = role === ROLES.pio
       ? termRecords.filter(row => publishableRecord(row) && ["approved", "published"].includes(row.status))
         .map(row => ({ ...publicRecord(row), status: row.status, attachmentName: row.kind === "document" ? row.attachmentName : "" }))
-      : termRecords.map(approvalStatus);
+      : termRecords.filter(publishableRecord);
     const termMeetings = await reporting.withHistoricalEligibility(sessions);
     const attendance = role === ROLES.representative ? [] : await reporting.termCards(who.term, termMeetings);
     const attendanceTerms = manage ? [...new Set([who.term,
@@ -115,12 +114,9 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
   }
 
   async function personal(who) {
-    const [sessions, accomplishments, corrections, activity, activities] = await Promise.all([
+    const [sessions, corrections] = await Promise.all([
       queryRows(list("meetings").where("requiredUids", "array-contains", who.uid)),
-      queryRows(list("records").where("ownerUid", "==", who.uid)),
       queryRows(list("corrections").where("ownerUid", "==", who.uid)),
-      attributableActivity(db, who),
-      activityChoices(db, clock),
     ]);
     const own = (await reporting.withHistoricalEligibility(sessions)).flatMap(meeting => {
       const entry = requiredRoster(meeting).find(row => row.uid === who.uid);
@@ -137,10 +133,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       months: months.map(month => ({ month, ...attendanceTotals(regular.filter(row => row.date.startsWith(month))) })),
       meetings: own.map(({ roster: [entry], ...meeting }) => ({ ...meeting, currentAppointment: entry.assignmentId === who.assignmentId,
         status: entry.status, recordedAtMs: entry.recordedAtMs || null })),
-      accomplishments: accomplishments.filter(row => row.kind === "officer").map(approvalStatus), corrections,
-      activity, activities,
-      evidenceMeetings: currentFinalized.filter(row => row.roster[0].assignmentId === who.assignmentId && ATTENDED.includes(row.roster[0].status))
-        .map(({ id, title, date }) => ({ id, title, date })),
+      corrections,
     };
   }
 

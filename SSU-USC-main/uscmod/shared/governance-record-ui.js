@@ -123,23 +123,15 @@ export function editRecord(kind, state, record, refresh) {
         ? field("Document category", "category", { options: choices("Choose a category", options(DOCUMENT_CATEGORIES)), required: true, value: draft.category })
         : field("Activity category", "category", { value: draft.category }),
     ]),
-    ...(kind === "officer" ? [source, field("Related system activity", "historyId", {
-      options: choices("No related system activity", (state.activity || []).map(item =>
-        [item.id, [item.module, item.action, item.title].filter(Boolean).join(" · ")])),
-      value: draft.historyId,
-    }), field("Related finalized meeting", "evidenceMeetingId", {
-      options: choices("No related meeting", (state.evidenceMeetings || []).map(item => [item.id, eventLabel(item)])),
-      value: draft.evidenceMeetingId,
-    })] : []),
     ...(kind === "document" ? [field("Reference number", "reference", { value: draft.reference }), field("Related activity or meeting", "related", {
       value: draft.meetingId ? "meeting/" + draft.meetingId : existingSource,
       options: choices("None", [...eventOptions, ...(state.meetings || []).map(item => ["meeting/" + item.id, item.title])]),
     })] : []),
-    ...(kind !== "council" ? [field(kind === "officer" ? "Individual contribution" : "Description for publication", "description",
+    ...(kind !== "council" ? [field("Description for publication", "description",
       { type: "textarea", max: 2500, required: true, value: draft.publicDescription })] : []),
     ...(kind !== "document" ? [field("Actual outcome", "outcome", { type: "textarea", max: 2500, required: true, value: draft.outcome })] : []),
     proof, empty(draft.attachmentName ? "Current file · " + draft.attachmentName :
-      kind === "officer" ? "Choose at most one reference. Contributions without system evidence need a supporting PDF. Limit 512 KB." : "PDF limit · 512 KB"),
+      "PDF limit · 512 KB"),
   ];
   const operationId = crypto.randomUUID();
   const form = formDialog((editing ? "Edit · " : "Create · ") + RECORD_LABELS[kind], fields, "Save draft", async form => {

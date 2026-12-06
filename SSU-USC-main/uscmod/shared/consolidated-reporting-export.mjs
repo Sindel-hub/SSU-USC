@@ -34,9 +34,9 @@ export function consolidatedNarrative({ report, metadata }) {
   ]]);
   if (council) sections.push(["IV. Student Council Activities", [
     `${report.council.regularOnly ? "Regular Council Meetings with approved attendance" : "Official meetings with approved attendance"}: ${count(council.meetings)}. Required officer attendance records: ${count(council.attendance?.required)}. Recorded officer attendances: ${count(council.attendance?.attended)}. ${report.council.regularOnly ? "Regular Council Meeting Attendance rate" : "Officer attendance rate"}: ${council.attendance ? percent(council.attendance.rate) : "Unavailable"}.`,
-    `Council accomplishments: ${count(council.council)}. Officer contributions: ${count(council.officer)}. Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
+    `Council accomplishments: ${count(council.council)}.${Object.hasOwn(council, "officer") ? " Officer contributions: " + count(council.officer) + "." : ""} Published announcements: ${count(council.announcements)}. Needs Assessment activities: ${count(council.surveys)}. Governance documents: ${count(council.documents)}.`,
   ]]);
-  sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and contribution may describe the same underlying activity."]],
+  sections.push(["V. Summary of Findings", ["Counts for different categories describe distinct kinds of records. A related event, announcement and council accomplishment may describe the same underlying activity."]],
     ["VI. Follow-up Considerations", [
       participation?.incomplete ? "Review incomplete attendance records in Events & Programs before relying on the Completed Attendance Rate for planning." : "Compare the same filters and authorized scope when reviewing prior periods.",
       complaints?.ending > 0 ? "Review the unresolved workload in Complaints Management." : "Use the limitations to identify any incomplete source records before drawing conclusions.",
@@ -122,8 +122,12 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
       g.own.map(row => [row.title, dateCell(row.date), row.status]), [2]);
     for (const [kind, label] of [["council","Council Accomplishments"], ["officer","Officer Accomplishments"], ["document","Governance Documents"]]) {
       const rows = g.records.filter(row => row.kind === kind);
-      if (rows.length) sheet(label, ["Title", "Date", "Date basis", "Category", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer", "Position"],
-        rows.map(row => [row.title, dateCell(row.date), row.basis, row.category, row.status, row.reference, row.description, row.related, row.outcome, row.officer, row.position]), [2]);
+      if (rows.length) {
+        const historicalColumns = Object.hasOwn(g.totals, "officer") ? ["Officer", "Position"] : [];
+        sheet(label, ["Title", "Date", "Date basis", "Category", "Status", "Reference", "Description", "Related activity", "Outcome", ...historicalColumns],
+          rows.map(row => [row.title, dateCell(row.date), row.basis, row.category, row.status, row.reference, row.description, row.related, row.outcome,
+            ...(historicalColumns.length ? [row.officer, row.position] : [])]), [2]);
+      }
     }
     if (g.totals.announcements != null) sheet("Published Announcements", ["Title", "Category", "Published"],
       g.announcements.map(row => [row.title, row.category, dateCell(row.date)]), [3]);
