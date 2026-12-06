@@ -40,8 +40,10 @@ export function departmentStyle(value) {
     String(name || "")
       .toLowerCase()
       .replace(/[^a-z0-9]/g, "");
-  const style = DEPARTMENT_STYLES.find((department) =>
-    department.aliases.some((alias) => normalize(alias) === normalize(value)),
+  const key = normalize(value);
+  const style = DEPARTMENT_STYLES.find(({ aliases, abbreviation }) =>
+    aliases.some((alias) => normalize(alias) === key ||
+      (alias.startsWith("College of ") && normalize(alias + abbreviation) === key)),
   );
   return style
     ? {

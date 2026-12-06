@@ -26,6 +26,7 @@ export function consolidatedNarrative({ report, metadata }) {
   if (complaints) sections.push(["III. Complaints and Feedback", [
     ...(!report.complaints.snapshotOnly ? [`Beginning unresolved: ${count(complaints.opening)}. New complaints received: ${complaints.received}. Resolved during the period: ${count(complaints.resolved)}. Closed: ${count(complaints.closed)}. Reopened: ${count(complaints.reopened)}. Ending unresolved: ${count(complaints.ending)}.`] : []),
     ...(report.complaints.currentSummary ? [`The current complaint snapshot includes ${report.complaints.currentSummary.total} cases, with a verified resolution rate of ${percent(report.complaints.currentSummary.verifiedResolutionRate)}.`] : []),
+    ...(report.complaints.cutoffSummary ? [`Cases submitted by the cutoff: ${report.complaints.cutoffSummary.total}. Verified resolution rate: ${report.complaints.cutoffSummary.verifiedResolutionRate == null ? "Unavailable" : percent(report.complaints.cutoffSummary.verifiedResolutionRate)}.`] : []),
     ...(report.complaints.snapshotOnly ? [
       Object.entries(report.complaints.counts).map(([status, total]) => `${status}: ${count(total)}`).join("; ") + ".",
     ] : []),
@@ -97,6 +98,10 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
     sheet("Complaint Summary", ["Metric", "Value"], [...Object.entries(c.totals), ...Object.entries(c.counts)]);
     if (c.currentSummary) sheet("Current Complaint Snapshot", ["Metric", "Value"], [
       ["Total complaints", c.currentSummary.total], ["Verified resolution rate", percent(c.currentSummary.verifiedResolutionRate)],
+    ]);
+    if (c.cutoffSummary) sheet("Complaints at Cutoff", ["Metric", "Value"], [
+      ["Total complaints", c.cutoffSummary.total],
+      ["Verified resolution rate", c.cutoffSummary.verifiedResolutionRate == null ? "Unavailable" : percent(c.cutoffSummary.verifiedResolutionRate)],
     ]);
     sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
     if (c.unverifiable?.length) sheet("Incomplete Complaint History", ["Reference ID", "College Department", "Date Submitted"],
