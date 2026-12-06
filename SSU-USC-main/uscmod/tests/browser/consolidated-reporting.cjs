@@ -98,10 +98,9 @@ function payload(filters) {
     } else dashboard.complaints = { verifiedResolved: 2, recordDescriptions: Object.fromEntries(result.complaints.details.map(row => [row.id, row.description])) };
   }
   if (["general", "council"].includes(filters.type)) result.council = {
-    totals: { meetings: 2, council: 4, officer: 2, announcements: 3 + extraAnnouncement, documents: 1, surveys: 1,
+    totals: { meetings: 2, council: 4, announcements: 3 + extraAnnouncement, documents: 1, surveys: 1,
       attendance: { required: 6, attended: 4, notified: 1, unnotified: 1, unclassified: 0, rate: 66.67 } },
-    records: [{ kind: "council", title: "Student wellness initiative", category: "Student welfare", status: "published", date: start },
-      { kind: "officer", title: "Orientation materials", category: "Communications", status: "approved", date: start }],
+    records: [{ kind: "council", title: "Student wellness initiative", category: "Student welfare", status: "published", date: start }],
     officers: [{ name: "Officer A", position: "Executive Secretary", required: 3, attended: 3, notified: 0, unnotified: 0, rate: 100 },
       { name: "Officer B", position: "President", required: 3, attended: 1, notified: 1, unnotified: 1, rate: 33.33 }],
     meetings: [{ title: "Council session", date: start, required: 3, attended: 2, notified: 1, unnotified: 0, rate: 66.67 }],
@@ -373,7 +372,7 @@ async function run() {
     await open("Student Council Activities", "Council activity indicators");
     await capture("council");
     await scoped("Officer attendance by position").getByText("1 of 3 required attendances").waitFor();
-    await scoped("Officer contributions by category").getByText("Communications").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Officer contributions by category" }).count(), 0);
     assert.equal(appliedFilters.period, "overall");
     await page.getByRole("button", {name:"Meeting attendance", exact:true}).click();
     const councilDialog = page.getByRole("dialog", {name:"Meeting attendance"});

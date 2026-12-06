@@ -100,7 +100,6 @@ const registrationSeries = [series("registered", "Registered"), series("checkIns
 const activityNames = {
   meetings: "Finalized council meetings",
   council: "Council accomplishments",
-  officer: "Officer contributions",
   announcements: "Published announcements",
   documents: "Governance documents",
   surveys: "Needs Assessment activities closed",
@@ -156,7 +155,7 @@ function councilMetrics(g, detailed) {
   if (meetings != null) items.push(metric(g.regularOnly ? "Finalized regular council meetings" : activityNames.meetings, meetings, "fa-calendar-days"));
   if (attendance) items.push(rateMetric(g.regularOnly ? "Regular meeting attendance rate" : "Officer attendance rate", attendance.rate, "fa-user-check", attendance.attended, attendance.required, "required attendances"));
   if (detailed) {
-    for (const [key, icon] of [["council", "fa-award"], ["officer", "fa-users"], ["announcements", "fa-bullhorn"],
+    for (const [key, icon] of [["council", "fa-award"], ["announcements", "fa-bullhorn"],
       ["documents", "fa-file-lines"], ["surveys", "fa-clipboard-list"]]) {
       if (g.totals[key] != null) items.push(metric(activityNames[key], g.totals[key], icon));
     }
@@ -437,7 +436,7 @@ export function renderCouncil(parent, g, { preview = false }) {
   parent.append(officerChart);
 
   const contributions = suite(parent);
-  for (const [kind, title] of [["council", "Council accomplishments by category"], ["officer", "Officer contributions by category"]]) {
+  for (const [kind, title] of [["council", "Council accomplishments by category"]]) {
     const totals = new Map();
     for (const row of g.records) {
       if (row.kind !== kind) continue;
@@ -453,8 +452,8 @@ export function renderCouncil(parent, g, { preview = false }) {
   records.append(actions);
   const add = (title, headings, rows) => actions.append(recordDialog(records, title, headings, rows));
   if (g.records.length) add("Accomplishments and governance documents",
-    ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer"],
-    g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome, row.officer]));
+    ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome"],
+    g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome]));
   if (g.meetings.length) add("Meeting attendance", ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
     g.meetings.map(row => [row.title, date(row.date), row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
   if (g.officers.length) add("Individual officer attendance", ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],

@@ -1,7 +1,7 @@
 .officer-activity { min-width: 0; }
 .officer-activity .tracklist-toolbar-title { margin-bottom: 16px; }
 .officer-activity .tracklist-toolbar-title h1 { margin: 0; color: #143a62; }
-.officer-activity .track-overview-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; margin: 0 0 16px; }
+.officer-activity .track-overview-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 0; margin: 0 0 16px; }
 .officer-activity .track-dashboard-grid { grid-template-columns: minmax(0, 1fr); }
 .officer-activity .activity-modules { margin: 0; }
 .officer-activity .activity-modules > div { display: flex; justify-content: space-between; gap: 12px; }

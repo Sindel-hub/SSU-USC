@@ -17,7 +17,7 @@ export const ABSENT = Object.freeze(["Notified Absence", "Unnotified Absence"]);
 export const PENDING = "Pending Absence Review";
 export const RECORD_LABELS = Object.freeze({
   council: "Council Accomplishments", attendance: "Officer Attendance",
-  officer: "Officer Accomplishments", document: "Governance Documents",
+  document: "Governance Documents",
 });
 
 export function manilaMonth(stamp) {

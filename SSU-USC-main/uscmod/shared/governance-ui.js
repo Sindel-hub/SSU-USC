@@ -1,9 +1,9 @@
 import { moduleLoaded } from "./module-loading.js";
 import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
-import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric, mutate,
+import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric,
   options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
 import { attendanceMetrics, attendanceRate, publicAttendanceReport, monthLabel } from "./governance-attendance-ui.js?v=private-publication-1";
-import { editRecord, recordDetails } from "./governance-record-ui.js?v=council-showcase-1";
+import { recordDetails } from "./governance-record-ui.js?v=monitoring-scope-1";
 import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
 
@@ -114,26 +114,18 @@ async function mountDisclosures(profile, host) {
 
 async function mountPersonal(host, uid) {
   const message = status();
-  const overview = el("div", "gov-metrics");
   const attendance = el("div", "gov-disclosure-list");
   let selectedMonth = "";
-  const records = el("div", "gov-disclosure-list");
   const requests = el("div", "gov-disclosure-list");
   let state;
-  const submission = button("Submit accomplishment", () => editRecord("officer", state, null, load), "gov-primary");
-  submission.disabled = true;
-  const accomplishments = el("div", "gov-section", el("div", "gov-bar", el("h3", "", "My Accomplishments"), submission),
-    message, records);
-  host.replaceChildren(accomplishments);
+  host.replaceChildren(message);
   async function load() {
     const personalState = await read("personal");
     if (auth.currentUser?.uid !== uid) throw Error("Your account changed. Refresh to continue.");
     state = personalState;
     const tally = state.totals;
-    const current = state.accomplishments.filter(row => row.term === state.term);
-    overview.replaceChildren(metric(tally?.required ?? 0, "Required finalized meetings"), metric(tally?.attended ?? 0, "Meetings attended"),
-      metric(attendanceRate(tally?.rate), "Overall attendance rate"), metric(current.filter(row => ["approved", "published"].includes(row.status)).length, "Verified accomplishments"),
-      metric(current.filter(row => ["consolidation", "review"].includes(row.status)).length, "Pending submissions"));
+    const summaryCard = document.querySelector("[data-meeting-attendance]");
+    if (summaryCard) summaryCard.textContent = (tally?.attended ?? 0) + " / " + (tally?.required ?? 0);
     const openRequests = new Set(state.corrections.filter(row => row.status === "review").map(row => row.meetingId));
     const filter = field("Reporting period", "month", { value: selectedMonth,
       options: [["", "Overall Attendance"], ...state.months.map(row => [row.month, monthLabel(row.month)])] });
@@ -155,23 +147,12 @@ async function mountPersonal(host, uid) {
     select.addEventListener("change", renderAttendance);
     renderAttendance();
     attendance.replaceChildren(el("div", "gov-filter", filter), history);
-    records.replaceChildren(...(state.accomplishments.length ? state.accomplishments.map(row => {
-      const actions = [button("View details", () => recordDetails(row))];
-      if (row.term === state.term && ["draft", "returned"].includes(row.status)) {
-        actions.push(button("Edit draft", () => editRecord("officer", state, row, load)),
-          mutate("recordSubmit", { id: row.id }, load, message, "Submit for review"));
-      }
-      return listItem(row.title, dateAndTerm(row), actions, row.status);
-    }) : [empty("You have no accomplishment records yet.")]));
     requests.replaceChildren(...(state.corrections.length ? state.corrections.map(row => listItem(row.title,
       [timeLabel(row.requestedAtMs), row.reason, row.reviewReason].filter(Boolean).join(" · "), [], row.status))
       : [empty("You have no attendance correction requests.")]));
     host.replaceChildren(
-      el("div", "gov-section", el("h3", "", "Personal Attendance Overview · " + state.term), overview),
-      el("div", "gov-section", el("h3", "", "My Attendance Records"), attendance),
-      accomplishments,
+      el("div", "gov-section", el("h3", "", "My Attendance"), attendance),
       el("div", "gov-section", el("h3", "", "Attendance Correction Requests"), requests));
-    submission.disabled = false;
     message.textContent = "";
   }
 
@@ -181,7 +162,7 @@ async function mountPersonal(host, uid) {
       await load();
     } catch (error) {
       if (error.code === "permission-denied") {
-        message.textContent = "An active, verified USC appointment is required to submit accomplishments. Ask a system administrator to verify your term in Officer Management.";
+        message.textContent = "A verified appointment is required to see meeting attendance and correction requests. Ask a system administrator to verify your term in Officer Management.";
       } else {
         message.replaceChildren(error.message, " ", button("Try again", initialize));
       }

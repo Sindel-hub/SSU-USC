@@ -1,10 +1,10 @@
 import { moduleLoaded } from "./module-loading.js";
-import "./governance-ui.js?v=council-showcase-1";
+import "./governance-ui.js?v=monitoring-scope-1";
 import { ABSENT, ATTENDED, attendanceTotals, isFinalized, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
   metric, mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
 import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=private-publication-1";
-import { editRecord, recordDetails } from "./governance-record-ui.js?v=council-showcase-1";
+import { editRecord, recordDetails } from "./governance-record-ui.js?v=monitoring-scope-1";
 
 function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
@@ -200,17 +200,15 @@ function recordActions(row, state, refresh, panel) {
   const command = (name, label, complete = close) => mutate(name, { id: row.id }, complete, message, label);
   const actions = [];
   if (state.role === ROLES.secretary) {
-    if (row.kind !== "officer" && ["draft", "returned"].includes(row.status))
+    if (["draft", "returned"].includes(row.status))
       actions.push(button("Edit draft", () => { panel.close(); editRecord(row.kind, state, row, refresh); }),
         command("recordSubmit", "Submit for approval"));
-    if (row.status === "consolidation") actions.push(command("recordConsolidate", "Consolidate and submit"));
   }
-  if (row.status === "review" && (row.delegated || state.role === ROLES.president &&
-      (row.kind !== "officer" || row.ownerPosition !== ROLES.president))) {
+  if (row.status === "review" && state.role === ROLES.president) {
     actions.push(command("recordApprove", "Approve"),
       button("Return for revision", () => requestReason("Return record", "recordReturn", { id: row.id }, close)));
   }
-  if (state.role === ROLES.pio && row.kind !== "officer" && row.status === "approved") actions.push(command("recordPublish", "Publish record"));
+  if (state.role === ROLES.pio && row.status === "approved") actions.push(command("recordPublish", "Publish record"));
   return el("div", "", message, el("div", "gov-actions", ...actions));
 }
 
@@ -394,10 +392,10 @@ async function mount(host) {
       return;
     }
     const meetings = state.meetings;
-    const records = [...state.records, ...delegated.filter(row => row.scope !== "attendance-correction")];
+    const records = state.records;
     const requests = [...corrections, ...delegated.filter(row => row.scope === "attendance-correction")];
     const pending = president ? meetings.filter(row => row.status === "review").length + records.filter(row =>
-      row.status === "review" && (row.kind !== "officer" || row.ownerPosition !== ROLES.president)).length +
+      row.status === "review").length +
       requests.filter(row => row.status === "review").length : 0;
     const ready = pio ? records.filter(row => row.status === "approved").length +
       state.attendance.filter(row => ["ready", "revision-required"].includes(row.state)).length : 0;
@@ -408,7 +406,7 @@ async function mount(host) {
       row.status === "approved" ? "Approved" : row.status);
     const approval = {
       label: "Approval status", name: "approval",
-      choices: choices("All statuses", [["draft", "Draft"], ["consolidation", "For consolidation"], ["review", "Pending approval"],
+      choices: choices("All statuses", [["draft", "Draft"], ["review", "Pending approval"],
         ["returned", "Returned"], ["approved", "Approved"]]),
       matches: (row, value) => row.status === value || (value === "approved" && row.status === "published"),
     };
@@ -416,11 +414,6 @@ async function mount(host) {
       label: "Publication status", name: "publication",
       choices: choices("All publication statuses", [["published", "Published"], ["unpublished", "Unpublished"]]),
       matches: (row, value) => (row.status === "published") === (value === "published"),
-    };
-    const accomplishment = {
-      label: "Accomplishment type", name: "kind",
-      choices: choices("All accomplishments", [["council", "Council"], ["officer", "Individual officer"]]),
-      matches: (row, value) => row.kind === value,
     };
     const tabs = [];
     if (role !== ROLES.representative) {
@@ -434,9 +427,9 @@ async function mount(host) {
       }
       tabs.push(["attendance", "Officer Attendance", attendance]);
     }
-    if (role !== ROLES.representative || records.some(row => row.kind !== "document")) tabs.push(["accomplishments", "Accomplishments", [
-      recordList("Accomplishments", records.filter(row => row.kind !== "document"), renderRecord, "No accomplishments match these filters.",
-        pio ? [approval, publication] : [accomplishment, approval], secretary ? button("Prepare council report", () => editRecord("council", state, null, refresh), "gov-primary") : null),
+    if (role !== ROLES.representative) tabs.push(["accomplishments", "Council Accomplishments", [
+      recordList("Council Accomplishments", records.filter(row => row.kind === "council"), renderRecord, "No accomplishments match these filters.",
+        [approval, publication], secretary ? button("Prepare council report", () => editRecord("council", state, null, refresh), "gov-primary") : null),
     ]]);
     if (role !== ROLES.representative) tabs.push(["documents", "Governance Documents", [
       recordList("Governance Documents", records.filter(row => row.kind === "document"), renderRecord, "No documents match these filters.",
