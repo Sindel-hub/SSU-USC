@@ -10,34 +10,43 @@ function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
   const date = field("Date", "date", { type: "date", required: true });
   const time = field("Start time", "time", { type: "time", required: true });
-  const roster = el("div", "gov-full", empty("Select the date and time to see the officers."));
-  roster.setAttribute("aria-live", "polite");
+  const count = el("span", "gov-meeting-roster-count");
+  const rosterContent = el("div", "", empty("Select the date and time to see the officers."));
+  const roster = el("section", "gov-full gov-meeting-roster",
+    el("div", "gov-bar", el("h3", "", "Council Officers"), count), rosterContent);
+  roster.setAttribute("aria-label", "Council Officers");
+  rosterContent.setAttribute("aria-live", "polite");
   let request = 0;
   const showRoster = async () => {
     const revision = ++request;
     const day = date.querySelector("input").value;
     const start = time.querySelector("input").value;
-    roster.replaceChildren(empty(day && start ? "Loading officers…" : "Select the date and time to see the officers."));
+    count.textContent = "";
+    rosterContent.replaceChildren(empty(day && start ? "Loading officers…" : "Select the date and time to see the officers."));
     if (!day || !start) return;
     try {
       const { officers } = await read("meeting-roster", { date: day, time: start });
       if (revision !== request) return;
-      roster.replaceChildren(el("strong", "", "Officers (" + officers.length + ")"),
-        el("ul", "", ...officers.map(officer => el("li", "", officer.name + " · " + officer.position))),
-        empty("The roster is confirmed and locked when attendance opens."));
+      count.textContent = officers.length + (officers.length === 1 ? " officer" : " officers");
+      const list = table(["Officer Name", "Position"], officers.map(({ name, position }) => [name, position]));
+      list.tabIndex = 0;
+      list.setAttribute("role", "region");
+      list.setAttribute("aria-label", "Council officer roster");
+      rosterContent.replaceChildren(list, empty("The roster locks when attendance opens."));
     } catch (error) {
-      if (revision === request) roster.replaceChildren(empty(error.message));
+      if (revision === request) rosterContent.replaceChildren(empty(error.message));
     }
   };
   date.addEventListener("change", showRoster);
   time.addEventListener("change", showRoster);
-  formDialog("Create Regular Council Meeting", [
+  const form = formDialog("Create Regular Council Meeting", [
     field("Meeting title", "title", { required: true }),
     date, time,
     field("Late after (optional)", "lateAfter", { type: "time" }),
     field("Venue", "venue", { required: true }),
     roster,
-  ], "Create meeting", form => act("meetingCreate", { ...Object.fromEntries(form), operationId }), refresh);
+  ], "Create Meeting", data => act("meetingCreate", { ...Object.fromEntries(data), operationId }), refresh);
+  form.classList.add("gov-meeting-form");
 }
 
 function scanMeeting(meeting, refresh) {

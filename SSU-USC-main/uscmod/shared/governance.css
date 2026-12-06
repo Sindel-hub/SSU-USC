@@ -284,3 +284,29 @@ body :is(.gov-dialog, .gov-dialog-body) .gov-council-form textarea { min-height:
   .gov-showcase-stat i { border: 0; padding: 0; }
   .gov-showcase-stat span { font-size: .74rem; }
 }
+
+.gov-meeting-roster { min-width: 0; }
+.gov-meeting-roster > .gov-bar { margin-bottom: 8px; }
+.gov-meeting-roster h3 { font-size: 1rem; }
+.gov-meeting-roster-count { margin-inline-start: auto; color: var(--gov-muted); font-size: .875rem; }
+.gov-meeting-roster .gov-table-wrap {
+  max-height: min(230px, 32dvh);
+  overflow: auto;
+  border: 1px solid var(--gov-line);
+  border-radius: 8px;
+}
+.gov-meeting-roster .gov-table-wrap:focus-visible {
+  outline: 2px solid var(--gov-blue);
+  outline-offset: 2px;
+}
+.gov-meeting-roster .gov-table th {
+  position: sticky;
+  top: 0;
+  font-weight: 500;
+}
+.gov-meeting-roster .gov-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gov-meeting-roster .gov-table tr:last-child td { border-bottom: 0; }
+.gov-meeting-form > .gov-actions { justify-content: flex-end; }

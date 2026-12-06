@@ -152,7 +152,18 @@ async function main() {
     assert.ok(await secretaryPage.locator("[data-org-update]").isHidden());
     await click(secretaryPage, "Create meeting");
     await fill(secretaryPage, { "Meeting title": "November council meeting", Date: "2026-11-21", "Start time": "08:00", Venue: "Training Hall" });
-    await topDialog(secretaryPage).getByText("Officers (5)", { exact: true }).waitFor();
+    await topDialog(secretaryPage).getByRole("heading", { name: "Council Officers" }).waitFor();
+    await topDialog(secretaryPage).getByText("5 officers", { exact: true }).waitFor();
+    const roster = topDialog(secretaryPage).getByRole("region", { name: "Council officer roster" });
+    assert.deepEqual(await roster.getByRole("columnheader").allTextContents(), ["Officer Name", "Position"]);
+    assert.deepEqual(await roster.locator("tbody tr").first().getByRole("cell").allTextContents(),
+      ["Synthetic first", "President"]);
+    assert.ok(await roster.evaluate(node => getComputedStyle(node).overflowY === "auto"));
+    const submit = topDialog(secretaryPage).getByRole("button", { name: "Create Meeting", exact: true });
+    assert.ok(await submit.evaluate(node => {
+      const footer = node.parentElement.getBoundingClientRect();
+      return Math.abs(footer.right - node.getBoundingClientRect().right) < 2;
+    }));
     assert.equal(await topDialog(secretaryPage).getByRole("checkbox").count(), 0);
     assert.equal(await topDialog(secretaryPage).getByLabel("Meeting type").count(), 0);
     for (const width of [1440, 390]) {
@@ -160,7 +171,7 @@ async function main() {
       await capture(secretaryPage, width === 390 ? "meeting-roster-mobile.png" : "meeting-roster.png");
     }
     await secretaryPage.setViewportSize({ width: 1440, height: 1050 });
-    await click(topDialog(secretaryPage), "Create meeting");
+    await click(topDialog(secretaryPage), "Create Meeting");
     await topDialog(secretaryPage).waitFor({ state: "hidden" }).catch(async error => {
       const message = await topDialog(secretaryPage).locator(".gov-status").textContent();
       throw new Error(`Meeting creation dialog remained open: ${message}`, { cause: error });
