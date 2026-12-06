@@ -24,7 +24,7 @@ function canonicalDataset(value) {
 }
 const day = 86400000;
 const permittedFields = ["type", "period", "month", "from", "until", "source", "activity", "activities", "college", "program", "yearLevel", "section", "complaintStatus", "council"];
-const parts = ["council", "officer", "document", "meetings", "announcements", "surveys"];
+const parts = ["council", "document", "meetings", "announcements", "surveys"];
 const safeText = (value, length = 200) => typeof value === "string" ? value.slice(0, length) : "";
 const knownId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
@@ -445,9 +445,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const byDate = (source, fields, max) => indexed(() => bounded(rangeDay(source, "date"), fields, max),
         () => bounded(source, fields, max, row => inRange(periodDay(row.date))));
       const recordFields = ["kind", "title", "date", "category", "outcome", "status", "term", "approvedAtMs", "publishedAtMs",
-        "ownerUid", "ownerName", "ownerPosition", "assignmentId", "reference", "publicDescription", "related"];
+        "reference", "publicDescription", "related"];
       let records = [], meetings = [], officers = [], own = [], publications = [], announcements = [], surveys = [];
-      if (["council", "officer", "document"].some(include)) {
+      if (["council", "document"].some(include)) {
         const source = term(db.collection("governance_records"));
         records = (await Promise.all([
           byDate(source, recordFields, 500),
@@ -455,20 +455,19 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
             () => bounded(source, recordFields, 500, row => inRange(row.publishedAtMs))),
         ])).flat();
         records = [...new Map(records.map(row => [row.id, row])).values()];
+        records = records.filter(row => ["council", "document"].includes(row.kind));
         if (scope.internalGovernance && records.some(row => row.status === "review" && include(row.kind))) limitation("Some council records are awaiting approval.", true);
         const visibleRecord = row => {
           if (row.status === "published" && row.publishedAtMs <= now) return true;
           if (row.status !== "approved" || !(row.approvedAtMs <= now)) return false;
-          return scope.internalGovernance || role === governance.ROLES.pio ||
-            (representative && row.kind === "officer" && row.ownerUid === actor && row.assignmentId === scope.assignment);
+          return scope.internalGovernance || role === governance.ROLES.pio;
         };
         records = records.filter(row => include(row.kind) && visibleRecord(row))
           .map(row => ({ kind: row.kind, date: row.kind === "document" && row.publishedAtMs ? row.publishedAtMs : periodDay(row.date),
             basis: row.kind === "document" && row.publishedAtMs ? "Publication" : row.kind === "document" ? "Issuance" : "Activity",
             title: safeText(row.title), category: safeText(row.category), status: row.status, term: safeText(row.term),
             reference: safeText(row.kind === "document" ? row.reference : ""),
-            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500),
-            officer: row.kind === "officer" ? safeText(row.ownerName) : "", position: row.kind === "officer" ? safeText(row.ownerPosition) : "" }))
+            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500) }))
           .filter(row => inRange(row.date));
       }
       if (include("meetings") && scope.internalGovernance) {
@@ -511,13 +510,13 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       } else if (include("meetings")) limitation("Internal officer attendance is restricted.");
       let announcementsAvailable = true;
       if (include("announcements")) {
-        const posts = await unavailable("Council announcements", () => bounded(range(db.collection("announcement_drafts"),
-          "publishedAtMs", start, observedEnd), ["content.title", "content.category", "publishedAtMs", "status"], 500));
+        const posts = await unavailable("Published announcements", () => bounded(range(db.collection("announcements"),
+          "createdAtMs", start, observedEnd), ["title", "category", "createdAtMs", "status", "officerArchived"], 500));
         announcementsAvailable = posts !== null;
-        announcements = (posts || []).filter(row => row.status === "published").map(row => ({
-          title: safeText(row.content?.title), category: safeText(row.content?.category), date: row.publishedAtMs,
+        announcements = (posts || []).filter(row => !row.officerArchived &&
+          (!row.status || String(row.status).toLowerCase() === "published")).map(row => ({
+          title: safeText(row.title), category: safeText(row.category), date: row.createdAtMs,
         }));
-        limitation("Announcement figures use dated publication workflow records. Earlier publications may be missing.");
       }
       let surveyHistoryAvailable = true;
       if (include("surveys") && scope.surveys) {
@@ -530,8 +529,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         }
         if (closed.size) {
           const source = await db.getAll(...[...closed.keys()].map(id => db.collection("needs_assessment_surveys").doc(id)),
-            { fieldMask: ["title", "responseCount"] });
-          surveys = source.map(doc => ({ title: safeText(doc.data()?.title) || "Survey title unavailable",
+            { fieldMask: ["title", "responseCount", "status"] });
+          surveys = source.filter(doc => doc.data()?.status === "closed").map(doc => ({ title: safeText(doc.data()?.title) || "Survey title unavailable",
             date: closed.get(doc.id), basis: "Recorded close",
             responses: Number.isSafeInteger(doc.data()?.responseCount) && doc.data().responseCount >= 0 ? doc.data().responseCount : null }));
         }
@@ -543,12 +542,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         return { meetings: scope.internalGovernance && include("meetings") ? selected.length : null,
           attendance: scope.internalGovernance && include("meetings") ? governance.combineAttendance(selected) : null,
           council: include("council") ? recordRows.filter(row => row.kind === "council").length : null,
-          officer: include("officer") ? recordRows.filter(row => row.kind === "officer").length : null,
           documents: include("document") ? recordRows.filter(row => row.kind === "document").length : null,
           announcements: include("announcements") && announcementsAvailable ? periodRows(announcements).length : null,
           surveys: scope.surveys && include("surveys") && surveyHistoryAvailable ? periodRows(surveys).length : null };
       };
-      return { regularOnly: true, totals: totals(start, observedEnd), records, meetings, officers, own, publications, announcements, surveys,
+      return { analyticsVersion: 2, regularOnly: true, totals: totals(start, observedEnd), records, meetings, officers, own, publications, announcements, surveys,
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...totals(from, until) })) };
     }); else if (type === "general") limitation("Student Council Activities is restricted.");
 

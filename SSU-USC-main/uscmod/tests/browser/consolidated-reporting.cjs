@@ -372,8 +372,8 @@ async function run() {
 
     await open("Student Council Activities", "Council activity indicators");
     await capture("council");
-    await scoped("Officer attendance by position").getByText("1 of 3 required attendances").waitFor();
-    await scoped("Officer contributions by category").getByText("Communications").waitFor();
+    await scoped("Officer attendance by position").getByText("1 of 3 expected meetings").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Officer contributions by category", exact: true }).count(), 0);
     assert.equal(appliedFilters.period, "overall");
     await page.getByRole("button", {name:"Meeting attendance", exact:true}).click();
     const councilDialog = page.getByRole("dialog", {name:"Meeting attendance"});
