@@ -143,7 +143,7 @@ test("finalized required attendance denominators, private absence review, and in
   moveTo(f, "2026-12-01T00:00:00+08:00");
   await publishMonth(f, "2026-11");
   const details = (await read("student", "public", { term })).attendance;
-  assert.equal(details.required, 3);
+  assert.equal(details.publishedMeetings, 1);
   assert.equal(details.attended, 1);
   assert.ok(Math.abs(details.rate - 100 / 3) < 0.0001);
   assert.doesNotMatch(JSON.stringify(details), /Private|uid|roster|absenceReason|assignmentId/i);
@@ -268,7 +268,8 @@ test("official PDFs and officer contributions have independent authorization and
   await assert.rejects(act(president, "recordApprove", { id: linked }), wrongState);
   await act(secretary, "recordConsolidate", { id: linked });
   await act(president, "recordApprove", { id: linked });
-  await act(pio, "recordPublish", { id: linked });
+  await assert.rejects(act(pio, "recordPublish", { id: linked }), wrongState);
+  assert.equal((await read(rep, "personal")).accomplishments.find(row => row.id === linked).status, "approved");
   assert.doesNotMatch(JSON.stringify((await read("student")).records), /classified-complaint-id|Private complaint title|history-test|assignmentId/);
 
   const { id: external } = await act(president, "recordSave", draft("officer", { title: "External council consultation" }));
@@ -283,7 +284,13 @@ test("official PDFs and officer contributions have independent authorization and
     reviewerAssignmentId: assignment(rep), term, councilAuthorization: "Independent council review fixture" });
   assert.equal((await read(rep, "workspace")).delegated[0].id, external);
   await act(rep, "recordApprove", { id: external });
-  await act(pio, "recordPublish", { id: external });
+  await assert.rejects(act(pio, "recordPublish", { id: external }), wrongState);
+  const historical = f.records.get("governance_records/" + external);
+  Object.assign(historical, { status: "published", publishedAtMs: f.now,
+    disclosure: { kind: "officer", title: historical.title, publicationDateMs: f.now } });
+  assert.equal((await read("student")).records.some(row => row.kind === "officer"), false);
+  assert.equal((await read(president, "personal")).accomplishments.find(row => row.id === external).status, "approved");
+  assert.equal(historical.status, "published");
   await assert.rejects(read("student", "attachment", { id: external }), denied);
   assert.doesNotMatch(JSON.stringify((await read("student")).records), /Independent council review fixture|base64|attachmentName/);
   const representativeAccess = await read("another-rep", "workspace");
@@ -371,12 +378,13 @@ test("November report, Manila cutoff, correction revisions and weighted December
   moveTo(f, "2027-01-01T00:00:00+08:00");
   await publishMonth(f, december);
   const overall = await published();
-  assert.equal(overall.meetings.length, 4);
-  assert.equal(overall.required, 12);
+  assert.equal(overall.publishedMeetings, 4);
+  assert.deepEqual(Object.keys(overall).sort(), ["attended", "cutoff", "month", "officers", "publishedMeetings", "rate", "term"]);
+  assert(overall.officers.every(row => Object.keys(row).sort().join(",") === "attended,name,position,rate"));
   assert.equal(overall.attended, 11);
   assert.equal(overall.rate.toFixed(2), "91.67");
   assert.equal(overall.cutoff, "2026-12-31");
-  assert.equal((await published(november)).meetings.length, 2);
+  assert.equal((await published(november)).publishedMeetings, 2);
   assert.equal((await current("2026-10")).state, "no-meetings");
   await assert.rejects(publishMonth(f, "2026-10"), wrongState);
 });
@@ -412,9 +420,8 @@ test("legacy publications stay stable, cancelled meetings and former assignments
   source.disclosure = { id: first, title, date, term, meetingType, roster: source.roster.map(({ assignmentId, name, position, status }) =>
     ({ assignmentId, name, position, status: status === ABSENT[1] ? "Absent" : "Present" })) };
   const legacy = (await read("student")).attendance;
-  assert.equal(legacy.required, 3);
-  assert.equal(legacy.unclassified, 1);
-  assert.equal(legacy.cutoff, "2026-11-21");
+  assert.equal(legacy.publishedMeetings, 1);
+  assert.equal(legacy.cutoff, "2026-11-30");
 
   const change = await act(rep, "meetingCorrectionRequest", { id: first, operationId: randomUUID(), reason: "Clerical error." });
   await act(president, "correctionApprove", { id: change.id, status: "Present", reason: "Verified evidence." });
@@ -422,11 +429,9 @@ test("legacy publications stay stable, cancelled meetings and former assignments
   moveTo(f, "2026-12-01T00:00:00+08:00");
   await publishMonth(f, "2026-11");
   const result = (await read("student")).attendance;
-  assert.equal(result.required, 5);
   assert.equal(result.attended, 5);
-  assert.equal(result.meetings.length, 3);
+  assert.equal(result.publishedMeetings, 3);
   assert.equal(result.officers.filter(row => row.position === "USC Representative").length, 2);
-  assert.equal(result.legacy, false);
   assert.equal(source.disclosure.roster.at(-1).status, "Absent");
 });
 

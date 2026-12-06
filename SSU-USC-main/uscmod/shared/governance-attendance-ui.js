@@ -21,6 +21,22 @@ export function attendanceMetrics(report, rateLabel, leading = []) {
     metric(attendanceRate(report.rate), rateLabel));
 }
 
+export function publicAttendanceReport(report) {
+  const section = el("section", "gov-disclosure-list gov-attendance-report",
+    el("h3", "", report.month ? "Monthly Officer Attendance" : "Overall Officer Attendance"));
+  if (report.cutoff) section.append(empty("Reporting cutoff " + dateLabel(report.cutoff) + "."));
+  section.append(el("div", "gov-metrics",
+    metric(report.publishedMeetings, "Published Meetings"), metric(report.officers.length, "Officers Included"),
+    metric(report.attended, "Recorded Attendances"), metric(attendanceRate(report.rate), "Overall Attendance Rate")));
+  if (report.officers.length) section.append(el("h4", "", "Individual Officer Attendance"),
+    table(["Officer Name", "Position", "Attended", "Attendance Rate"],
+      report.officers.map(row => [row.name, row.position, row.attended, attendanceRate(row.rate)])));
+  else section.append(empty("No published attendance for this reporting period."));
+  const wrap = section.querySelector(".gov-table-wrap");
+  if (wrap) wrap.tabIndex = 0;
+  return section;
+}
+
 export function attendanceReport(report, { published = false, conducted = report.meetings.length } = {}) {
   const heading = report.regularOnly ? (report.month ? "Monthly Regular Council Meeting Attendance" : "Regular Council Meeting Attendance")
     : report.month ? "Monthly Officer Attendance Report" : "Overall Attendance";

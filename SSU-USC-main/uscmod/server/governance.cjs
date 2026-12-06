@@ -42,13 +42,16 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
         !p.accountRemoved && !p.accountRemovalPending && (!p.studentStanding || p.studentStanding === "active");
     });
   }
+  const publishableRecord = row => row.kind === "council" || row.kind === "document";
+  const approvalStatus = row => row.kind === "officer" && row.status === "published" ? { ...row, status: "approved" } : row;
+
   async function disclosures() {
     const [posts, sessions, assignments] = await Promise.all([
       queryRows(list("records").where("status", "==", "published")),
       queryRows(list("meetings").where("hasDisclosure", "==", true)),
       currentAppointments(),
     ]);
-    const records = posts.map(row => row.disclosure).filter(Boolean)
+    const records = posts.filter(publishableRecord).map(row => row.disclosure).filter(row => row && publishableRecord(row))
       .sort((a, b) => b.publicationDateMs - a.publicationDateMs);
     const publishedMeetings = sessions.map(row => row.disclosure).filter(Boolean)
       .sort((a, b) => b.date.localeCompare(a.date));
@@ -87,9 +90,9 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
     ]);
     const sort = (a, b) => b.date?.localeCompare(a.date || "") || 0;
     const workingRecords = role === ROLES.pio
-      ? termRecords.filter(row => ["approved", "published"].includes(row.status))
+      ? termRecords.filter(row => publishableRecord(row) && ["approved", "published"].includes(row.status))
         .map(row => ({ ...publicRecord(row), status: row.status, attachmentName: row.kind === "document" ? row.attachmentName : "" }))
-      : termRecords;
+      : termRecords.map(approvalStatus);
     const termMeetings = await reporting.withHistoricalEligibility(sessions);
     const attendance = role === ROLES.representative ? [] : await reporting.termCards(who.term, termMeetings);
     const attendanceTerms = manage ? [...new Set([who.term,
@@ -133,7 +136,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       months: months.map(month => ({ month, ...attendanceTotals(regular.filter(row => row.date.startsWith(month))) })),
       meetings: own.map(({ roster: [entry], ...meeting }) => ({ ...meeting, currentAppointment: entry.assignmentId === who.assignmentId,
         status: entry.status, recordedAtMs: entry.recordedAtMs || null })),
-      accomplishments: accomplishments.filter(row => row.kind === "officer"), corrections,
+      accomplishments: accomplishments.filter(row => row.kind === "officer").map(approvalStatus), corrections,
       activity, activities,
       evidenceMeetings: currentFinalized.filter(row => row.roster[0].assignmentId === who.assignmentId && ATTENDED.includes(row.roster[0].status))
         .map(({ id, title, date }) => ({ id, title, date })),

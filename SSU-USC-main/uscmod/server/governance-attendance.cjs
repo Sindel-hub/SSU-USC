@@ -170,7 +170,7 @@ function attendanceReporting({ db, clock }, { audit }, model) {
     for (const row of published) groups.delete(row.id);
     for (const sessions of groups.values()) {
       const first = sessions[0];
-      latest.push({ term: first.term, month: periodOf(first), cutoff: sessions.map(row => row.date).sort().at(-1),
+      latest.push({ term: first.term, month: periodOf(first), cutoff: monthEnd(periodOf(first)),
         legacy: true, ...attendanceTotals(sessions, { includeAssignments: true }), meetings: sessions.map(meetingSummary) });
     }
     return latest.filter(Boolean).sort((a, b) => b.month.localeCompare(a.month));
@@ -182,17 +182,20 @@ function attendanceReporting({ db, clock }, { audit }, model) {
     const periods = reports.filter(row => row.term === term);
     const month = data.month ? validMonth(data.month) : "";
     const selected = month ? periods.find(row => row.month === month) : null;
+    const summary = safeReport(selected || {
+      term, month, cutoff: month ? null : periods[0]?.cutoff || null,
+      officers: month ? [] : combineOfficers(periods.flatMap(row => row.officers)),
+      meetings: month ? [] : periods.flatMap(row => row.meetings),
+    });
     return {
       attendanceTerms, attendanceTerm: term,
       attendancePeriods: periods.map(({ month, legacy }) => ({ month, legacy: Boolean(legacy) })),
       currentMonth: currentMonth(),
-      attendance: safeReport(selected || {
-        term, month, cutoff: month ? null : periods[0]?.cutoff || null,
-        legacy: !month && periods.some(row => row.legacy),
-        regularOnly: !month && periods.length > 0 && periods.every(row => row.regularOnly === true),
-        officers: month ? [] : combineOfficers(periods.flatMap(row => row.officers)),
-        meetings: month ? [] : periods.flatMap(row => row.meetings),
-      }),
+      attendance: {
+        term, month, cutoff: summary.cutoff, publishedMeetings: summary.meetings.length,
+        attended: summary.attended, rate: summary.rate,
+        officers: summary.officers.map(({ name, position, attended, rate }) => ({ name, position, attended, rate })),
+      },
     };
   }
 

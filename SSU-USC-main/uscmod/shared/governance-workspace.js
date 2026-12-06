@@ -1,9 +1,9 @@
 import { moduleLoaded } from "./module-loading.js";
-import "./governance-ui.js";
+import "./governance-ui.js?v=private-publication-1";
 import { ABSENT, ATTENDED, attendanceTotals, isFinalized, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
   metric, mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
-import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=workspace-tabs";
+import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=private-publication-1";
 import { editRecord, recordDetails } from "./governance-record-ui.js";
 
 function createMeeting(refresh) {
@@ -210,7 +210,7 @@ function recordActions(row, state, refresh, panel) {
     actions.push(command("recordApprove", "Approve"),
       button("Return for revision", () => requestReason("Return record", "recordReturn", { id: row.id }, close)));
   }
-  if (state.role === ROLES.pio && row.status === "approved") actions.push(command("recordPublish", "Publish record"));
+  if (state.role === ROLES.pio && row.kind !== "officer" && row.status === "approved") actions.push(command("recordPublish", "Publish record"));
   return el("div", "", message, el("div", "gov-actions", ...actions));
 }
 
@@ -436,7 +436,7 @@ async function mount(host) {
     }
     if (role !== ROLES.representative || records.some(row => row.kind !== "document")) tabs.push(["accomplishments", "Accomplishments", [
       recordList("Accomplishments", records.filter(row => row.kind !== "document"), renderRecord, "No accomplishments match these filters.",
-        [accomplishment, approval, publication], secretary ? button("Prepare council report", () => editRecord("council", state, null, refresh), "gov-primary") : null),
+        pio ? [approval, publication] : [accomplishment, approval], secretary ? button("Prepare council report", () => editRecord("council", state, null, refresh), "gov-primary") : null),
     ]]);
     if (role !== ROLES.representative) tabs.push(["documents", "Governance Documents", [
       recordList("Governance Documents", records.filter(row => row.kind === "document"), renderRecord, "No documents match these filters.",
