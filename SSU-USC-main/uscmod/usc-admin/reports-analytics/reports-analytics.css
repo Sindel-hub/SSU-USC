@@ -292,3 +292,11 @@
 @media (max-width: 540px) {
   .reports-workspace .reports-complaint-summary .reports-donut { width: 88px; }
 }
+
+.reports-workspace .reports-metric { border: 1px solid var(--reports-line); }
+.reports-workspace .reports-panel { border-width: 1px; }
+.reports-workspace .reports-options span { min-height: 31px; box-sizing: border-box; }
+.reports-workspace #reportFilters .reports-primary { min-height: 31px !important; }
+.reports-workspace .reports-table-tools > .reports-primary { margin-inline-start: auto; align-self: flex-end; }
+.reports-interactive-donut { cursor: pointer; }
+.reports-donut-legend [aria-pressed="true"] { background: #e8f1fb; }

@@ -1,10 +1,14 @@
 import { moduleLoaded } from "../../../shared/module-loading.js";
-import { COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../../shared/reporting-model.mjs";
+import { COMPLAINT_STATUS_COLORS, complaintDepartmentSummary, complaintStatusKey, day } from "../../../shared/reporting-model.mjs";
+import { departmentStyle } from "../../../shared/department-styles.mjs";
+import { bars, panel } from "../../reports-analytics/report-charts.js?v=outcome-selection-1";
+import { complaintSummaryTable } from "../../reports-analytics/report-dashboard.js?v=complaint-records-1";
 import { pieGradient } from "../../overview/js/overview-charts.js?v=complaint-status-1";
 import { openComplaintReports } from "../../../shared/complaint-report-dialog.js";
 import { activityHistoryHref } from '../../../shared/officer-activity-client.js';
 import { hostedManagementCall } from '../../../shared/hosted-management-client.js';
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
+import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, UNKNOWN_COMPLAINT_DEPARTMENT, complaintTimestamp } from "../../../shared/reporting-model.mjs";
 import { departmentName, sortComplaints } from "./complaint-inbox-model.mjs";
 import { db } from "../../../firebase/firebase-config.js";
 import { callSecure } from "../../../shared/security-client.js?v=feedback-proof-1";
@@ -117,7 +121,12 @@ const monthSelect = document.getElementById('complaintMonthFilter');
 const yearSelect = document.getElementById('complaintYearFilter');
 const referenceMessage = document.getElementById('complaintReferenceMessage');
 const referenceClear = document.getElementById('clearComplaintReference');
-const hasComplaintFilters = () => !!(referenceSearch || monthFilter || yearFilter);
+const departmentFilter = document.getElementById("complaintDepartmentFilter");
+const statusFilter = document.getElementById("complaintStatusFilter");
+for (const label of [...COMPLAINT_DEPARTMENTS, UNKNOWN_COMPLAINT_DEPARTMENT]) departmentFilter?.add(new Option(label, label));
+for (const label of [...COMPLAINT_STATUSES, "Other"]) statusFilter?.add(new Option(label, label));
+let inboxPage = 0, inboxSort = "date", inboxDescending = true;
+const hasComplaintFilters = () => !!(referenceSearch || monthFilter || yearFilter || departmentFilter?.value || statusFilter?.value);
 const dateFormatter = new Intl.DateTimeFormat('en-PH', {timeZone:'Asia/Manila',year:'numeric',month:'numeric'});
 function submissionDateParts(value) {
   if (value == null) return null;
@@ -137,7 +146,9 @@ function populateComplaintYears() {
   yearSelect.value = selected;
 }
 const visibleComplaints = () => !hasComplaintFilters() ? complaintsCache : referenceFailed ? [] : analyticsComplaints.filter(item => {
-  if(referenceSearch && !String(item.complaintRef || '').toUpperCase().includes(referenceSearch)) return false;
+  if (referenceSearch && ![item.complaintRef, item.subject].some(value => String(value || "").toUpperCase().includes(referenceSearch))) return false;
+  if (departmentFilter?.value && departmentName(item) !== departmentFilter.value) return false;
+  if (statusFilter?.value && complaintStatusKey(item.status || "Submitted") !== statusFilter.value) return false;
   if(!monthFilter && !yearFilter) return true;
   const date = submissionDateParts(item.createdAt);
   return !!date && (!monthFilter || date.month===monthFilter) && (!yearFilter || date.year===yearFilter);
@@ -147,7 +158,7 @@ function updateReferenceUI() {
   if(referenceClear) referenceClear.hidden = !active;
   if(loadOlderComplaintsBtn) loadOlderComplaintsBtn.hidden = active;
   if(!active) {
-    if(referenceMessage) referenceMessage.textContent = 'Type any part of a reference ID or filter by submission date.';
+    if(referenceMessage) referenceMessage.textContent = 'Search by reference ID or subject.';
     if(complaintInboxScope) complaintInboxScope.textContent = 'Showing '+complaintsCache.length+' loaded complaint(s). Newest records update live.';
     return;
   }
@@ -157,6 +168,7 @@ function updateReferenceUI() {
   if(complaintInboxScope) complaintInboxScope.textContent = referenceFailed ? 'Search unavailable' : !referenceReady ? 'Loading records…' : count+' matching complaint'+(count===1?'':'s');
 }
 function applyReferenceSearch() {
+  inboxPage = 0;
   referenceSearch = String(referenceInput?.value || '').trim().toUpperCase();
   monthFilter = monthSelect?.value || ''; yearFilter = yearSelect?.value || '';
   if(selectedComplaintId && !visibleComplaints().some(item=>item.id===selectedComplaintId)) { selectedComplaintId=null; document.getElementById('complaintCaseDialog')?.close(); }
@@ -165,8 +177,10 @@ function applyReferenceSearch() {
 referenceInput?.addEventListener('input', applyReferenceSearch);
 monthSelect?.addEventListener('change',applyReferenceSearch);
 yearSelect?.addEventListener('change',applyReferenceSearch);
+departmentFilter?.addEventListener('change', applyReferenceSearch);
+statusFilter?.addEventListener('change', applyReferenceSearch);
 document.getElementById('complaintReferenceSearch')?.addEventListener('submit', event => {event.preventDefault();applyReferenceSearch();});
-referenceClear?.addEventListener('click',()=>{referenceInput.value='';monthSelect.value='';yearSelect.value='';applyReferenceSearch();referenceInput.focus();});
+referenceClear?.addEventListener('click',()=>{referenceInput.value='';monthSelect.value='';yearSelect.value='';departmentFilter.value='';statusFilter.value='';applyReferenceSearch();referenceInput.focus();});
 function setQuickDate(month) {
   const now = submissionDateParts(new Date());
   yearSelect.value = now.year; monthSelect.value = month ? now.month : '';
@@ -217,7 +231,8 @@ function getAnonymousComplainantLabel() {
 }
 
 function getSelectedComplaint() {
-  return visibleComplaints().find((item) => item.id === selectedComplaintId) || null;
+  const records = hasComplaintFilters() && referenceReady ? analyticsComplaints : complaintsCache;
+  return records.find(item => item.id === selectedComplaintId) || null;
 }
 
 function selectComplaint(id) {
@@ -280,6 +295,28 @@ function renderComplaintAnalytics() {
     if (student) classificationStats.get(complaintClassificationForRecord(item))?.add(student);
     counts[complaintStatusKey(item.status)]++;
   }
+  const summary = document.getElementById("complaintDepartmentSummary");
+  if (summary) {
+    summary.replaceChildren();
+    const groups = normalized.map(item => ({
+      department: departmentName(item), status: item.status || "Submitted", count: 1,
+    }));
+    const selectRecords = (department, status) => {
+      referenceInput.value = "";
+      monthSelect.value = yearSelect.value = "";
+      departmentFilter.value = department;
+      statusFilter.value = status;
+      applyReferenceSearch();
+      referenceInput.focus();
+    };
+    const chart = panel("Complaints by department");
+    bars(chart, complaintDepartmentSummary(groups).rows.map(row => ({
+      label: row.department, count: row.total, color: departmentStyle(row.department).color,
+    })), [{ key: "count", label: "Cases" }], { integer: true, onSelect: row => selectRecords(row.label, "") });
+    summary.append(chart);
+    complaintSummaryTable(summary, groups, selectRecords);
+  }
+
   setCount("analyticsUniqueStudents", allStudents.size);
   document.getElementById("analyticsTotalComplaints").textContent =
     `${normalized.length} total complaint${normalized.length === 1 ? "" : "s"}`;
@@ -304,13 +341,13 @@ function bindComplaintAnalytics() {
       analyticsComplaints = snapshot.docs.map((docSnap) => normalizeComplaintRecord({ id: docSnap.id, ...docSnap.data() }));
       populateComplaintYears();
       renderComplaintAnalytics();
-      if(hasComplaintFilters()) applyReferenceSearch();
+      if (hasComplaintFilters()) { updateReferenceUI(); renderInbox(); }
     },
     (error) => {
       console.warn("Complaint analytics listener unavailable:", error);
       analyticsComplaints = []; referenceFailed = true; referenceReady = false;
       renderComplaintAnalytics();
-      if(hasComplaintFilters()) applyReferenceSearch();
+      if (hasComplaintFilters()) { updateReferenceUI(); renderInbox(); }
     }
   );
 }
@@ -358,8 +395,32 @@ function mergeComplaintPages() {
 
 function renderInbox() {
   if (!inboxContainer) return;
-  const records = sortComplaints(visibleComplaints(), document.getElementById('complaintSort')?.value);
-  inboxContainer.innerHTML = '<div class="complaint-table-scroll"><table class="complaint-inbox-table"><caption class="sr-only">Complaint Inbox</caption><thead><tr><th scope="col">Reference / Subject</th><th scope="col">Department</th><th scope="col">Status</th><th scope="col">Classification</th><th scope="col">Submitted</th></tr></thead><tbody>' + (records.length ? records.map(item => `<tr data-complaint-row="${escapeHtml(item.id)}" class="${item.id === selectedComplaintId ? 'is-selected' : ''}"><td><button class="complaint-case-link" type="button" data-case-id="${escapeHtml(item.id)}">${escapeHtml(safeText(item.complaintRef,item.id))}</button><span class="complaint-table-subject">${escapeHtml(safeText(item.subject,'Untitled complaint'))}</span></td><td>${escapeHtml(departmentName(item))}</td><td><span class="badge ${getBadgeClass(item.status)}">${escapeHtml(safeText(item.status,'Submitted'))}</span></td><td>${escapeHtml(normalizeClassification(item.classification) || 'Pending')}</td><td>${escapeHtml(formatDate(item.createdAt))}</td></tr>`).join('') : '<tr><td colspan="5" class="complaint-empty">'+(hasComplaintFilters() ? (referenceFailed ? 'Search unavailable' : !referenceReady ? 'Loading records…' : 'No matching complaints') : 'No complaints yet')+'</td></tr>') + '</tbody></table></div>';
+  const columns = [["reference", "Reference ID"], ["subject", "Subject"], ["department", "College Department"],
+    ["date", "Date Submitted"], ["status", "Status"]];
+  const sortValue = (row, key) => ({
+    reference: row.complaintRef, subject: row.subject, department: departmentName(row),
+    date: complaintTimestamp(row.createdAt) || 0, status: complaintStatusKey(row.status || "Submitted"),
+  })[key];
+  const records = sortComplaints(visibleComplaints(), document.getElementById("complaintSort")?.value);
+  if (inboxSort) records.sort((a, b) =>
+    String(sortValue(a, inboxSort) ?? "").localeCompare(String(sortValue(b, inboxSort) ?? ""), undefined, { numeric: true }) *
+      (inboxDescending ? -1 : 1));
+  const pages = Math.max(1, Math.ceil(records.length / 20));
+  inboxPage = Math.min(pages - 1, inboxPage);
+  const page = records.slice(inboxPage * 20, inboxPage * 20 + 20);
+  const headings = columns.map(([key, label]) =>
+    `<th scope="col"${key === inboxSort ? ` aria-sort="${inboxDescending ? "descending" : "ascending"}"` : ""}><button type="button" data-inbox-sort="${key}">${label}</button></th>`).join("");
+  const body = page.map(item => `<tr data-complaint-row="${escapeHtml(item.id)}" class="${item.id === selectedComplaintId ? "is-selected" : ""}">
+    <td><button class="complaint-case-link" type="button" data-case-id="${escapeHtml(item.id)}">${escapeHtml(safeText(item.complaintRef, "Not Recorded"))}</button></td>
+    <td>${escapeHtml(safeText(item.subject, "Untitled complaint"))}</td><td>${escapeHtml(departmentName(item))}</td>
+    <td>${escapeHtml(complaintTimestamp(item.createdAt) ? day(item.createdAt) : "Not Recorded")}</td>
+    <td><span class="badge ${getBadgeClass(item.status)}">${escapeHtml(complaintStatusKey(item.status || "Submitted"))}</span></td>
+  </tr>`).join("");
+  inboxContainer.innerHTML = `<div class="complaint-table-scroll"><table class="complaint-inbox-table">
+    <caption class="sr-only">Complaint Records</caption><thead><tr>${headings}</tr></thead>
+    <tbody>${body || `<tr><td colspan="5" class="complaint-empty">${referenceFailed ? "Search unavailable" : hasComplaintFilters() && !referenceReady ? "Loading records…" : "No matching complaints"}</td></tr>`}</tbody></table></div>
+    ${pages > 1 ? `<div class="complaint-inbox-footer"><button type="button" class="mini-btn light" data-inbox-page="-1" ${inboxPage === 0 ? "disabled" : ""}>Previous</button>
+      <span>Page ${inboxPage + 1} of ${pages} · ${records.length} records</span><button type="button" class="mini-btn light" data-inbox-page="1" ${inboxPage === pages - 1 ? "disabled" : ""}>Next</button></div>` : ""}`;
 }
 
 function renderThread(selected) {
@@ -783,10 +844,22 @@ document.getElementById("openComplaintInboxBtn")?.addEventListener("click", () =
 
 // Native dialogs provide focus containment, Escape dismissal and a modal backdrop.
 inboxContainer?.addEventListener('click', event => {
+  const sort = event.target.closest("[data-inbox-sort]");
+  if (sort) {
+    const key = sort.dataset.inboxSort;
+    inboxDescending = inboxSort === key ? !inboxDescending : false;
+    inboxSort = key;
+    inboxPage = 0;
+    renderInbox();
+    inboxContainer.querySelector(`[data-inbox-sort="${key}"]`)?.focus();
+    return;
+  }
+  const page = event.target.closest("[data-inbox-page]");
+  if (page) { inboxPage += Number(page.dataset.inboxPage); renderInbox(); return; }
   const row = event.target.closest('[data-complaint-row]');
   if (row) selectComplaint(row.dataset.complaintRow);
 });
-document.getElementById('complaintSort')?.addEventListener('change', renderInbox);
+document.getElementById('complaintSort')?.addEventListener('change', () => { inboxSort = ''; inboxPage = 0; renderInbox(); });
 const sortButton = document.getElementById('complaintSortButton');
 const sortOptions = document.getElementById('complaintSortOptions');
 function toggleSortOptions(open) {

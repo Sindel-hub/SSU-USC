@@ -1,6 +1,5 @@
-export function departmentName(record = {}) {
-  return String(record.studentDepartment || record.department || record.collegeDepartment || record.studentProgram || record.program || record.course || 'Department not specified').trim();
-}
+import { complaintDepartment } from "../../../shared/reporting-model.mjs";
+export const departmentName = complaintDepartment;
 export function studentKey(record) {
   return String(record.studentUid || record.studentId || record.studentEmail?.toLowerCase() || `complaint:${record.id || record.complaintRef}`);
 }

@@ -323,14 +323,15 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (enabled.complaints) result.complaints = await unavailable("Complaints & Feedback", async () => {
       const collection = db.collection("complaints");
       const cases = scope.representativeDepartment ? collection.where("studentDepartment", "==", scope.representativeDepartment) : collection;
-      const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "updatedAt", "statusUpdatedAt", "statusUnchangedSinceSubmission", "resolvedAt",
-        "resolutionOutcome", "assignedOfficerUid", "assignedTo", "category"];
+      const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "collegeDepartment", "updatedAt", "statusUpdatedAt", "statusUnchangedSinceSubmission", "resolvedAt",
+        "resolutionOutcome", "assignedOfficerUid", "assignedTo", "category",
+        ...(scope.complaintDetails ? ["complaintRef", "subject", "details"] : [])];
       const current = observedEnd === now + 1;
-      const source = current ? await bounded(cases, fields, 2200, row => stamp(row.createdAt) <= now)
+      const source = current ? await bounded(cases, fields, 2200, row => overall || stamp(row.createdAt) <= now)
         : await indexed(() => bounded(cases.where("createdAt", "<", new Date(observedEnd)).orderBy("createdAt"), fields, 2200),
         () => bounded(cases, fields, 2200, row => stamp(row.createdAt) < observedEnd && stamp(row.createdAt) > 0));
-      const rows = source.map(row => ({ id: row.id, created: stamp(row.createdAt), status: row.status || "Submitted",
-        department: safeText(row.college || row.department || row.studentCollege || row.studentDepartment) || "Not recorded", updated: stamp(row.updatedAt),
+      const rows = source.map(row => ({ id: row.id, created: reporting.complaintTimestamp(row.createdAt, now) || 0, status: row.status || "Submitted",
+        department: reporting.complaintDepartment(row), reference: safeText(row.complaintRef, 160), subject: safeText(row.subject), description: safeText(row.details, 1000), updated: stamp(row.updatedAt),
         statusUpdated: stamp(row.statusUpdatedAt), statusUnchangedSinceSubmission: row.statusUnchangedSinceSubmission === true, resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
         category: safeText(row.category) }))
         .filter(row => (overall || !filter.college || row.department === filter.college) &&
@@ -351,25 +352,20 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           const complaintAnalytics = reporting.complaintAnalytics(rows.map(row => ({
             ...row, college: row.department, createdAtMs: row.created,
           })), { status: filter.complaintStatus, college: filter.college }, now);
-          const months = new Map();
-          for (const [key, items] of [["submitted", complaintAnalytics.submitted], ["resolved", complaintAnalytics.resolved]]) {
-            for (const { label, count } of items) {
-              const month = months.get(label) || { month: label, submitted: 0, resolved: 0 };
-              month[key] = count;
-              months.set(label, month);
-            }
-          }
           dashboard.complaints = { verifiedResolved: metrics.resolved, cutoffCases: metrics.total,
             departmentDenominator: complaintAnalytics.denominator,
-            departmentRows: [...groups.values()],
+            departmentRows: [...groups.values()].filter(row => !filter.college || row.department === filter.college),
+            ...(type === "complaints" && scope.complaintDetails ? {
+              recordDescriptions: Object.fromEntries(selected.filter(row => row.description).map(row => [row.id, row.description])),
+            } : {}),
             categories: reporting.complaintBreakdown(selected, "category"),
-            activity: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) };
+            activity: reporting.complaintActivity(selected.map(row => ({ ...row, createdAtMs: row.created })), now) };
         }
         if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
         return { totals: { received: selected.length }, counts: metrics.counts,
           currentSummary: { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate },
           snapshotOnly: true, departments: [...groups.values()].filter(row => !filter.college || row.department === filter.college), unverifiable: [], trend: [],
-          details: scope.complaintDetails ? selected.map(({ id, department, status, created }) => ({ id, department, status, received: created })) : [] };
+          details: scope.complaintDetails ? selected.map(({ id, reference, subject, department, status, created }) => ({ id, reference, subject, department, status, received: created || null })) : [] };
       }
       const logs = await unavailable("Complaint transition history", () => audit("Complaints",
         ["action", "status", "recordId", "createdAtMs", "previousStatus"], 0, now + 1, 3000));
@@ -390,7 +386,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (totals.unknownHistory) limitation(current
         ? "Complaint transition history is incomplete. The current complaint snapshot is available. Historical transitions and unresolved balances are unavailable."
         : "Complaint histories are incomplete. Status totals, transitions, and unresolved balances are unavailable. Detail rows only show verifiable cases.", true);
-      const visible = (current ? rows : atCutoff).map(row => ({ ...row, received: row.received ?? row.created }));
+      const sourceRecords = new Map(rows.map(row => [row.id, row]));
+      const visible = (current ? rows : atCutoff).map(row => ({
+        ...row, reference: sourceRecords.get(row.id)?.reference, subject: sourceRecords.get(row.id)?.subject,
+        received: row.received ?? row.created,
+      }));
       const selected = visible.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
       const metrics = current ? reporting.complaintMetrics(selected.map(row => ({ ...row, createdAtMs: row.created })), now) : null;
       const currentSummary = metrics ? { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate, assigned: metrics.assigned, unassigned: metrics.unassigned } : null;
@@ -412,9 +412,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       }
       if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
       return { totals, counts: metrics?.counts || counts, currentSummary,
-        unverifiable: scope.complaintDetails ? unverifiable : [],
-        departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, department, status, received }) =>
-          ({ id, department, status, received })) : [],
+        unverifiable: scope.complaintDetails ? unverifiable.map(row => ({ ...row, reference: sourceRecords.get(row.id)?.reference })) : [],
+        departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, reference, subject, department, status, received }) =>
+          ({ id, reference, subject, department, status, received: received || null })) : [],
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...balance(from, until).totals })) };
     }); else if (type === "general") limitation("Complaints & Feedback is restricted.");
 

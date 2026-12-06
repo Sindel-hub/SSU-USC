@@ -1,3 +1,5 @@
+import { complaintRecords, complaintSummaryTable } from "../usc-admin/reports-analytics/report-dashboard.js?v=complaint-records-1";
+import { departmentStyle } from "./module-analytics-model.mjs";
 import { moduleLoaded } from "./module-loading.js";
 import { timestampMillis } from "./engagement-report-model.mjs";
 import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
@@ -150,6 +152,13 @@ function configure() {
       delete state[name];
     }
   }
+  if (moduleScope === "complaints") {
+    for (const field of ["from", "until", "resolvedFrom", "resolvedUntil"]) {
+      form.elements[field].closest("label").hidden = true;
+      form.elements[field].disabled = true;
+      delete state[field];
+    }
+  }
   form.elements.search.placeholder =
     tab === "complaints" ? "Reference ID or subject" : "Student ID or name";
   form.elements.search.disabled =
@@ -188,8 +197,13 @@ function card(label, value, action = "", hint = "") {
 }
 function bars(title, rows, action = "group") {
   const complaintChart = tab === "complaints";
-  const max = complaintChart ? 100 : Math.max(1, ...rows.map((r) => r.percentage ?? r.count ?? 0));
-  return `<section class="report-card"><h2>${esc(title)}</h2><div class="report-breakdown-list">${rows.length ? rows.map((r, index) => `<button class="report-bar"${complaintChart ? ` style="--bar-color:hsl(${(210 + index * 137.5) % 360} 54% 41%)"` : ""} data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${complaintChart ? '<i class="report-chart-swatch" aria-hidden="true"></i>' : ""}${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, ((r.percentage ?? r.count ?? 0) / max) * 100)}%"></span></span><strong>${r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
+  const department = complaintChart && action === "department";
+  const graphValue = row => department ? row.count : row.percentage ?? row.count ?? 0;
+  const max = department ? Math.max(4, Math.ceil(Math.max(0, ...rows.map(graphValue)) / 4) * 4) :
+    complaintChart ? 100 : Math.max(1, ...rows.map(graphValue));
+  const axis = department ? '<div class="reports-axis" aria-hidden="true">' +
+    [0, 1, 2, 3, 4].map(tick => '<span>' + tick * max / 4 + '</span>').join("") + '</div>' : "";
+  return `<section class="report-card"><h2>${esc(title)}</h2>${axis}<div class="report-breakdown-list">${rows.length ? rows.map((r, index) => `<button class="report-bar"${complaintChart ? ` style="--bar-color:${department ? departmentStyle(r.value).color : `hsl(${(210 + index * 137.5) % 360} 54% 41%)`}"` : ""} data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${complaintChart ? '<i class="report-chart-swatch" aria-hidden="true"></i>' : ""}${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, (graphValue(r) / max) * 100)}%"></span></span><strong>${department || r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
 }
 const colors = [
   "#245e96",
@@ -225,12 +239,12 @@ function trend(title, series) {
   ]));
   const chart = labels.length ? `<svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${points.map((line, index) =>
     `<polyline fill="none" stroke="${colors[index]}" stroke-width="3" points="${line.map(point => point.join(",")).join(" ")}"/>
-     ${line.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="${colors[index]}"/>`).join("")}`
+     ${line.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${colors[index]}"><title>${esc(labels[i] + " · " + series[index].label + ": " + (series[index].rows.find(row => row.label === labels[i])?.count || 0))}</title></circle>`).join("")}`
   ).join("")}</svg>` : "";
   const legend = labels.length && tab === "complaints" ? `<div class="report-trend-legend">${series.map(({ label }, index) =>
     `<span><i class="report-chart-swatch" aria-hidden="true" style="--bar-color:${colors[index]}"></i>${esc(label)}</span>`
   ).join("")}</div>` : "";
-  return `<section class="report-card"><h2>${esc(title)}</h2>${chart}${legend}<div class="report-trend-table">${table(
+  return `<section class="report-card"><h2>${esc(title)}</h2>${chart}${legend}${tab === "complaints" ? `<div class="report-trend-legend">${labels.map(label => `<span>${esc(label)}</span>`).join("")}</div>` : `<div class="report-trend-table">${table(
     ["Month", ...series.map((s) => s.label)],
     labels.map((label) => [
       esc(label),
@@ -238,7 +252,7 @@ function trend(title, series) {
         num(s.rows.find((r) => r.label === label)?.count || 0),
       ),
     ]),
-  )}</div></section>`;
+  )}</div>`}</section>`;
 }
 function attendance() {
   const chosen = selectedEvents(),
@@ -448,8 +462,7 @@ function complaintReport() {
     setOptions(form.elements.category, analytics.availableCategories, "All categories");
     form.elements.category.value = state.category || "";
   }
-  document.querySelector("#reportScope").textContent =
-    `${context}. Department share denominator: ${analytics.denominator} complaints ${state.status ? `with status ${state.status}` : "under all statuses"}. Closed is counted as resolved only with a recorded resolved outcome.`;
+  document.querySelector("#reportScope").textContent = "";
   document.querySelector("#reportStats").innerHTML =
     card("Total complaints", num(s.total)) +
     model.COMPLAINT_STATUSES.map((k) =>
@@ -462,7 +475,7 @@ function complaintReport() {
     donut("Complaint status", chartCounts, "status") +
     bars(
       "Complaints by department",
-      analytics.departments,
+      analytics.breakdown,
       "department",
     ) +
     bars(
@@ -473,44 +486,31 @@ function complaintReport() {
     trend("Monthly complaint activity", [
       { label: "Submitted", rows: analytics.submitted },
       {
-        label: "Resolved (dated)",
+        label: "Resolved",
         rows: analytics.resolved,
       },
     ]);
   document.querySelector("#reportBreadcrumb").innerHTML =
     `<button data-complaint-reset>Overall complaints</button>${state.status ? ` › <button data-complaint-status>${esc(state.status)}</button>` : ""}${state.college ? ` › <span>${esc(state.college)}</span>` : ""}`;
-  document.querySelector("#reportTableTitle").textContent =
-    caps.complaintDetails ? "Complaint records" : "Department breakdown";
-  if (!caps.complaintDetails) {
-    document.querySelector("#reportTable").innerHTML = table(
-      ["Department", "Complaints", "Share"],
-      analytics.breakdown.map((r) => [esc(r.label), num(r.count), pct(r.percentage)]),
-    );
-    document.querySelector("#reportPagination").innerHTML = "";
-  } else
-    showPage(
-      [
-        "Reference ID",
-        "Subject",
-        "Department",
-        "Submitted",
-        "Status",
-        "Updated",
-        "Resolved",
-        "",
-      ],
-      rows,
-      (r) => [
-        esc(r.reference),
-        esc(r.subject),
-        esc(r.college || "Not recorded"),
-        esc(date(r.createdAtMs)),
-        esc(r.status),
-        esc(date(r.updatedAtMs)),
-        esc(date(r.resolvedAtMs)),
-        `<a href="../complaints/complaints.html?record=${encodeURIComponent(r.id)}" target="_blank" rel="noopener">View Record</a>`,
-      ],
-    );
+  document.querySelector("#reportTableTitle").textContent = caps.complaintDetails ? "Complaint Records" : "";
+  const tableHost = document.querySelector("#reportTable");
+  tableHost.replaceChildren();
+  document.querySelector("#reportPagination").replaceChildren();
+  const filterRecords = caps.complaintDetails ? (college, status) => {
+    state.college = college;
+    state.status = status;
+    form.elements.status.value = status;
+    save();
+    void refreshFilteredReport();
+  } : null;
+  complaintSummaryTable(tableHost, analytics.departmentRows || [], filterRecords);
+  if (caps.complaintDetails) {
+    const records = document.createElement("div");
+    complaintRecords(records, rows.map(r => ({
+      ...r, department: r.college, received: model.complaintTimestamp(r.createdAtMs, now()),
+    })));
+    tableHost.append(records);
+  }
 }
 function activityReport() {
   const availableEvents = selectedEvents(),
@@ -686,7 +686,7 @@ function activityReport() {
       ? trend("Complaints received versus verified resolved", [
           { label: "Received", rows: model.monthlyTrend(cs, "createdAtMs") },
           {
-            label: "Resolved (dated)",
+            label: "Resolved",
             rows: model.monthlyTrend(
               cs.filter(model.complaintResolved),
               "resolvedAtMs",

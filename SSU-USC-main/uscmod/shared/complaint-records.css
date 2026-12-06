@@ -1,0 +1,37 @@
+.reports-department-total { font-weight: 600; }
+.reports-record-row { cursor: pointer; }
+.reports-record-row:hover { background: #eef6ff; }
+.reports-complaint-fields { display: grid; grid-template-columns: minmax(95px, auto) minmax(0, 1fr); gap: 8px 16px; }
+.reports-complaint-fields dt { font-weight: 600; }
+.reports-complaint-fields dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+#reportingRoot .reports-panel { margin-block: 14px; }
+#reportingRoot .reports-axis, #reportingRoot .reports-table-tools, #reportingRoot .reports-pagination {
+  display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; margin-block: 8px;
+}
+#reportingRoot .reports-axis { justify-content: space-between; font-size: .8rem; }
+#reportingRoot .reports-table-tools label { display: grid; gap: 4px; }
+#reportingRoot .reports-table-scroll { overflow: auto; max-width: 100%; }
+#reportingRoot .reports-table th button { font-weight: 600; text-align: start; }
+#reportingRoot .reports-record-dialog {
+  margin: auto; padding: 16px; width: min(92%, 650px); max-height: 85vh;
+  overflow: auto; border: 1px solid #c8d8e8; border-radius: 10px; background: #fff;
+}
+#reportingRoot .reports-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#reportingRoot .reports-record-dialog::backdrop { background: rgb(15 31 51 / .55); }
+.complaint-inbox-table [data-inbox-sort] {
+  border: 0; padding: 0; background: transparent; color: inherit; text-align: start; font: inherit; font-weight: 600;
+}
+.complaint-inbox-table th[aria-sort="ascending"] button::after { content: " ↑"; }
+.complaint-inbox-table th[aria-sort="descending"] button::after { content: " ↓"; }
+#complaintDepartmentSummary { margin-block: 16px; }
+#complaintDepartmentSummary .reports-table-scroll { overflow: auto; }
+#complaintDepartmentSummary .reports-table { width: 100%; border-collapse: collapse; }
+#complaintDepartmentSummary .reports-table :is(th, td) { padding: 6px 8px; border-bottom: 1px solid #dbe7f2; white-space: nowrap; }
+#complaintDepartmentSummary .reports-table th { font-weight: 600; }
+#complaintDepartmentSummary .reports-panel { margin-bottom: 12px; padding: 12px; border: 1px solid #dbe7f2; border-radius: 8px; }
+#complaintDepartmentSummary .reports-panel h2 { margin: 0 0 8px; font-size: 1rem; }
+#complaintDepartmentSummary .reports-axis { display: flex; justify-content: space-between; margin-right: 40px; font-size: .75rem; }
+#complaintDepartmentSummary .reports-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) 32px; gap: 8px; align-items: center; margin: 3px 0 6px; }
+#complaintDepartmentSummary .reports-bar-track { height: 8px; background: #edf3fa; }
+#complaintDepartmentSummary .reports-bar-fill { display: block; width: var(--size); height: 100%; background: var(--series); }
+#complaintDepartmentSummary .reports-chart-link { border: 0; background: transparent; color: #194a7a; font-weight: 600; cursor: pointer; }

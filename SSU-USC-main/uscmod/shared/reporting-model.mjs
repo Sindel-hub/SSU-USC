@@ -1,8 +1,73 @@
+import { departmentStyle } from "./department-styles.mjs";
 import {
   academicSnapshot,
   participationStatus,
   milliseconds,
 } from "./event-participation-model.mjs";
+export const COMPLAINT_DEPARTMENTS = ["CAS", "CIT", "COED", "COENG", "CONHS"];
+export const UNKNOWN_COMPLAINT_DEPARTMENT = "Not Recorded";
+
+export function complaintDepartment(record = {}) {
+  // Prefer the College Department saved by the student submission form.
+  // Older records can be recovered from an explicit, recognized college field.
+  for (const value of [record.studentDepartment, record.collegeDepartment, record.studentCollege, record.college, record.department]) {
+    const style = departmentStyle(value);
+    if (COMPLAINT_DEPARTMENTS.includes(style.abbreviation)) return style.abbreviation;
+  }
+  return UNKNOWN_COMPLAINT_DEPARTMENT;
+}
+
+export function complaintTimestamp(value, now = Date.now()) {
+  const time = milliseconds(value);
+  return Number.isFinite(time) && time >= Date.UTC(2000, 0, 1) && time <= now ? time : null;
+}
+
+export function complaintDepartmentSummary(groups) {
+  const counts = new Map(COMPLAINT_DEPARTMENTS.map(department =>
+    [department, { department, total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])) }]));
+  for (const group of groups) {
+    const department = complaintDepartment(group);
+    if (!counts.has(department)) counts.set(department, {
+      department, total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])),
+    });
+    const row = counts.get(department);
+    const status = complaintStatusKey(group.status);
+    row.total += group.count;
+    if (status !== "Other") row.counts[status] += group.count;
+  }
+  const total = { department: "Grand total", total: 0, counts: Object.fromEntries(COMPLAINT_STATUSES.map(status => [status, 0])) };
+  for (const row of counts.values()) {
+    total.total += row.total;
+    for (const status of COMPLAINT_STATUSES) total.counts[status] += row.counts[status];
+  }
+  return { rows: [...counts.values()], total };
+}
+
+export function complaintActivity(rows, now) {
+  const normalized = rows.map(row => {
+    const createdAtMs = complaintTimestamp(row.createdAtMs, now);
+    const resolvedAtMs = complaintTimestamp(row.resolvedAtMs, now);
+    return { ...row, createdAtMs, resolvedAtMs: createdAtMs && resolvedAtMs >= createdAtMs ? resolvedAtMs : null };
+  });
+  const submitted = new Map(monthlyTrend(normalized, "createdAtMs").map(row => [row.label, row.count]));
+  const resolved = new Map(monthlyTrend(normalized.filter(complaintResolved), "resolvedAtMs").map(row => [row.label, row.count]));
+  const months = [...submitted.keys(), ...resolved.keys()].sort();
+  const first = months[0];
+  if (!first) return [];
+  const cursor = new Date(first + "-01T00:00:00Z");
+  const current = day(now).slice(0, 7);
+  const previousMonth = new Date(current + "-01T00:00:00Z");
+  previousMonth.setUTCMonth(previousMonth.getUTCMonth() - 1);
+  const end = [months.at(-1), previousMonth.toISOString().slice(0, 7)].sort().at(-1);
+  const result = [];
+  while (cursor.toISOString().slice(0, 7) <= end) {
+    const month = cursor.toISOString().slice(0, 7);
+    result.push({ month, submitted: submitted.get(month) || 0, resolved: resolved.get(month) || 0 });
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  return result;
+}
+
 export const REPORT_LEVELS = ["college", "program", "yearLevel", "section"];
 export const COMPLAINT_STATUSES = [
   "Submitted",
@@ -31,7 +96,7 @@ export function percentage(value) {
 }
 export function day(value) {
   const ms = milliseconds(value);
-  return ms
+  return ms && Number.isFinite(new Date(ms).getTime())
     ? new Intl.DateTimeFormat("en-CA", {
         timeZone: "Asia/Manila",
         year: "numeric",
@@ -290,6 +355,16 @@ export function monthlyTrend(rows, dateKey) {
 export function complaintAnalytics(records, filters, now) {
   const statusRows = records.filter(row => complaintMatches(row, { ...filters, college: "" }));
   const rows = statusRows.filter(row => matchesScope(row, { college: filters.college }));
+  const activity = complaintActivity(rows, now);
+  const groups = new Map();
+  for (const row of rows) {
+    const department = complaintDepartment(row);
+    const status = complaintStatusKey(row.status);
+    const key = department + "/" + status;
+    const group = groups.get(key) || { department, status, count: 0 };
+    group.count++;
+    groups.set(key, group);
+  }
   return {
     metrics: complaintMetrics(rows, now),
     denominator: statusRows.length,
@@ -297,8 +372,9 @@ export function complaintAnalytics(records, filters, now) {
     categories: complaintBreakdown(rows, "category"),
     availableCategories: [...new Set(records.map(row => row.category || "__missing__"))],
     breakdown: complaintBreakdown(rows, "college", statusRows.length),
-    submitted: monthlyTrend(rows, "createdAtMs"),
-    resolved: monthlyTrend(rows.filter(complaintResolved), "resolvedAtMs"),
+    departmentRows: [...groups.values()],
+    submitted: activity.map(row => ({ label: row.month, count: row.submitted })),
+    resolved: activity.map(row => ({ label: row.month, count: row.resolved })),
   };
 }
 

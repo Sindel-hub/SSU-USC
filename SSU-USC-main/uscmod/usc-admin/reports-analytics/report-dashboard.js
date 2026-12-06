@@ -1,10 +1,10 @@
 import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
-import { COMPLAINT_STATUS_COLORS, complaintStatusKey } from "../../shared/reporting-model.mjs";
+import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs";
 import { departmentStyle } from "../../shared/module-analytics-model.mjs";
-import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js";
+import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=outcome-selection-1";
 
-export function table(parent, headings, rows, { search = false, sort = false, filters, emptyLabel = "No records for this scope." } = {}) {
+export function table(parent, headings, rows, { search = false, sort = false, filters, searchColumns, action, pagination = true, emptyLabel = "No records for this scope." } = {}) {
   if (!rows.length) { parent.append(element("p", emptyLabel, "reports-chart-empty")); return; }
   const wrapper = element("div", null, "reports-table-scroll");
   const grid = element("table", null, "reports-table");
@@ -40,21 +40,24 @@ export function table(parent, headings, rows, { search = false, sort = false, fi
     searchLabel.append(field);
     tools.append(searchLabel);
   }
-  let filterIndex = null, filterValue = "";
-  if (filters) {
-    filterIndex = filters.column;
-    const filterLabel = element("label", filters.label + " ");
+  const filtersApplied = new Map();
+  for (const filter of filters ? [filters].flat() : []) {
+    const filterLabel = element("label", filter.label + " ");
     const select = element("select");
-    select.append(new Option("All " + filters.label.toLowerCase(), ""), ...filters.options.map(value => new Option(value, value)));
-    select.onchange = () => { filterValue = select.value; page = 0; render(); };
+    select.append(new Option("All " + filter.label.toLowerCase(), ""), ...filter.options.map(value => new Option(value, value)));
+    if (filter.value && !filter.options.includes(filter.value)) select.append(new Option(filter.value, filter.value));
+    select.value = filter.value || "";
+    filtersApplied.set(filter.column, select.value);
+    select.onchange = () => { filtersApplied.set(filter.column, select.value); page = 0; render(); };
     filterLabel.append(select);
     tools.append(filterLabel);
   }
+  if (action) tools.append(action);
   if (tools.childElementCount) parent.append(tools);
   parent.append(wrapper);
   const paging = element("div", null, "reports-pagination");
   paging.append(back, shown, next);
-  parent.append(paging);
+  if (pagination) parent.append(paging);
   back.onclick = () => { page--; render(); };
   next.onclick = () => { page++; render(); };
   function render() {
@@ -64,10 +67,10 @@ export function table(parent, headings, rows, { search = false, sort = false, fi
     }
     const text = cell => cell instanceof Node ? cell.textContent : String(cell?.value ?? cell ?? "");
     const sortValue = cell => String(cell?.sort ?? text(cell));
-    const filtered = rows.filter(row => (!filterValue || row[filterIndex] === filterValue) &&
-      (!query || row.some(cell => text(cell).toLowerCase().includes(query))));
+    const filtered = rows.filter(row => [...filtersApplied].every(([index, value]) => !value || text(row[index]) === value) &&
+      (!query || row.some((cell, index) => (!searchColumns || searchColumns.includes(index)) && text(cell).toLowerCase().includes(query))));
     if (sorted !== null) filtered.sort((a, b) => sortValue(a[sorted]).localeCompare(sortValue(b[sorted]), undefined, { numeric: true }) * (descending ? -1 : 1));
-    tbody.replaceChildren(...filtered.slice(page * 20, page * 20 + 20).map(row => {
+    tbody.replaceChildren(...(pagination ? filtered.slice(page * 20, page * 20 + 20) : filtered).map(row => {
       const tr = element("tr");
       tr.append(...row.map(cell => {
         const td = element("td");
@@ -75,6 +78,11 @@ export function table(parent, headings, rows, { search = false, sort = false, fi
         else td.textContent = cell?.value ?? cell ?? "Unavailable";
         return td;
       }));
+      const open = tr.querySelector("[data-open-record]");
+      if (open) {
+        tr.classList.add("reports-record-row");
+        tr.onclick = event => { if (!event.target.closest("button, a")) open.click(); };
+      }
       return tr;
     }));
     shown.textContent = filtered.length ? `Page ${page + 1} of ${Math.ceil(filtered.length / 20)} · ${filtered.length} records` : "No matching records";
@@ -202,7 +210,7 @@ function studentAttendance(parent, p) {
     && outcomes.reduce((sum, [, value]) => sum + value, 0) === t.registered;
   const entries = balanced ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
     .map(([label, value, color]) => ({ label, value, color })) : [];
-  donut(node, entries, { center: "Registrations",
+  donut(node, entries, { center: "Registrations", interactive: true,
     emptyLabel: balanced ? "No registrations for this selection." : "Complete outcome totals are unavailable for this selection." });
   parent.append(node);
 }
@@ -265,8 +273,8 @@ function recordTable(parent, title, headings, rows) {
   parent.append(details);
 }
 
-function recordDialog(dialogHost, title, headings, rows) {
-  const trigger = button(title, () => {
+export function recordDialog(dialogHost, title, headings, rows, { buttonLabel = title, compact = false } = {}) {
+  const trigger = button(buttonLabel, () => {
     const dialog = element("dialog", null, "reports-record-dialog");
     dialog.setAttribute("aria-label", title);
     const header = element("header", null, "reports-dialog-header");
@@ -274,11 +282,15 @@ function recordDialog(dialogHost, title, headings, rows) {
     close.autofocus = true;
     header.append(element("h2", title), close);
     dialog.append(header);
-    table(dialog, headings, rows, { search: true, sort: true });
+    if (compact) {
+      const fields = element("dl", null, "reports-complaint-fields");
+      for (const [label, value] of rows) fields.append(element("dt", label), element("dd", value || "—"));
+      dialog.append(fields);
+    } else table(dialog, headings, rows, { search: true, sort: true });
     dialogHost.append(dialog);
     dialog.addEventListener("close", () => { dialog.remove(); trigger.focus(); }, { once: true });
     dialog.showModal();
-  }, "reports-primary");
+  }, compact ? "reports-chart-link" : "reports-primary");
   trigger.setAttribute("aria-haspopup", "dialog");
   return trigger;
 }
@@ -307,24 +319,52 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
   const records = panel("Activity participation summary");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));
   const formatRate = value => Number.isFinite(value) ? percent(value) : "Unavailable";
+  const action = p.details.length ? recordDialog(records, "Individual Student Attendance",
+    ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
+    p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
+      time(row.timeIn), time(row.timeOut), row.status])) : null;
   table(records, ["Activity", "Type", "Activity date", "Status", "Status basis", "Registered", "Attended", "Completed", "Incomplete", "Absent", "Check-in rate", "Completion rate"],
     p.catalog.map(row => {
       const stats = totals.get(row.source + "/" + row.id);
       return [row.title, sourceName[row.source], date(row.date), row.status, row.basis || "—", stats?.registered, stats?.checkIns,
         stats?.completed, stats?.incomplete, stats?.absent, formatRate(stats?.checkInRate), formatRate(stats?.rate)];
-    }), { search: true, sort: true, filters: { label: "Activity type", column: 1, options: [...new Set(p.catalog.map(row => sourceName[row.source]))] } });
-  if (p.details.length) records.querySelector(".reports-panel-head").append(recordDialog(records, "Individual Student Attendance",
-    ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
-    p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
-      time(row.timeIn), time(row.timeOut), row.status])));
+    }), { search: true, sort: true, action, filters: { label: "Activity type", column: 1, options: [...new Set(p.catalog.map(row => sourceName[row.source]))] } });
   parent.append(records);
 }
 
-export function complaintClassification(value) {
-  const college = departmentStyle(value?.replace(/ \([^)]*\)$/, ""));
-  if (college.aliases) return { kind: "college", label: college.name, color: college.color };
-  if (/^(bachelor|master|doctor|associate|diploma)\b/i.test(value || "")) return { kind: "program", label: value };
-  return { kind: "other", label: value || "Not recorded" };
+export function complaintSummaryTable(parent, groups, onSelect) {
+  const { rows, total } = complaintDepartmentSummary(groups);
+  const summary = panel("Complaint Status by Department");
+  const cell = (value, department, status) => value > 0 && onSelect
+    ? button(String(value), () => onSelect(department, status), "reports-chart-link") : value;
+  table(summary, ["Department", ...COMPLAINT_STATUSES, "Total"], [...rows, total].map(row => [
+    row.department, ...COMPLAINT_STATUSES.map(status => cell(row.counts[status], row === total ? "" : row.department, status)),
+    cell(row.total, row === total ? "" : row.department, ""),
+  ]), { pagination: false });
+  summary.querySelector("tbody tr:last-child")?.classList.add("reports-department-total");
+  const other = total.total - Object.values(total.counts).reduce((sum, count) => sum + count, 0);
+  if (other > 0) summary.append(element("p", other + " records have an unrecognized status and appear in Total.", "reports-section-caption"));
+  parent.append(summary);
+}
+
+export function complaintRecords(parent, rows, openRecord, { department = "", status = "" } = {}) {
+  const headings = ["Reference ID", "Subject", "College Department", "Date Submitted", "Status"];
+  table(parent, headings, rows.map(row => {
+    const values = [row.reference || "Not Recorded", row.subject || "Untitled complaint", row.department,
+      row.received ? { value: date(row.received), sort: row.received } : "Not Recorded", complaintStatusKey(row.status)];
+    const open = openRecord ? button(values[1], () => openRecord(row, open), "reports-chart-link") :
+      recordDialog(parent, "Complaint details", [], [
+        ...headings.map((label, i) => [label, values[i]?.value ?? values[i]]),
+        ...(row.category ? [["Category", row.category]] : []),
+        ...(row.description ? [["Complaint Details", row.description]] : []),
+      ],
+        { compact: true, buttonLabel: values[1] });
+    open.dataset.openRecord = "";
+    return [values[0], open, ...values.slice(2)];
+  }), { search: true, searchColumns: [0, 1], sort: true, filters: [
+    { label: "College Department", column: 2, value: department, options: [...new Set(rows.map(row => row.department))] },
+    { label: "Status", column: 4, value: status, options: [...new Set(rows.map(row => complaintStatusKey(row.status)))] },
+  ] });
 }
 
 export function renderComplaints(parent, c, analytics, { filters, preview = false, consolidated = false }) {
@@ -336,87 +376,45 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     complaintMetrics(c, analytics, false, filters.complaintStatus).find(item => item.label === "Verified resolution rate"),
   ];
   metricGrid(parent, consolidated ? "Complaints & Feedback" : preview ? "Report preview" : "Complaint indicators", stats);
-  if (!c.snapshotOnly && filters.complaintStatus) parent.append(element("p",
-    "Period totals and historical status figures include all statuses. The filter limits the current snapshot, classifications, and case records.",
-    "reports-section-caption"));
   const grid = suite(parent);
   grid.classList.add("reports-complaint-summary");
-  const records = panel("Authorized complaint records");
+  const records = panel("Complaint Records");
   const results = element("div");
-  const classification = value => c.snapshotOnly
-    ? { kind: "department", label: value || "Not recorded", color: complaintClassification(value).color }
-    : complaintClassification(value);
-  const classificationGroups = new Map();
-  for (const row of analytics?.departmentRows || c.departments) {
-    const { kind, label, color } = classification(row.department);
-    if (!classificationGroups.has(kind)) classificationGroups.set(kind, new Map());
-    const named = classificationGroups.get(kind);
-    const group = named.get(label) || { kind, label, color, total: 0 };
-    group.total += row.count;
-    named.set(label, group);
-  }
-  let selected = {};
-  const showRecords = () => {
-    const next = element("div");
-    if (selected.status || selected.group) {
-      const summary = element("div", null, "reports-table-tools");
-      summary.append(element("p", [selected.status, selected.group?.label].filter(Boolean).join(" · ")),
-        button("Clear record filters", () => { selected = {}; showRecords(); records.querySelector("h2").focus(); }));
-      next.append(summary);
-    }
-    const matches = (status, department) => {
-      if (selected.status && complaintStatusKey(status) !== selected.status) return false;
-      if (!selected.group) return true;
-      const group = classification(department);
-      return group.kind === selected.group.kind && group.label === selected.group.label;
-    };
-    table(next, ["Case ID", "Recorded classification", "Received", "Status"],
-      c.details.filter(row => matches(row.status, row.department)).map(row => [row.id, row.department, date(row.received), row.status]),
-      { search: true, sort: true, emptyLabel: "No matching authorized complaint records." });
-    results.replaceChildren(next);
+  records.append(results);
+  const showRecords = (department, status) => {
+    results.replaceChildren();
+    complaintRecords(results, c.details.map(row => ({
+      ...row, description: analytics?.recordDescriptions?.[row.id],
+    })), null, { department, status });
   };
-  const investigate = c.details.length && !preview ? (kind, value) => {
-    selected[kind] = value;
-    showRecords();
+  const investigate = c.details.length && !preview ? (department, status) => {
+    showRecords(department, status);
     records.scrollIntoView({ block: "start" });
     records.querySelector("h2").focus();
   } : null;
-  statusChart(grid, c, investigate ? row => investigate("status", row.label) : null, filters.complaintStatus);
-  const breakdowns = grid;
-  if (c.snapshotOnly) {
-    const breakdown = panel("Complaints by department");
-    const rows = [...classificationGroups.values()].flatMap(group => [...group.values()]).sort((a, b) => b.total - a.total);
-    const denominator = analytics?.departmentDenominator ?? total;
-    bars(breakdown, rows.map(row => ({ ...row, share: denominator ? row.total / denominator * 100 : 0 })),
-      [series("share", "Share")], { rate: true, onSelect: investigate ? row => investigate("group", row) : null });
-    breakdowns.append(breakdown);
-  } else {
-    for (const [key, title] of [["college", "Complaints by verified college"], ["program", "Complaints recorded by academic program"],
-      ["other", "Other recorded classifications"]]) {
-      const rows = [...(classificationGroups.get(key)?.values() || [])].sort((a, b) => b.total - a.total);
-      if (!rows.length && key !== "college") continue;
-      const chart = panel(title, key === "college" ? "Only recorded college names and recognized college codes are included." : null);
-      bars(chart, rows, [series("total", "Cases")], { onSelect: investigate ? row => investigate("group", row) : null,
-        emptyLabel: "The selected complaint records do not contain verified colleges." });
-      breakdowns.append(chart);
-    }
-  }
+  statusChart(grid, c, investigate ? row => investigate("", row.label) : null, filters.complaintStatus);
+  const groups = analytics?.departmentRows || c.departments;
+  const breakdown = panel("Complaints by department");
+  const rows = complaintDepartmentSummary(groups).rows.map(row => ({
+    label: row.department, total: row.total, color: departmentStyle(row.department).color,
+  }));
+  bars(breakdown, rows, [series("total", "Cases")], {
+    integer: true, onSelect: investigate ? row => investigate(row.label, "") : null,
+  });
+  grid.append(breakdown);
   if (analytics?.categories?.length || analytics?.activity?.length) {
     const breakdown = suite(parent);
     const categories = panel("Recurring categories");
     bars(categories, analytics.categories.map(row => ({ label: row.label, share: row.percentage })), [series("share", "Share")], { rate: true });
     const activity = panel("Monthly complaint activity");
-    if (analytics.activity.length > 1) trend(activity, analytics.activity, [series("submitted", "Submitted"), series("resolved", "Resolved (dated)")]);
-    table(activity, ["Month", "Submitted", "Resolved (dated)"], analytics.activity.map(row => [row.month, row.submitted, row.resolved]));
+    if (analytics.activity.length) trend(activity, analytics.activity, [series("submitted", "Submitted"), series("resolved", "Resolved")], { integer: true });
     breakdown.append(categories, activity);
   }
   if (preview) return;
-  if (c.departments.length) recordTable(records, "Classification and status breakdown", ["Recorded classification", "Status", "Count"],
-    c.departments.map(row => [row.department, row.status, row.count]));
-  if (c.unverifiable?.length) recordTable(records, "Cases with incomplete status history", ["Record", "Recorded classification", "Received"],
-    c.unverifiable.map(row => [row.id, row.department, time(row.received)]));
+  complaintSummaryTable(parent, groups, investigate);
+  if (c.unverifiable?.length) recordTable(records, "Cases with incomplete status history", ["Reference ID", "College Department", "Date Submitted"],
+    c.unverifiable.map(row => [row.reference || "Not Recorded", row.department, time(row.received)]));
   records.querySelector("h2").tabIndex = -1;
-  records.append(results);
   showRecords();
   parent.append(records);
 }

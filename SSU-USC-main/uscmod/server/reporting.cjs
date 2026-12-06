@@ -422,7 +422,7 @@ function createReportingHandlers({
         if (f.search || f.officer) fail("permission-denied", "Individual complaint filters are not authorized.");
         // Return aggregate statistics only. Read assignment fields solely to count assigned cases.
         const reader = db.collection("complaints").select(
-          "status", "college", "department", "studentCollege", "studentDepartment", "category",
+          "status", "college", "department", "studentCollege", "studentDepartment", "collegeDepartment", "category",
           "createdAt", "resolvedAt", "resolutionOutcome", "assignedOfficerUid", "assignedTo",
           "academicYear", "semester",
         ).orderBy("__name__");
@@ -433,7 +433,7 @@ function createReportingHandlers({
           for (const doc of page.docs.slice(0, 400)) {
             const p = doc.data();
             rows.push({
-              college: String(p.college || p.department || p.studentCollege || p.studentDepartment || ""),
+              college: m.complaintDepartment(p),
               category: String(p.category || "").slice(0, 240),
               status: p.status || "Submitted",
               createdAtMs: mTime(p.createdAt),
@@ -495,6 +495,7 @@ function createReportingHandlers({
           "department",
           "studentCollege",
           "studentDepartment",
+          "collegeDepartment",
           "complaintRef",
           "subject",
           "createdAt",
@@ -521,18 +522,12 @@ function createReportingHandlers({
                 : hash(request.auth.uid + ":" + doc.id),
               reportKey: hash(request.auth.uid + ":" + doc.id),
               reference: r.complaintDetails
-                ? String(p.complaintRef || doc.id).slice(0, 160)
+                ? String(p.complaintRef || "").slice(0, 160)
                 : "",
               subject: r.complaintDetails
                 ? String(p.subject || "").slice(0, 200)
                 : "",
-              college: String(
-                p.college ||
-                  p.department ||
-                  p.studentCollege ||
-                  p.studentDepartment ||
-                  "",
-              ),
+              college: m.complaintDepartment(p),
               status: p.status || "Submitted",
               createdAtMs: mTime(p.createdAt),
               updatedAtMs: mTime(p.updatedAt),
