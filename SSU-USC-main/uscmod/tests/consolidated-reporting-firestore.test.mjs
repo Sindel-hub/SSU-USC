@@ -146,7 +146,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       batch.set(db.doc("governance_records/contribution-" + owner), { status:"approved", kind:"officer", term, ownerUid:owner, assignmentId:owner,
         title:owner === rep ? "Own verified contribution" : "Other private contribution", date:"2026-11-20", approvedAtMs:date + 200 });
     }
-    batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"COE", createdAt:Timestamp.fromMillis(date) });
+    batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"College of Engineering (CoEng)", createdAt:Timestamp.fromMillis(date) });
     await batch.commit();
     const termPreview = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
     assert.equal(termPreview.report.councilTerm, term);
@@ -167,6 +167,14 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(departmentPreview.dashboard.complaints.departmentRows.reduce((sum, row) => sum + row.count, 0), 2);
     assert.equal(departmentPreview.dashboard.complaints.categories.reduce((sum, row) => sum + row.count, 0), 2);
     assert.equal(departmentPreview.dashboard.complaints.activity.reduce((sum, row) => sum + row.submitted, 0), 2);
+    const incompleteMonthly = await call({ action: "preview", filters: { type: "general", month: "2026-11" } });
+    const incompleteComplaints = incompleteMonthly.report.complaints;
+    assert.deepEqual(incompleteComplaints.cutoffSummary, { total: 2, verifiedResolutionRate: null });
+    assert.equal(incompleteComplaints.totals.received, 2);
+    assert.equal(incompleteComplaints.totals.ending, null);
+    assert.deepEqual(incompleteComplaints.departments.map(row => row.department).sort(), ["CAS", "COENG"]);
+    assert(incompleteComplaints.departments.every(row => row.status === "Unverified at cutoff" && row.count === 1));
+    assert.equal(incompleteMonthly.canFinalize, false);
     failAudit = false;
 
     const activityCatalog = await call({ action: "activityCatalog" });

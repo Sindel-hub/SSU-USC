@@ -134,6 +134,9 @@ test("shared snapshot produces genuine PDF and XLSX with consistent totals and f
 test("complaint department normalization and zero-activity months retain verified evidence", async () => {
   const { complaintDepartment, complaintDepartmentSummary, complaintActivity } = await import("../shared/reporting-model.mjs");
   assert.equal(complaintDepartment({ studentDepartment: "College of Education", college: "CAS" }), "COED");
+  assert.equal(complaintDepartment({ studentDepartment: "College of Education (COEd)" }), "COED");
+  assert.equal(complaintDepartment({ studentDepartment: "College of Arts and Sciences (CAS)" }), "CAS");
+  assert.equal(complaintDepartment({ studentDepartment: "College of Education (CAS)" }), "Not Recorded");
   assert.equal(complaintDepartment({ studentDepartment: "Bachelor of Information Technology", program: "CIT" }), "Not Recorded");
   assert.equal(complaintDepartment({ studentDepartment: "Bachelor of Information Technology", studentCollege: "College of Industrial Technology" }), "CIT");
   const summary = complaintDepartmentSummary([{ department: "CAS", status: "In Review", count: 2 },

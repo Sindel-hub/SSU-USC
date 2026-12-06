@@ -91,6 +91,7 @@ function payload(filters) {
         { month: "2026-11", received: 4, resolved: 2, closed: 2 }] : [],
     };
     if (isHistorical) {
+      result.complaints.cutoffSummary = { total: 14, verifiedResolutionRate: null };
       for (const key of ["opening", "resolved", "closed", "closedWithoutResolution", "reopened", "ending"]) result.complaints.totals[key] = null;
       dashboard.warnings.push("Complaint histories are incomplete. Status totals are unavailable.");
       result.limits.push(...dashboard.warnings);
@@ -394,6 +395,10 @@ async function run() {
     await busy();
     assert(await page.getByLabel("Finalize reconciled report").isDisabled());
     await page.getByText("Status distribution is unavailable for this cutoff.").waitFor();
+    const cutoffTotal = page.getByText("Total complaints at cutoff", { exact: true }).locator("..");
+    assert.match(await cutoffTotal.innerText(), /14/);
+    const receivedDuringPeriod = page.getByText("New complaints received", { exact: true }).locator("..");
+    assert.match(await receivedDuringPeriod.innerText(), /8/);
     failureHistory = false;
     await previewButton.click();
     await page.getByRole("heading", { name: "Report preview", exact: true }).waitFor();

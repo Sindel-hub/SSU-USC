@@ -137,14 +137,14 @@ function complaintMetrics(c, metrics, detailed, filteredStatus) {
   ];
   const primary = [
     metric("New complaints received", t.received, "fa-inbox", "During the selected period"),
-    rateMetric("Verified resolution rate", snapshot?.verifiedResolutionRate ?? (metrics?.cutoffCases > 0 ? metrics.verifiedResolved / metrics.cutoffCases * 100 : null), "fa-circle-check",
-      metrics?.verifiedResolved, snapshot?.total ?? metrics?.cutoffCases, filteredStatus && snapshot ? "matching cases at cutoff" : "cases at cutoff"),
+    rateMetric("Verified resolution rate", snapshot?.verifiedResolutionRate ?? c.cutoffSummary?.verifiedResolutionRate ?? (metrics?.cutoffCases > 0 ? metrics.verifiedResolved / metrics.cutoffCases * 100 : null), "fa-circle-check",
+      metrics?.verifiedResolved, snapshot?.total ?? c.cutoffSummary?.total ?? metrics?.cutoffCases, filteredStatus && snapshot ? "matching cases at cutoff" : "cases at cutoff"),
   ];
   if (detailed) primary.unshift(metric("Beginning unresolved", t.opening, "fa-list", t.opening == null ? "Incomplete status history" : ""));
   if (detailed) primary.splice(2, 0,
     metric("Resolved during period", t.resolved, "fa-check"),
     metric("Closed during period", t.closed, "fa-box-archive"),
-    metric("Unresolved at cutoff", t.ending ?? metrics?.openAtCutoff, "fa-hourglass-half"),
+    metric("Unresolved at cutoff", t.ending, "fa-hourglass-half"),
   );
   if (detailed && t.reopened != null) primary.push(metric("Reopened during period", t.reopened, "fa-rotate-left"));
   return primary;
@@ -181,9 +181,9 @@ function sourceChart(parent, p, aggregates, filteredSource) {
   parent.append(node);
 }
 
-function statusChart(parent, c, onSelect, filteredStatus) {
-  const title = c.snapshotOnly ? "Current complaint status" : filteredStatus && c.currentSummary ? "Matching complaints at cutoff" : "Complaint status at cutoff";
-  const node = panel(title, c.snapshotOnly ? null : "Includes cases received before the selected period.");
+function statusChart(parent, c, onSelect) {
+  const title = c.currentSummary ? "Current complaint status" : "Complaint status at cutoff";
+  const node = panel(title);
   node.classList.add("reports-complaint-status");
   const entries = Object.entries(c.counts).filter(([, value]) => Number.isFinite(value) && value >= 0)
     .map(([label, value]) => ({ label, value, color: COMPLAINT_STATUS_COLORS[label], selectable: label !== "Other" || value > 0 }));
@@ -369,9 +369,11 @@ export function complaintRecords(parent, rows, openRecord, { department = "", st
 
 export function renderComplaints(parent, c, analytics, { filters, preview = false, consolidated = false }) {
   const complete = Object.values(c.counts).every(Number.isFinite);
-  const total = c.currentSummary?.total ?? (complete ? Object.values(c.counts).reduce((sum, value) => sum + value, 0) : null);
+  const total = c.currentSummary?.total ?? c.cutoffSummary?.total ?? (complete ? Object.values(c.counts).reduce((sum, value) => sum + value, 0) : null);
   const stats = [
-    metric("Total complaints", total, "fa-inbox"),
+    metric(c.snapshotOnly ? "Total complaints" : c.currentSummary ? "Current complaint total" : "Total complaints at cutoff", total, "fa-inbox"),
+    ...(!c.snapshotOnly ? complaintMetrics(c, analytics, true, filters.complaintStatus)
+      .filter(item => item.label !== "Verified resolution rate") : []),
     ...Object.entries(c.counts).map(([status, value]) => metric(status, value)),
     complaintMetrics(c, analytics, false, filters.complaintStatus).find(item => item.label === "Verified resolution rate"),
   ];
@@ -394,7 +396,7 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
       records.querySelector("h2").focus();
     }
   } : null;
-  statusChart(grid, c, investigate ? row => investigate("", row.label) : null, filters.complaintStatus);
+  statusChart(grid, c, investigate ? row => investigate("", row.label) : null);
   const groups = analytics?.departmentRows || c.departments;
   const breakdown = panel("Complaints by department");
   const rows = complaintDepartmentSummary(groups).rows.map(row => ({

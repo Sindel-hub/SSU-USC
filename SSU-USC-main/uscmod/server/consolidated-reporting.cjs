@@ -385,7 +385,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       // Closed historical periods use reconstructed statuses only.
       if (totals.unknownHistory) limitation(current
         ? "Complaint transition history is incomplete. The current complaint snapshot is available. Historical transitions and unresolved balances are unavailable."
-        : "Complaint histories are incomplete. Status totals, transitions, and unresolved balances are unavailable. Detail rows only show verifiable cases.", true);
+        : "Complaint histories are incomplete. Case totals and department counts use submission records. Status totals, transitions, and unresolved balances require verifiable history.", true);
       const sourceRecords = new Map(rows.map(row => [row.id, row]));
       const visible = (current ? rows : atCutoff).map(row => ({
         ...row, reference: sourceRecords.get(row.id)?.reference, subject: sourceRecords.get(row.id)?.subject,
@@ -404,14 +404,24 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
             ["Submitted", "Under Review", "In Progress"].includes(reporting.complaintStatusKey(row.status))).length : null,
         };
       }
+      // Submission dates and recorded departments do not depend on status history.
+      const departmentCases = current || filter.complaintStatus ? selected : [
+        ...selected, ...unverifiable.filter(row => row.received),
+      ];
+      const cutoffSummary = current ? null : {
+        total: departmentCases.length,
+        verifiedResolutionRate: totals.ending == null ? null :
+          reporting.ratio(selected.filter(row => row.resolutionVerified).length, departmentCases.length),
+      };
       const byDepartment = new Map();
-      for (const row of selected) {
-        const key = row.department + "::" + row.status;
-        if (!byDepartment.has(key)) byDepartment.set(key, { department: row.department, status: row.status, count: 0 });
+      for (const row of departmentCases) {
+        const status = row.status || "Unverified at cutoff";
+        const key = row.department + "::" + status;
+        if (!byDepartment.has(key)) byDepartment.set(key, { department: row.department, status, count: 0 });
         byDepartment.get(key).count++;
       }
       if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
-      return { totals, counts: metrics?.counts || counts, currentSummary,
+      return { totals, counts: metrics?.counts || counts, currentSummary, ...(cutoffSummary && { cutoffSummary }),
         unverifiable: scope.complaintDetails ? unverifiable.map(row => ({ ...row, reference: sourceRecords.get(row.id)?.reference })) : [],
         departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, reference, subject, department, status, received }) =>
           ({ id, reference, subject, department, status, received: received || null })) : [],
