@@ -7,6 +7,7 @@ const { chromium } = require("playwright");
 const root = path.resolve(__dirname, "../..");
 let origin;
 const reports = [];
+let failureHistory = false;
 let appliedFilters, saved, revision = false, failure = false, extraAnnouncement = 0;
 let archive = [];
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
@@ -39,7 +40,7 @@ function payload(filters) {
     result.start = Date.parse(filters.from + "T00:00:00+08:00");
     result.end = result.cutoff = Date.parse(filters.until + "T00:00:00+08:00");
   }
-  const isHistorical = filters.month === "2026-10";
+  const isHistorical = filters.month === "2026-10" || (failureHistory && filters.type === "general" && filters.period === "monthly");
   if (isHistorical) {
     result.end = result.cutoff = start;
     result.start = Date.parse("2026-10-01T00:00:00+08:00");
@@ -134,7 +135,7 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ error: { message: "Fixture preview failed" } }));
         }
         result = { ...payload(data.filters), signature: "synthetic-" + extraAnnouncement, canSave: true,
-          canFinalize: data.filters.month !== "2026-10", reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
+          canFinalize: data.filters.month !== "2026-10" && !failureHistory, reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
       } else if (data.action === "save") {
         saved = data;
         revision = false;
@@ -175,7 +176,7 @@ async function run() {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    await page.clock.setFixedTime(new Date("2026-11-25T03:00:00Z"));
+    await page.clock.setFixedTime(new Date("2026-12-05T03:00:00Z"));
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(origin + "/usc-admin/reports-analytics/reports-analytics.html");
@@ -233,9 +234,9 @@ async function run() {
     await scoped("Current complaint status").getByText("14", { exact: true }).waitFor();
     await scoped("Officer attendance outcomes").getByText("6", { exact: true }).waitFor();
     assert(!await page.getByLabel("Report view").isVisible());
-    await page.getByText("Data notes (1)").click();
-    assert(await page.getByText("Example figures from synthetic data.").isVisible());
-    await page.getByText("Data notes (1)").click();
+    assert.equal(await page.getByText("Data notes", { exact: false }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Monthly trends" }).count(), 0);
+    assert(await page.locator(".officer-shared-footer").isVisible());
     await capture("general");
 
     assert.equal(appliedFilters.period, "current-term");
@@ -243,7 +244,7 @@ async function run() {
     const requestCount = reports.length;
     extraAnnouncement = 1;
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await page.waitForFunction(() => document.querySelector("#reportContext")?.textContent.includes("Current council term"));
+    await page.waitForFunction(() => document.querySelector("#reportsContent")?.textContent.includes("Key performance indicators"));
     for (let attempts = 0; reports.length === requestCount && attempts < 30; attempts++) {
       await new Promise(resolve => setTimeout(resolve, 50));
     }
@@ -252,6 +253,9 @@ async function run() {
 
     await open("Events/Programs & Participation", "Participation indicators");
     await capture("participation");
+    const bottoms = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
+      [...row.children].filter(control => !control.hidden).map(control => control.getBoundingClientRect().bottom));
+    assert(Math.max(...bottoms) - Math.min(...bottoms) <= 2, "Participation filters must share one desktop row");
     assert.equal(appliedFilters.period, "overall");
     await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();
     await page.getByRole("heading", { name: "Academic program participation" }).waitFor();
@@ -264,8 +268,7 @@ async function run() {
     await page.getByRole("heading", { name: "Selected section" }).waitFor();
     await page.getByRole("button", { name: "University-wide" }).click();
     await page.getByRole("heading", { name: "Department participation" }).waitFor();
-    await page.getByText("More filters", { exact: true }).click();
-    await page.locator('#reportAdvanced [name="source"]').selectOption("programs");
+    await page.getByText("Programs Only", { exact: true }).click();
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();
     assert.equal(appliedFilters.source, "programs");
@@ -274,7 +277,13 @@ async function run() {
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();
     assert.equal(appliedFilters.activity, "synthetic-program");
-    const activityTable = scoped("Activity comparison");
+    const activityTable = scoped("Activity participation summary");
+    await activityTable.getByRole("button", {name:"Individual Student Attendance"}).click();
+    const attendanceDialog = page.getByRole("dialog", {name:"Individual Student Attendance"});
+    await attendanceDialog.getByText("Sample Student", {exact:true}).waitFor();
+    await capture("attendance-dialog");
+    await page.keyboard.press("Escape");
+    await attendanceDialog.waitFor({state:"detached"});
     await activityTable.getByRole("searchbox", { name: "Search records" }).fill("non-matching");
     await activityTable.getByText("No matching records").waitFor();
     await activityTable.getByRole("searchbox", { name: "Search records" }).clear();
@@ -302,7 +311,11 @@ async function run() {
     await scoped("Officer attendance by position").getByText("1 of 3 required attendances").waitFor();
     await scoped("Officer contributions by category").getByText("Communications").waitFor();
     assert.equal(appliedFilters.period, "overall");
-    await page.getByLabel("Reporting period").selectOption("monthly");
+    await page.getByRole("button", {name:"Meeting attendance", exact:true}).click();
+    const councilDialog = page.getByRole("dialog", {name:"Meeting attendance"});
+    await councilDialog.getByText("Council session", {exact:true}).waitFor();
+    await councilDialog.getByRole("button", {name:"Close", exact:true}).click();
+    await page.getByText("Monthly", {exact:true}).click();
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();
     assert.equal(appliedFilters.period, "monthly");
@@ -323,15 +336,17 @@ async function run() {
     await busy();
     assert.equal(appliedFilters.period, "overall");
     await type.selectOption("general");
-    await month.fill("2026-10");
+    assert(!await month.isVisible());
+    failureHistory = true;
     await previewButton.click();
     await busy();
     assert(await page.getByLabel("Finalize reconciled report").isDisabled());
     await page.getByText("Status distribution is unavailable for this cutoff.").waitFor();
-    await month.fill("2026-11");
+    failureHistory = false;
     await previewButton.click();
     await page.getByRole("heading", { name: "Report preview", exact: true }).waitFor();
     await busy();
+    assert.equal(appliedFilters.month, "2026-11");
     assert(!await page.getByLabel("Revision reason").isVisible());
     await capture("generation");
     await page.getByLabel("File format").selectOption("both");

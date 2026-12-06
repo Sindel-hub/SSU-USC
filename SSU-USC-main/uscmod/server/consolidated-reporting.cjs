@@ -333,24 +333,42 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         department: safeText(row.college || row.department || row.studentCollege || row.studentDepartment) || "Not recorded", updated: stamp(row.updatedAt),
         statusUpdated: stamp(row.statusUpdatedAt), statusUnchangedSinceSubmission: row.statusUnchangedSinceSubmission === true, resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
         category: safeText(row.category) }))
-        .filter(row => (!filter.college || row.department === filter.college) &&
+        .filter(row => (overall || !filter.college || row.department === filter.college) &&
           (filter.period !== "current-term" || row.created >= start));
       if (overall || filter.period === "current-term") {
-        const selected = rows.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
+        const statusRows = rows.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
+        const selected = statusRows.filter(row => !filter.college || row.department === filter.college);
         const metrics = reporting.complaintMetrics(selected.map(row => ({ ...row, createdAtMs: row.created })), now);
         const groups = new Map();
-        for (const row of selected) {
+        for (const row of statusRows) {
           const status = reporting.complaintStatusKey(row.status);
           const key = JSON.stringify([row.department, status]);
           const group = groups.get(key) || { department: row.department, status, count: 0 };
           group.count++;
           groups.set(key, group);
         }
-        if (dashboard) dashboard.complaints = { verifiedResolved: metrics.resolved, cutoffCases: metrics.total };
+        if (dashboard) {
+          const complaintAnalytics = reporting.complaintAnalytics(rows.map(row => ({
+            ...row, college: row.department, createdAtMs: row.created,
+          })), { status: filter.complaintStatus, college: filter.college }, now);
+          const months = new Map();
+          for (const [key, items] of [["submitted", complaintAnalytics.submitted], ["resolved", complaintAnalytics.resolved]]) {
+            for (const { label, count } of items) {
+              const month = months.get(label) || { month: label, submitted: 0, resolved: 0 };
+              month[key] = count;
+              months.set(label, month);
+            }
+          }
+          dashboard.complaints = { verifiedResolved: metrics.resolved, cutoffCases: metrics.total,
+            departmentDenominator: complaintAnalytics.denominator,
+            departmentRows: [...groups.values()],
+            categories: reporting.complaintBreakdown(selected, "category"),
+            activity: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)) };
+        }
         if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
         return { totals: { received: selected.length }, counts: metrics.counts,
           currentSummary: { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate },
-          snapshotOnly: true, departments: [...groups.values()], unverifiable: [], trend: [],
+          snapshotOnly: true, departments: [...groups.values()].filter(row => !filter.college || row.department === filter.college), unverifiable: [], trend: [],
           details: scope.complaintDetails ? selected.map(({ id, department, status, created }) => ({ id, department, status, received: created })) : [] };
       }
       const logs = await unavailable("Complaint transition history", () => audit("Complaints",
