@@ -447,6 +447,35 @@ test("private eligibility capture is cursor-safe, resumable, idempotent and pres
   );
   assert.equal(report.rows.find((r) => r.uid === "first").section, original);
 });
+test("attendance exports require official completion and finalized unfiltered records for events and programs", async () => {
+  const f = fixture();
+  for (const source of ["events", "programs"]) {
+    const eventId = "assembly";
+    const activity = { ...f.records.get("events/assembly"), status: "Published", timeOutClosesAtMs: f.now - 10 };
+    delete activity.completedAtMs;
+    f.records.set(source + "/" + eventId, activity);
+    const data = { type: "attendance-summary", operationId: "gate-" + source,
+      events: [{ source, eventId }], filters: { college: "CAS" } };
+    const attempt = () => f.reports.reportingExportAudit(f.req("operator", data));
+    await assert.rejects(attempt(), { code: "failed-precondition" });
+    activity.completedAtMs = f.now;
+    activity.timeOutClosesAtMs = f.now + 1;
+    await assert.rejects(attempt(), { code: "failed-precondition" });
+    activity.timeOutClosesAtMs = f.now - 10;
+    const row = { studentUid: "first", attendanceClosesAtMs: f.now + 1 };
+    f.records.set(source + "/" + eventId + "/registrations/first", row);
+    await assert.rejects(attempt(), { code: "failed-precondition" });
+    row.attendanceClosesAtMs = f.now - 10;
+    assert.equal((await attempt()).authorized, true);
+    delete activity.completedAtMs;
+    activity.status = "Completed";
+    assert.equal((await f.reports.reportingExportAudit(f.req("operator", {
+      ...data, type: "attendance", operationId: "detail-" + source,
+    }))).authorized, true);
+    activity.status = "Cancelled";
+    await assert.rejects(attempt(), { code: "failed-precondition" });
+  }
+});
 test("exports validate parameters, bind retries to one report and restrict activity ownership", async () => {
   const f = fixture();
   const data = { type: "activities", operationId: "one", filters: {} };

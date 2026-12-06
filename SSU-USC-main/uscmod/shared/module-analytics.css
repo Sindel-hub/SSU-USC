@@ -725,3 +725,5 @@ body .module-analytics-panel .ma-records thead th {
 }
 
 body:has(dialog.ma-modal[open]) { overflow: hidden !important; }
+
+.module-analytics-panel footer button[data-export]:disabled { opacity: .55; cursor: default; }
