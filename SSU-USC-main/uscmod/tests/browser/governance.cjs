@@ -326,7 +326,7 @@ async function main() {
     await attendancePanel.getByLabel("Reporting month").selectOption("2025-2026|2025-11");
     await attendancePanel.getByRole("button", { name: "Earlier council meeting" }).waitFor();
     await attendancePanel.getByLabel("Reporting month").selectOption("");
-    for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+    for (const title of ["Student Leadership Summit", "November Council Minutes"]) {
       await presidentPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
       await click(find(presidentPage, title), "Review details");
       await click(topDialog(presidentPage), "Approve");
@@ -351,12 +351,13 @@ async function main() {
     await click(november(publisherPage), "Preview monthly attendance");
     await capture(publisherPage, "pio-monthly-preview.png");
     await click(topDialog(publisherPage), "Publish monthly attendance");
-    for (const title of ["Student Leadership Summit", "November Council Minutes", "Department consultation"]) {
+    for (const title of ["Student Leadership Summit", "November Council Minutes"]) {
       await publisherPage.getByRole("tab", { name: title.includes("Minutes") ? "Governance Documents" : "Accomplishments" }).click();
       await click(find(publisherPage, title), "Preview record");
       await click(topDialog(publisherPage), "Publish record");
     }
     await publisherPage.getByText("0 ready to publish").waitFor();
+    await publisherPage.getByRole("tab", { name: "Accomplishments" }).click();
     const accomplishments = publisherPage.getByRole("tabpanel", { name: "Accomplishments" });
     await accomplishments.getByLabel("Publication status").selectOption("unpublished");
     await accomplishments.getByText("No accomplishments match these filters.").waitFor();
@@ -418,11 +419,13 @@ async function main() {
     await capture(studentPage, "student-document.png");
     await close(studentPage);
     await close(studentPage);
+    assert.equal(await studentPage.locator("[data-governance-public] .gov-card").count(), 3);
+    assert.equal(await publisherPage.locator("[data-governance-public] .gov-card").count(), 3);
     await click(studentPage, "View officer attendance");
     await topDialog(studentPage).getByRole("cell", { name: "Synthetic first" }).waitFor();
-    assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|private note/i);
+    assert.doesNotMatch(await topDialog(studentPage).innerText(), /Confidential|private note|Included meeting records|Required meetings|Notified absences|November council meeting/i);
     await topDialog(studentPage).getByLabel("Reporting period").selectOption("2026-11");
-    await topDialog(studentPage).getByText(/Based on published attendance records through/).waitFor();
+    await topDialog(studentPage).getByText(/Reporting cutoff/).waitFor();
     await topDialog(studentPage).getByText("40%", { exact: true }).first().waitFor();
     await capture(studentPage, "student-monthly-attendance.png");
     await studentPage.setViewportSize({ width: 390, height: 900 });

@@ -457,15 +457,19 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         records = [...new Map(records.map(row => [row.id, row])).values()];
         if (scope.internalGovernance && records.some(row => row.status === "review" && include(row.kind))) limitation("Some council records are awaiting approval.", true);
         const visibleRecord = row => {
+          if (row.kind === "officer") {
+            const approved = row.approvedAtMs || (row.status === "published" && row.publishedAtMs);
+            return ["approved", "published"].includes(row.status) && approved > 0 && approved <= now &&
+              (scope.internalGovernance || (row.ownerUid === actor && row.assignmentId === scope.assignment));
+          }
           if (row.status === "published" && row.publishedAtMs <= now) return true;
           if (row.status !== "approved" || !(row.approvedAtMs <= now)) return false;
-          return scope.internalGovernance || role === governance.ROLES.pio ||
-            (representative && row.kind === "officer" && row.ownerUid === actor && row.assignmentId === scope.assignment);
+          return scope.internalGovernance || role === governance.ROLES.pio;
         };
         records = records.filter(row => include(row.kind) && visibleRecord(row))
           .map(row => ({ kind: row.kind, date: row.kind === "document" && row.publishedAtMs ? row.publishedAtMs : periodDay(row.date),
             basis: row.kind === "document" && row.publishedAtMs ? "Publication" : row.kind === "document" ? "Issuance" : "Activity",
-            title: safeText(row.title), category: safeText(row.category), status: row.status, term: safeText(row.term),
+            title: safeText(row.title), category: safeText(row.category), status: row.kind === "officer" && row.status === "published" ? "approved" : row.status, term: safeText(row.term),
             reference: safeText(row.kind === "document" ? row.reference : ""),
             description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500),
             officer: row.kind === "officer" ? safeText(row.ownerName) : "", position: row.kind === "officer" ? safeText(row.ownerPosition) : "" }))

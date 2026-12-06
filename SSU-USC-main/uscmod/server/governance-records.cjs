@@ -234,6 +234,7 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
         break;
       case "recordPublish":
         allow(who.position === ROLES.pio);
+        requireState(["council", "document"].includes(record.kind), "Individual officer accomplishments end at approval.");
         requireState(record.status === "approved", "Only approved records may be published.");
         patch.status = "published";
         patch.publishedBy = who.uid;

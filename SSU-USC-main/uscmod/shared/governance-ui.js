@@ -2,7 +2,7 @@ import { moduleLoaded } from "./module-loading.js";
 import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
 import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric, mutate,
   options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
-import { attendanceMetrics, attendanceRate, attendanceReport, monthLabel } from "./governance-attendance-ui.js";
+import { attendanceMetrics, attendanceRate, publicAttendanceReport, monthLabel } from "./governance-attendance-ui.js?v=private-publication-1";
 import { editRecord, recordDetails } from "./governance-record-ui.js";
 import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
@@ -10,7 +10,6 @@ import { auth } from "../firebase/firebase-config.js";
 const labels = [
   ["council", "fa-trophy"],
   ["attendance", "fa-calendar-check"],
-  ["officer", "fa-users"],
   ["document", "fa-file-lines"],
 ];
 
@@ -34,7 +33,7 @@ function attendanceDetails(initial) {
       period.append(notice);
     }
     period.value = data.attendance.month || "";
-    results.replaceChildren(attendanceReport(data.attendance, { published: true }));
+    results.replaceChildren(publicAttendanceReport(data.attendance));
   }
   const load = (control, month) => {
     const other = control === term ? period : term;
@@ -94,7 +93,7 @@ async function mountDisclosures(profile, host) {
         metric(data.attendance.rate == null ? "—" : attendanceRate(data.attendance.rate), "Published attendance rate"), metric(data.profile.documents, "Published documents"));
       grid.replaceChildren(...labels.map(([kind, icon]) => {
         const rows = data.records.filter(row => row.kind === kind);
-        const count = kind === "attendance" ? data.attendance.meetings.length : rows.length;
+        const count = kind === "attendance" ? data.attendance.publishedMeetings : rows.length;
         const symbol = el("i", "fa-solid " + icon);
         symbol.setAttribute("aria-hidden", "true");
         return el("article", "gov-card", el("span", "gov-card-icon", symbol), el("h3", "", RECORD_LABELS[kind]),
