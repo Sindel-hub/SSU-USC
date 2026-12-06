@@ -3,7 +3,7 @@ import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
 import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric, mutate,
   options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
 import { attendanceMetrics, attendanceRate, publicAttendanceReport, monthLabel } from "./governance-attendance-ui.js?v=private-publication-1";
-import { editRecord, recordDetails } from "./governance-record-ui.js?v=council-form-1";
+import { editRecord, recordDetails } from "./governance-record-ui.js?v=council-showcase-1";
 import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
 

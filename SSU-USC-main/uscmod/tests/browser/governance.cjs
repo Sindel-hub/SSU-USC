@@ -31,7 +31,7 @@ async function main() {
   Object.assign(f.records.get("users/operator"), { fullName: "Legacy President", officePosition: "President" });
   await f.adminAuth.createUser({ uid: "operator", email: "operator@example.invalid" });
   f.records.set("events/assembly", { status: "Completed", title: "Student Leadership Summit",
-    venue: "Training Hall", description: "Council leadership workshops and student consultations.",
+    venue: "Training Hall", description: "Council leadership workshops and student consultations. ".repeat(32),
     eventDate: "2026-11-21", startTime: "08:00", endTime: "11:30" });
   f.records.set("events/assembly/registrations/synthetic-registration", {
     status: "Completed", timeInAtMs: f.now - 60000, timeOutAtMs: f.now,
@@ -75,6 +75,7 @@ async function main() {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   base = "http://127.0.0.1:" + server.address().port;
+  f.records.get("events/assembly").imageUrl = base + "/usc-admin/shared/assets/SSUlogo.webp";
   let browser;
   try {
     browser = await chromium.launch({ executablePath: process.env.USC_CHROMIUM_PATH || "/usr/bin/chromium",
@@ -409,6 +410,32 @@ async function main() {
     await capture(publisherPage, "pio-workspace.png");
 
     await studentPage.reload();
+    await click(studentPage, "View council accomplishments");
+    await click(topDialog(studentPage), "View details");
+    const showcase = topDialog(studentPage);
+    await showcase.getByText("Published Council Accomplishment", { exact: true }).waitFor();
+    assert.equal(await showcase.locator(".gov-showcase-stat").count(), 3);
+    await studentPage.waitForFunction(() => document.querySelector(".gov-showcase-media img")?.naturalWidth > 0);
+    assert(await showcase.locator(".gov-showcase-main").evaluate(node => {
+      const media = node.querySelector(".gov-showcase-media");
+      const description = node.querySelector(".gov-showcase-description");
+      const original = description.textContent;
+      const heights = [media.offsetHeight, description.offsetHeight];
+      description.textContent = "A short description.";
+      const stable = heights[0] === media.offsetHeight && heights[1] === description.offsetHeight;
+      description.textContent = original;
+      return stable;
+    }));
+    assert.equal(await showcase.locator(".gov-showcase-description").evaluate(node => node.scrollHeight > node.clientHeight), true);
+    assert.equal(await showcase.locator(".gov-showcase-outcome").evaluate(node => getComputedStyle(node).overflowY), "visible");
+    assert.equal(await showcase.getByText(/read more|show less|supporting pdf/i).count(), 0);
+    await capture(studentPage, "council-accomplishment-showcase.png");
+    await studentPage.setViewportSize({ width: 390, height: 900 });
+    assert(await showcase.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+    await capture(studentPage, "council-accomplishment-showcase-mobile.png");
+    await studentPage.setViewportSize({ width: 1440, height: 1050 });
+    await close(studentPage);
+    await close(studentPage);
     await click(studentPage, "View governance documents");
     await topDialog(studentPage).getByLabel("Search by title or reference").fill("USC-MIN-11");
     await topDialog(studentPage).getByLabel("Document category").selectOption("Council Resolutions");
