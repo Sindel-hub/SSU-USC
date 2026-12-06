@@ -325,6 +325,7 @@ async function run() {
     await busy();
     assert.equal(appliedFilters.source, "programs");
     await scoped("Participation by activity type").getByLabel("Registered 40", { exact: true }).waitFor();
+    assert.equal(await page.getByLabel("Specific activity").locator("option").filter({ hasText:"Upcoming workshop" }).count(), 0);
     await page.getByLabel("Specific activity").selectOption("programs/synthetic-program");
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();

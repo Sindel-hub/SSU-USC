@@ -10,7 +10,6 @@ const load = () => Promise.all([
   import("../shared/event-participation-model.mjs"),
   import("../shared/governance-model.mjs"),
   import("../shared/officer-permissions.js"),
-  import("../shared/engagement-report-model.mjs"),
 ]);
 const fail = (code, message) => { throw new ServiceError(code, message); };
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -56,7 +55,7 @@ const range = (query, field, start, end) => query.where(field, ">=", start).wher
 
 function createConsolidatedReportingHandler({ db, requireActiveRole, history, clock = Date.now }) {
   return async function consolidatedReport(request) {
-    const [model, reporting, eventModel, governance, permissionModel, engagement] = await load();
+    const [model, reporting, eventModel, governance, permissionModel] = await load();
     const profile = await requireActiveRole(request, ["officer", "admin"], { useOfficerProfile: true });
     const admin = profile.role === "admin" && request.auth.token.role === "admin";
     const permissions = permissionModel.effectiveOfficerPermissions(profile, { legacyFullAccess: false });
@@ -117,15 +116,18 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (!saved || saved.scopeHash !== scopeHash) fail("permission-denied", "This report is outside your current authorization scope.");
       return { report: saved.report, metadata: saved.metadata };
     }
+    function completedActivity(row, cutoff) {
+      const status = safeText(row.status).trim().toLowerCase();
+      if (!["published", "archived", "completed"].includes(status)) return null;
+      const recorded = eventModel.milliseconds(row.completedAtMs || row.completedAt);
+      const date = recorded || (status === "completed" && model.midnight(row.eventDate || row.archivedEventDate));
+      return date && date <= cutoff ? { date, recorded: recorded || 0 } : null;
+    }
     if (action === "activityCatalog") {
       const rows = await Promise.all(["events", "programs"].map(async source =>
         (await bounded(db.collection(source), ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt"], 1000)).flatMap(row => {
-          const status = safeText(row.status).toLowerCase();
-          if (!["published", "archived", "completed", "cancelled", "canceled"].includes(status)) return [];
-          const completion = eventModel.milliseconds(row.completedAtMs || row.completedAt);
-          const date = completion || model.midnight(row.eventDate || row.archivedEventDate);
-          return date ? [{ source, id: row.id, title: safeText(row.title), date,
-            conducted: !["cancelled", "canceled"].includes(status) && (status === "completed" || Boolean(completion)) && date <= clock() }] : [];
+          const completion = completedActivity(row, clock());
+          return completion ? [{ source, id: row.id, title: safeText(row.title), date: completion.date, conducted: true }] : [];
         })));
       return { rows: rows.flat().sort((a, b) => b.date - a.date) };
     }
@@ -240,7 +242,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
 
     if (enabled.participation) result.participation = await unavailable("Events & Participation", async () => {
       const sources = filter.source ? [filter.source] : ["events", "programs"];
-      const fields = ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt", "timeOutClosesAtMs",
+      const fields = ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt", "timeOutClosesAtMs", "timeInClosesAtMs",
         "registrationMode", "participationVersion", "registrationOpensAtMs", "registrationClosesAtMs", "startTime", "endTime"];
       let activities = [];
       for (const source of sources) {
@@ -258,25 +260,21 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           ])).flat();
         activities.push(...[...new Map(rows.map(row => [row.id, row])).values()].map(row => ({ ...row, source })));
       }
+      activities = activities.flatMap(row => {
+        const completion = completedActivity(row, cutoff);
+        return completion && inRange(completion.date) ? [{ row, ...completion }] : [];
+      });
+      if ((filter.activity && activities.length !== 1) ||
+          (filter.period === "activities" && activities.length !== selectedActivities.length)) {
+        fail("failed-precondition", "Select completed activities within the reporting period.");
+      }
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
       const activityMetrics = dashboard ? [] : null;
       const rows = [];
-      for (const event of activities) {
-        const status = safeText(event.status).trim().toLowerCase();
-        const cancelled = status === "cancelled" || status === "canceled";
-        if (!cancelled && !["published", "archived", "completed"].includes(status)) continue;
-        const date = periodDay(event.eventDate || event.archivedEventDate);
-        const recorded = !cancelled ? stamp(event.completedAtMs || event.completedAt) : 0;
-        const association = recorded || date;
-        const upcoming = filter.period === "overall" && type === "participation" && date > cutoff && !recorded;
-        if (!inRange(association) && !upcoming) continue;
-        const scheduledEnd = engagement.activityScheduleEnd({ ...event, eventDate: event.eventDate || event.archivedEventDate });
-        const scheduledComplete = scheduledEnd != null && scheduledEnd <= cutoff;
-        const completion = recorded || (status === "completed" && (!upcoming || date <= cutoff) ? date : 0);
-        const basis = recorded ? "Recorded completion" : completion ? "Saved Completed status" :
-          scheduledComplete && !cancelled ? "Awaiting officer confirmation" : "";
-        const registrations = cancelled ? [] : await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
+      for (const { row: event, date: association, recorded } of activities) {
+        const basis = recorded ? "Recorded completion" : "Saved Completed status";
+        const registrations = await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
           ["uid", "studentUid", "academicSnapshot", "studentId", "fullName", "college", "department", "program", "yearLevel", "section",
             "registeredAtMs", "registeredAt", "timeInAtMs", "timeOutAtMs", "attendanceClosesAtMs", "schemaVersion"], 1600);
         if (rows.length + registrations.length > 6500) fail("resource-exhausted", "Narrow the scope to at most 6,500 registration records.");
@@ -294,24 +292,21 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           return { ...row, timeInAtMs, timeOutAtMs };
         }), cutoff, false);
         catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association,
-          completion: recorded, conducted: Boolean(completion), basis,
-          status: cancelled ? "Cancelled" : completion ? "Completed" : scheduledComplete ? "Awaiting completion" :
-            date > cutoff ? "Scheduled" : "Ongoing" });
+          completion: recorded, conducted: true, basis, status: "Completed" });
+        if ([event.timeInClosesAtMs, event.timeOutClosesAtMs, ...dated.map(row => row.attendanceClosesAtMs)]
+          .some(value => stamp(value) > cutoff) || sourceRows.some(row => ["Registered", "Checked In"].includes(row.status))) {
+          limitation("Some completed activities still have provisional attendance records.", true);
+        }
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
         const selected = sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
           .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status }));
         rows.push(...selected);
         if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(selected) });
       }
-      if (filter.period === "activities" && (catalog.length !== selectedActivities.length || catalog.some(item => !item.conducted))) {
-        fail("failed-precondition", "Every selected activity must have a recorded completion.");
-      }
-      if (catalog.some(item => item.status === "Awaiting completion")) limitation("Activities awaiting officer confirmation appear separately. Conducted totals include recorded completions and existing saved Completed statuses.");
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
-      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), awaitingCompletion: catalog.filter(item => item.status === "Awaiting completion").length, ...model.participationTotals(rows) };
+      const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), ...model.participationTotals(rows) };
       if (totals.unverifiedIdentities) limitation(
         `${totals.unverifiedIdentities} registration records have no verified account UID. Affected unique-student totals are unavailable.`, true);
-      if (totals.pending || totals.checkedIn) limitation("Some student attendance records are still provisional.", true);
       const groups = Object.fromEntries(model.ACADEMIC_LEVELS.map(field => [field, model.participationGroups(rows, field)]));
       const details = rows.filter(row => scope[row.source + "Details"]).map(row => ({
         studentId: safeText(row.studentId, 75), name: safeText(row.fullName), source: row.source, college: safeText(row.college), program: safeText(row.program),

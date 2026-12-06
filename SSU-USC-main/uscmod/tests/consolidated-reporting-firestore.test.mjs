@@ -110,6 +110,15 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       roster:[{ uid:"officer-0", assignmentId:"assignment-0", name:"Test officer 0", status:"Present", includedInAttendance:true }],
     });
     batch.set(db.doc("programs/schedule-" + id), { title:"Scheduled completion", status:"Published", eventDate:"2026-12-01", startTime:"08:00", endTime:"17:00" });
+    for (const [name, status, eventDate] of [["upcoming","Published","2026-12-15"], ["ongoing","Published","2026-12-04"],
+      ["draft","Draft","2026-12-01"], ["cancelled","Cancelled","2026-12-01"]]) {
+      const path = "events/" + name + "-" + id;
+      batch.set(db.doc(path), { title:name, status, eventDate });
+      batch.set(db.doc(path + "/registrations/student"), { registeredAtMs:december + 50,
+        timeInAtMs:december + 100, timeOutAtMs:december + 150 });
+    }
+    batch.set(db.doc("programs/schedule-" + id + "/registrations/student"), { registeredAtMs:december + 50,
+      timeInAtMs:december + 100, timeOutAtMs:december + 150, academicSnapshot:{ studentId:"0001" } });
     batch.set(db.doc("complaints/updated-" + id), { status:"Resolved", college:"CAS", createdAt:Timestamp.fromMillis(december),
       updatedAt:Timestamp.fromMillis(december + 500), resolvedAt:Timestamp.fromMillis(december + 500), resolutionOutcome:"resolved" });
     batch.set(db.doc("users/" + pio), { role:"officer", accountStatus:"approved", isActive:true, officePosition:"Public Information Officer" });
@@ -178,7 +187,8 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     failAudit = false;
 
     const activityCatalog = await call({ action: "activityCatalog" });
-    assert.equal(activityCatalog.rows.find(row => row.id === "schedule-" + id).conducted, false);
+    assert(!activityCatalog.rows.some(row => row.id === "schedule-" + id));
+    assert(activityCatalog.rows.every(row => row.conducted));
     const activities = await call({ action: "preview", filters: {
       type: "participation", period: "activities", activities: "events/" + id + ",programs/" + id,
     } });
@@ -225,9 +235,15 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     await assert.rejects(call({ action:"save", filters, signature:preview.signature }, rep, "officer"), { code:"permission-denied" });
     const decemberFilters = { type:"general", month:"2026-12" };
     const live = (await call({ action:"preview", filters:decemberFilters }, president, "officer")).report;
-    assert.equal(live.participation.catalog[0].basis, "Awaiting officer confirmation");
-    assert.equal(live.participation.catalog[0].status, "Awaiting completion");
-    assert.equal(live.participation.totals.awaitingCompletion, 1);
+    assert.equal(live.participation.catalog.length, 0);
+    assert.equal(live.participation.totals.registered, 0);
+    await assert.rejects(call({ action:"preview", filters:{ type:"participation", period:"overall", source:"programs",
+      activity:"schedule-" + id } }), { code:"failed-precondition" });
+    for (const source of ["", "events", "programs"]) {
+      const overall = await call({ action:"preview", filters:{ type:"participation", period:"overall", source } });
+      assert(overall.report.participation.catalog.every(row => row.conducted && row.status === "Completed"));
+      assert(!overall.report.participation.catalog.some(row => row.id === "schedule-" + id));
+    }
     assert.equal(live.participation.totals.programs, 0);
     assert.equal(live.council.totals.attendance.required, 3);
     assert.equal(live.council.totals.attendance.attended, 2);
@@ -251,6 +267,16 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const confirmed = (await call({ action:"preview", filters:decemberFilters }, president, "officer")).report.participation;
     assert.equal(confirmed.totals.programs, 1);
     assert.equal(confirmed.catalog[0].status, "Completed");
+    const selectedProgram = { type:"participation", period:"activities", activities:"programs/schedule-" + id };
+    const program = db.doc("programs/schedule-" + id);
+    await program.update({ timeOutClosesAtMs:clock() + 60000 });
+    const provisional = await call({ action:"preview", filters:selectedProgram });
+    assert.equal(provisional.canSave, true);
+    assert.equal(provisional.canFinalize, false);
+    await assert.rejects(call({ action:"save", filters:selectedProgram, signature:provisional.signature, finalize:true }),
+      { code:"failed-precondition" });
+    await program.update({ timeOutClosesAtMs:clock() });
+    assert.equal((await call({ action:"preview", filters:selectedProgram })).canFinalize, true);
     failAudit = true;
     const complaintFilters = { type:"complaints", month:"2026-12" };
     const available = await call({ action:"preview", filters:complaintFilters }, president, "officer");
