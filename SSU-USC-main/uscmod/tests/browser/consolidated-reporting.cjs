@@ -136,7 +136,8 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ error: { message: "Fixture preview failed" } }));
         }
         result = { ...payload(data.filters), signature: "synthetic-" + extraAnnouncement, canSave: true,
-          canFinalize: data.filters.month !== "2026-10" && !failureHistory, reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
+          canFinalize: data.filters.month !== "2026-10" && !failureHistory,
+          exportIssues: failureHistory ? ["Complaint histories are incomplete."] : [], reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
       } else if (data.action === "save") {
         saved = data;
         revision = false;
@@ -444,7 +445,8 @@ async function run() {
     failureHistory = true;
     await previewButton.click();
     await previewReady();
-    assert(await generator.getByLabel("Finalize reconciled report").isDisabled());
+    await generator.getByText("Complaint histories are incomplete.", { exact: true }).waitFor();
+    for (const control of await generator.locator("[data-report-export]").all()) assert(await control.isDisabled());
     await page.getByText("Status distribution is unavailable for this cutoff.").waitFor();
     const cutoffTotal = page.getByText("Total complaints at cutoff", { exact: true }).locator("..");
     assert.match(await cutoffTotal.innerText(), /14/);
@@ -455,12 +457,13 @@ async function run() {
     await previewReady();
     assert.equal(appliedFilters.month, "2026-11");
     assert(!await page.getByLabel("Revision reason").isVisible());
-    await capture("generation");
-    await generator.getByLabel("File format").selectOption("both");
-    await page.getByLabel("Finalize reconciled report").check();
+    await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
+    for (const control of await generator.locator("[data-report-export]").all()) assert(await control.isEnabled());
+    await generator.locator("#reportGeneration").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR || "/tmp", "report-export-review.png") });
     const received = [];
     page.on("download", download => received.push(download));
-    await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).click();
+    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
     await page.getByText("Report downloaded.", { exact: true }).waitFor();
     assert(saved.finalize);
     for (let i = 0; i < 30 && received.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 100));
@@ -471,10 +474,9 @@ async function run() {
     revision = true;
     await page.getByRole("button", { name: "Preview report" }).click();
     await page.getByText("Revision required", { exact: true }).waitFor();
-    await page.getByLabel("Finalize reconciled report").check();
-    assert(await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).isDisabled());
+    assert(await page.getByRole("button", { name: "Download PDF and Excel" }).isDisabled());
     await page.getByLabel("Revision reason").fill("Late approval");
-    await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).click();
+    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
     await generator.getByText("Report downloaded.", { exact: true }).waitFor();
     await closeGenerator();
     const history = page.locator("#reportArchive");

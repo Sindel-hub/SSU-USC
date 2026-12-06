@@ -200,9 +200,6 @@
         </div>
         <p id="reportActivityHelp" role="status">0 of 20 selected</p>
       </fieldset>
-      <label>File format<select id="reportFormat">
-        <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
-      </select></label>
       <button type="submit" class="reports-primary">Preview report</button>
     </form>
     <p id="reportPreviewStatus" role="status" aria-live="polite"></p>
@@ -211,12 +208,13 @@
   <section id="reportGeneration" class="reports-panel reports-export" aria-labelledby="report-generation-title" hidden>
     <header class="reports-panel-head">
       <h2 id="report-generation-title">Export report</h2>
-      <p id="reportExportStatus"></p>
+      <p id="reportExportStatus" role="status"></p>
     </header>
     <div class="reports-filters">
-      <label class="reports-inline"><input type="checkbox" id="reportFinalize" disabled> Finalize reconciled report</label>
       <label id="reportReasonLabel" hidden>Revision reason<input type="text" id="reportReason" maxlength="240"></label>
-      <button type="button" class="reports-primary" id="reportGenerate" disabled>Download Narrative PDF</button>
+      <button type="button" class="reports-primary" data-report-export="pdf" disabled>Download PDF</button>
+      <button type="button" class="reports-primary" data-report-export="excel" disabled>Download Excel</button>
+      <button type="button" class="reports-primary" data-report-export="both" disabled>Download PDF and Excel</button>
     </div>
   </section>
   </dialog>
@@ -242,6 +240,6 @@
 <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2"></script>
 <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
-<script type="module" src="reports-analytics.js?v=verified-complaint-departments"></script>
+<script type="module" src="reports-analytics.js?v=automatic-export"></script>
 </body>
 </html>

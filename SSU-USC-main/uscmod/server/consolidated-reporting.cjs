@@ -207,10 +207,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const endDate = model.manilaDate(observedEnd - 1);
     const limits = [];
     const dashboard = action === "preview" && data.dashboard === true ? { warnings: [] } : null;
-    let incomplete = false;
+    const validationIssues = [];
     const limitation = (message, pending = false) => {
       limits.push(message);
-      incomplete ||= pending;
+      if (pending) validationIssues.push(message);
       if (pending && dashboard) dashboard.warnings.push(message);
     };
     const rangeDay = (query, key) => query.where(key, ">=", startDate).where(key, "<=", endDate).orderBy(key);
@@ -559,19 +559,27 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const canSave = filter.period !== "current-term" && canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
       enabled.complaints && enabled.council && scope.complaintExport && scope.internalGovernance)) &&
       (!enabled.complaints || scope.complaintExport);
-    const canFinalize = canSave && president && (admin || assignment) && (end <= now || filter.period === "activities" || (type === "complaints" && overall)) && !incomplete;
+    const exportIssues = [
+      ...(!canSave || !president || !(admin || assignment) ? ["Your role or reporting scope does not allow finalizing this report."] : []),
+      ...(end > now && filter.period !== "activities" && !(type === "complaints" && overall)
+        ? ["This reporting period is still open. Select a completed period."] : []),
+      ...validationIssues,
+      ...(Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 750000
+        ? ["This report is too large to save. Select fewer records or activities."] : []),
+    ];
+    const canFinalize = exportIssues.length === 0;
     const manifest = db.collection("reporting_consolidated").doc(actor).collection("scopes").doc(key);
     const previous = (await manifest.get()).data();
     const changed = previous?.finalized === true && previous.signature !== signature;
     if (action === "preview") return { report: type === "general" ? { ...snapshot,
       ...(snapshot.participation ? { participation: { ...snapshot.participation, details: [] } } : {}),
-      ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize, ...(dashboard && { dashboard }),
+      ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize, exportIssues, ...(dashboard && { dashboard }),
       reportStatus: changed ? "Revision Required" : previous?.finalized ? previous.status || "Finalized" : "Preliminary" };
 
     if (!canSave) fail("failed-precondition", "There is no report available to generate for this scope.");
     if (signature !== data.signature) fail("failed-precondition", "The source data changed. Refresh the preview before generating a report.");
     const finalize = data.finalize === true;
-    if (finalize && !canFinalize) fail("failed-precondition", "The reporting period is open, incomplete, or outside your finalization scope.");
+    if (finalize && !canFinalize) fail("failed-precondition", exportIssues.join(" "));
     if (Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 750000)
       fail("resource-exhausted", "The snapshot is too large to archive. Narrow the reporting scope.");
     if (changed && finalize && (typeof data.reason !== "string" || !data.reason.trim() || data.reason.length > 240))
