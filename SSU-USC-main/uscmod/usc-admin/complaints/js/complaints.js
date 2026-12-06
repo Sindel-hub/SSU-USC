@@ -1,3 +1,4 @@
+import { effectiveOfficerPermissions } from "../../../shared/officer-permissions.js";
 import { moduleLoaded } from "../../../shared/module-loading.js";
 import { COMPLAINT_STATUS_COLORS, complaintDepartmentSummary, complaintStatusKey, day } from "../../../shared/reporting-model.mjs";
 import { departmentStyle } from "../../../shared/department-styles.mjs";
@@ -107,6 +108,7 @@ if (operator) {
     if (auth.currentUser?.uid !== operator.uid) return;
     complaintOperator = snapshot.data();
     renderDeleteAction(getSelectedComplaint());
+    renderInbox();
   }).catch(error => console.warn("Could not check complaint retention.", error));
 }
 const timelineSteps = Array.from(document.querySelectorAll(".timeline-step"));
@@ -402,6 +404,32 @@ function mergeComplaintPages() {
   if (!analyticsComplaints.length) renderComplaintAnalytics();
 }
 
+const bulkSelection = new Map();
+let bulkDeleting = false;
+let bulkMessage = "";
+
+function canBulkDeleteComplaints() {
+  if (complaintOperator?.role !== "officer" || complaintOperator.officePosition !== "President") return false;
+  const permissions = effectiveOfficerPermissions(complaintOperator, { legacyFullAccess: !complaintOperator.officerAssignmentId });
+  return permissions.includes("complaints.review") && permissions.includes("complaints.status");
+}
+
+function updateBulkSelection() {
+  const rows = [...inboxContainer.querySelectorAll("[data-select-complaint]")];
+  const count = rows.filter(row => row.checked).length;
+  const selectAll = inboxContainer.querySelector("[data-select-complaint-page]");
+  if (selectAll) {
+    selectAll.checked = count > 0 && count === rows.length;
+    selectAll.indeterminate = count > 0 && count < rows.length;
+    selectAll.disabled = !rows.length || bulkDeleting;
+  }
+  const remove = inboxContainer.querySelector("[data-delete-selected-complaints]");
+  if (remove) {
+    remove.disabled = !count || bulkDeleting;
+    remove.textContent = bulkDeleting ? "Deleting…" : count ? `Delete selected (${count})` : "Delete selected";
+  }
+}
+
 function renderInbox() {
   if (!inboxContainer) return;
   const columns = [["reference", "Reference ID"], ["subject", "Subject"], ["department", "College Department"],
@@ -417,19 +445,30 @@ function renderInbox() {
   const pages = Math.max(1, Math.ceil(records.length / 20));
   inboxPage = Math.min(pages - 1, inboxPage);
   const page = records.slice(inboxPage * 20, inboxPage * 20 + 20);
+  const bulk = canBulkDeleteComplaints();
+  const pageIds = new Set(page.map(item => item.id));
+  for (const id of bulkSelection.keys()) if (!pageIds.has(id)) bulkSelection.delete(id);
   const headings = columns.map(([key, label]) =>
     `<th scope="col"${key === inboxSort ? ` aria-sort="${inboxDescending ? "descending" : "ascending"}"` : ""}><button type="button" data-inbox-sort="${key}">${label}</button></th>`).join("");
   const body = page.map(item => `<tr data-complaint-row="${escapeHtml(item.id)}" class="${item.id === selectedComplaintId ? "is-selected" : ""}">
+    ${bulk ? `<td class="complaint-select-cell"><input type="checkbox" data-select-complaint="${escapeHtml(item.id)}"
+      data-reference="${escapeHtml(safeText(item.complaintRef, item.id))}"
+      aria-label="Select complaint ${escapeHtml(safeText(item.complaintRef, item.id))}"
+      ${bulkSelection.has(item.id) ? "checked" : ""} ${bulkDeleting ? "disabled" : ""}></td>` : ""}
     <td><button class="complaint-case-link" type="button" data-case-id="${escapeHtml(item.id)}">${escapeHtml(safeText(item.complaintRef, "Not Recorded"))}</button></td>
     <td>${escapeHtml(safeText(item.subject, "Untitled complaint"))}</td><td>${escapeHtml(departmentName(item))}</td>
     <td>${escapeHtml(complaintTimestamp(item.createdAt) ? day(item.createdAt) : "Not Recorded")}</td>
     <td><span class="badge ${getBadgeClass(item.status)}">${escapeHtml(complaintStatusKey(item.status || "Submitted"))}</span></td>
   </tr>`).join("");
-  inboxContainer.innerHTML = `<div class="complaint-table-scroll"><table class="complaint-inbox-table">
-    <caption class="sr-only">Complaint Records</caption><thead><tr>${headings}</tr></thead>
-    <tbody>${body || `<tr><td colspan="5" class="complaint-empty">${referenceFailed ? "Search unavailable" : hasComplaintFilters() && !referenceReady ? "Loading records…" : "No matching complaints"}</td></tr>`}</tbody></table></div>
+  inboxContainer.innerHTML = `${bulk ? `<div class="complaint-bulk-actions">
+    <button class="mini-btn danger" type="button" data-delete-selected-complaints disabled>Delete selected</button>
+    <span role="status">${escapeHtml(bulkMessage)}</span></div>` : ""}
+    <div class="complaint-table-scroll"><table class="complaint-inbox-table">
+    <caption class="sr-only">Complaint Records</caption><thead><tr>${bulk ? '<th scope="col" class="complaint-select-cell"><input type="checkbox" data-select-complaint-page aria-label="Select all complaints on this page"></th>' : ""}${headings}</tr></thead>
+    <tbody>${body || `<tr><td colspan="${bulk ? 6 : 5}" class="complaint-empty">${referenceFailed ? "Search unavailable" : hasComplaintFilters() && !referenceReady ? "Loading records…" : "No matching complaints"}</td></tr>`}</tbody></table></div>
     ${pages > 1 ? `<div class="complaint-inbox-footer"><button type="button" class="mini-btn light" data-inbox-page="-1" ${inboxPage === 0 ? "disabled" : ""}>Previous</button>
       <span>Page ${inboxPage + 1} of ${pages} · ${records.length} records</span><button type="button" class="mini-btn light" data-inbox-page="1" ${inboxPage === pages - 1 ? "disabled" : ""}>Next</button></div>` : ""}`;
+  if (bulk) updateBulkSelection();
 }
 
 function renderThread(selected) {
@@ -761,10 +800,54 @@ if (updateStatusBtn) {
   });
 }
 
+function removeDeletedComplaints(ids) {
+  if (ids.has(selectedComplaintId)) {
+    selectedComplaintId = null;
+    document.getElementById("complaintCaseDialog")?.close();
+  }
+  for (const id of ids) bulkSelection.delete(id);
+  liveComplaints = liveComplaints.filter(item => !ids.has(item.id));
+  olderComplaints = olderComplaints.filter(item => !ids.has(item.id));
+  analyticsComplaints = analyticsComplaints.filter(item => !ids.has(item.id));
+  updateReferenceUI();
+  mergeComplaintPages();
+  renderInbox();
+  renderDetails();
+  scheduleCountRefresh();
+}
+
+async function deleteSelectedComplaints() {
+  if (bulkDeleting || !canBulkDeleteComplaints() || !bulkSelection.size) return;
+  const selection = [...bulkSelection];
+  const references = selection.map(([, reference]) => reference).join("\n");
+  if (!confirm(`Permanently delete these ${selection.length} selected complaints?\n\n${references}\n\nThis action cannot be undone.`)) return;
+
+  bulkDeleting = true;
+  bulkMessage = "Deleting selected complaints…";
+  renderInbox();
+  const deleted = new Set();
+  const failures = [];
+  try {
+    for (const [id, reference] of selection) {
+      try {
+        await trackedOfficerAction({ module: "complaints", action: "delete", recordId: id });
+        deleted.add(id);
+      } catch (error) {
+        failures.push(`${reference}: ${error.message || "Deletion failed."}`);
+      }
+    }
+  } finally {
+    bulkDeleting = false;
+    bulkMessage = `Deleted ${deleted.size} of ${selection.length} selected complaints.` +
+      (failures.length ? " Could not delete " + failures.join(" • ") : "");
+    removeDeletedComplaints(deleted);
+  }
+}
+
 if (deleteComplaintBtn) {
   deleteComplaintBtn.addEventListener("click", async () => {
     const selected = getSelectedComplaint();
-    if (!canDeleteComplaint(selected) || deleteComplaintBtn.disabled) return;
+    if (bulkDeleting || !canDeleteComplaint(selected) || deleteComplaintBtn.disabled) return;
 
     const complaintRef = safeText(selected.complaintRef, selected.id);
     const confirmed = confirm(`Permanently delete complaint ${complaintRef}?\n\nThis removes the case from Complaint Management and future reports. The deletion audit is retained. This action cannot be undone.`);
@@ -779,17 +862,7 @@ if (deleteComplaintBtn) {
         await callSecure("deleteComplaintCase", { complaintId: selected.id });
       }
 
-      if (selectedComplaintId === selected.id) {
-        selectedComplaintId = null;
-        document.getElementById("complaintCaseDialog")?.close();
-      }
-      liveComplaints = liveComplaints.filter((item) => item.id !== selected.id);
-      olderComplaints = olderComplaints.filter((item) => item.id !== selected.id);
-      analyticsComplaints = analyticsComplaints.filter(item => item.id !== selected.id); updateReferenceUI();
-      mergeComplaintPages();
-      renderInbox();
-      renderDetails();
-      scheduleCountRefresh();
+      removeDeletedComplaints(new Set([selected.id]));
       moduleLoaded("complaints");
       alert("Complaint deleted permanently.");
     } catch (error) {
@@ -863,7 +936,27 @@ document.getElementById("openComplaintInboxBtn")?.addEventListener("click", () =
 });
 
 // Native dialogs provide focus containment, Escape dismissal and a modal backdrop.
+inboxContainer?.addEventListener("change", event => {
+  if (!canBulkDeleteComplaints() || bulkDeleting) return;
+  const input = event.target;
+  if (input.matches("[data-select-complaint-page]")) {
+    for (const row of inboxContainer.querySelectorAll("[data-select-complaint]")) {
+      row.checked = input.checked;
+      if (row.checked) bulkSelection.set(row.dataset.selectComplaint, row.dataset.reference);
+      else bulkSelection.delete(row.dataset.selectComplaint);
+    }
+  } else if (input.matches("[data-select-complaint]")) {
+    if (input.checked) bulkSelection.set(input.dataset.selectComplaint, input.dataset.reference);
+    else bulkSelection.delete(input.dataset.selectComplaint);
+  }
+  updateBulkSelection();
+});
 inboxContainer?.addEventListener('click', event => {
+  if (event.target.closest("[data-delete-selected-complaints]")) {
+    void deleteSelectedComplaints();
+    return;
+  }
+  if (event.target.closest(".complaint-select-cell")) return;
   const sort = event.target.closest("[data-inbox-sort]");
   if (sort) {
     const key = sort.dataset.inboxSort;

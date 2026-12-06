@@ -261,3 +261,15 @@ body.officer-app-shell.complaint-management-page .main .complaint-chart-panel {
 body.complaint-management-page .complaint-inbox-table th { font-weight: 600; }
 
 .case-delete-actions[hidden] { display: none !important; }
+
+.complaint-bulk-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 10px; }
+.complaint-inbox-table .complaint-select-cell { width: 1%; text-align: center; cursor: default; }
+.complaint-select-cell input[type="checkbox"] {
+  appearance: auto !important;
+  width: 16px !important;
+  height: 16px !important;
+  min-height: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  accent-color: #20579b;
+}
