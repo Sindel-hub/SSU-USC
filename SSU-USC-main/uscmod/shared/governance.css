@@ -216,3 +216,17 @@ body.officer-app-shell .gov-form .gov-check input:focus-visible {
   }
   .gov-compact-attendance .gov-mobile-cell-label { display: inline; font-weight: 600; color: var(--gov-muted); }
 }
+
+/* Council draft controls share the same typography and spacing on desktop and mobile. */
+.gov-form.gov-council-form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+body :is(.gov-dialog, .gov-dialog-body) .gov-council-form label.gov-field {
+  display: grid !important; margin: 0 !important; gap: 5px;
+  font-size: 14px !important; font-weight: 600 !important;
+}
+body :is(.gov-dialog, .gov-dialog-body) .gov-council-form :is(select, input[type="file"], textarea) {
+  min-height: 36px !important; padding: 6px 9px !important; font-size: 14px !important;
+  background: #fff !important; border: 1px solid #c4d9ea !important;
+}
+.gov-council-form :is(select, input[type="file"]) { max-width: 31rem; }
+body :is(.gov-dialog, .gov-dialog-body) .gov-council-form textarea { min-height: 92px !important; }
+.gov-council-form > .gov-muted { margin: -6px 0 0; }

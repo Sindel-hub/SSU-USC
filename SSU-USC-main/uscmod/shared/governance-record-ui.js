@@ -32,7 +32,6 @@ export function recordDetails(record, actions) {
         metric(percent(activity.participationRate), "Participation rate")));
   }
   if (record.outcome) body.append(el("h3", "", "Outcome"), el("p", "gov-copy", record.outcome));
-  if (record.contributions) body.append(el("h3", "", "Officer contributions"), el("p", "gov-copy", record.contributions));
   if (record.returnReason) body.append(el("p", "gov-muted", "Review note · " + record.returnReason));
   if (record.pdf || record.attachmentName) body.append(attachment(record));
   if (actions) body.append(actions(panel));
@@ -48,7 +47,7 @@ export function editRecord(kind, state, record, refresh) {
     eventOptions.push([existingSource, draft.related || draft.title]);
   const source = field(kind === "council" ? "Completed event or program" : "Related event or program", "event",
     { required: kind === "council", value: existingSource, options: choices("Choose an activity", eventOptions) });
-  const proof = field(kind === "document" ? "Official PDF" : "Supporting PDF (private)", "upload", {
+  const proof = field(kind === "document" ? "Official PDF" : kind === "council" ? "Supporting PDF (optional and private)" : "Supporting PDF (private)", "upload", {
     type: "file", required: kind === "document" && !draft.attachmentName,
   });
   proof.querySelector("input").accept = "application/pdf,.pdf";
@@ -75,17 +74,16 @@ export function editRecord(kind, state, record, refresh) {
     ...(kind !== "council" ? [field(kind === "officer" ? "Individual contribution" : "Description for publication", "description",
       { type: "textarea", max: 2500, required: true, value: draft.publicDescription })] : []),
     ...(kind !== "document" ? [field("Actual outcome", "outcome", { type: "textarea", max: 2500, required: true, value: draft.outcome })] : []),
-    ...(kind === "council" ? [field("Officers involved and contributions", "contributions",
-      { type: "textarea", max: 2500, value: draft.contributions })] : []),
     proof, empty(draft.attachmentName ? "Current file · " + draft.attachmentName :
       kind === "officer" ? "Choose at most one reference. Contributions without system evidence need a supporting PDF. Limit 512 KB." : "PDF limit · 512 KB"),
   ];
   const operationId = crypto.randomUUID();
-  formDialog((editing ? "Edit · " : "Create · ") + RECORD_LABELS[kind], fields, "Save draft", async form => {
+  const form = formDialog((editing ? "Edit · " : "Create · ") + RECORD_LABELS[kind], fields, "Save draft", async form => {
     const { upload, event, related, ...fields } = Object.fromEntries(form);
     const [source, id] = (event || related || "").split("/");
     await act("recordSave", { ...fields, id: draft.id, kind, operationId,
       event: id && source !== "meeting" ? { id, source } : null, meetingId: source === "meeting" ? id : "",
       attachment: await encodePdf(upload) });
   }, refresh);
+  if (kind === "council") form.classList.add("gov-council-form");
 }

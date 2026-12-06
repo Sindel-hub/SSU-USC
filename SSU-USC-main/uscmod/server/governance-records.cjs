@@ -55,7 +55,7 @@ function publicRecord(record) {
     id: record.id, kind: record.kind, title: record.title, date: record.date, term: record.term,
     category: record.category || "", reference: record.reference || "", description: record.publicDescription || "",
     outcome: record.outcome || "", publicationDateMs: record.publishedAtMs,
-    ...(record.kind === "council" ? { activity: record.activity, contributions: record.contributions || "" } : {}),
+    ...(record.kind === "council" ? { activity: record.activity } : {}),
     ...(record.kind === "officer" ? { officerName: record.ownerName, officerPosition: record.ownerPosition } : {}),
     ...(record.kind === "document" ? { pdf: Boolean(record.attachmentName), related: record.related || null } : {}),
   };
@@ -173,7 +173,6 @@ function recordMutations({ db, clock }, { ref, get, personalReview, audit }, { R
       publicDescription: kind === "council"
         ? String(related.description || "").slice(0, 2500) : text(data.description, "description for disclosure", 2500),
       outcome: kind === "document" ? "" : text(data.outcome, "actual outcome", 2500),
-      contributions: kind === "council" ? text(data.contributions, "officers involved and contributions", 2500, true) : "",
       event: related ? { id: related.id, source: related.source } : null,
       meetingId: meeting?.id || null, related: meeting?.title || related?.title || "",
       historyId: contribution?.module === "Officer Attendance" ? "" : contribution?.id || "",

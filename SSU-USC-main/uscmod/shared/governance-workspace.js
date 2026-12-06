@@ -1,10 +1,10 @@
 import { moduleLoaded } from "./module-loading.js";
-import "./governance-ui.js?v=private-publication-1";
+import "./governance-ui.js?v=council-form-1";
 import { ABSENT, ATTENDED, attendanceTotals, isFinalized, MEETING_TYPES, PENDING, ROLES } from "./governance-model.mjs";
 import { act, button, choices, dateAndTerm, dateLabel, dialog, el, empty, field, formDialog, labelStatus, listItem,
   metric, mutate, options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
 import { attendanceRate, monthLabel, monthlyReports, publishedAttendanceHistory } from "./governance-attendance-ui.js?v=private-publication-1";
-import { editRecord, recordDetails } from "./governance-record-ui.js";
+import { editRecord, recordDetails } from "./governance-record-ui.js?v=council-form-1";
 
 function createMeeting(refresh) {
   const operationId = crypto.randomUUID();
