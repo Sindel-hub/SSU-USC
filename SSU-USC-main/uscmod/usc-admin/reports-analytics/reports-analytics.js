@@ -86,9 +86,9 @@ function initialize() {
     if (catalogRequest) return catalogRequest;
     activityList.replaceChildren(element("p", "Loading completed activities…"));
     catalogRequest = call({ action: "activityCatalog" }).then(({ rows }) => {
-      activities = rows;
+      activities = rows.filter(row => row.conducted === true);
       fillActivities();
-      const items = rows.filter(row => row.conducted).map(row => {
+      const items = activities.map(row => {
         const item = element("label", null, "reports-activity-choice");
         const check = document.createElement("input");
         check.type = "checkbox";
