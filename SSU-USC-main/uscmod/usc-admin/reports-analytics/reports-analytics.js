@@ -10,7 +10,6 @@ const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "num
 const cutoffDate = new Intl.DateTimeFormat("en-PH", { dateStyle: "medium", timeStyle: "short", timeZone: zone });
 const reportPeriod = (start, end) => periodDates.formatRange(new Date(start), new Date(end - 1));
 const statuses = { Preliminary: "Preliminary report", Finalized: "Finalized report", Revised: "Revised report", "Revision Required": "Revision required" };
-const formats = { pdf: "Narrative PDF", excel: "Detailed Excel", both: "PDF and Excel" };
 const sources = { events: "Event", programs: "Program" };
 
 function renderContext(target, reportStatus) {
@@ -42,8 +41,8 @@ function initialize() {
   sectionPicker.replaceChildren(...[...sections].map(([key, node]) => new Option(node.textContent, key)));
   const apply = form.querySelector("button[type=submit]");
   const councilPeriod = controls.councilPeriod;
-  const format = $("reportFormat");
-  const generate = $("reportGenerate"), finalize = $("reportFinalize"), reason = $("reportReason");
+  const exportButtons = [...generator.querySelectorAll("[data-report-export]")];
+  const reason = $("reportReason");
   const historyTarget = $("reportHistory");
   let tab = "general", analytics, pending, ticket = 0;
   let preview, appliedFilters, saving = false, previewTicket = 0, historyTicket = 0;
@@ -131,17 +130,15 @@ function initialize() {
 
   function setActions() {
     const revision = preview?.reportStatus === "Revision Required";
-    finalize.disabled = saving || !preview?.canFinalize;
-    if (!preview?.canFinalize) finalize.checked = false;
-    $("reportReasonLabel").hidden = !revision || !finalize.checked;
-    generate.textContent = finalize.checked ? "Finalize and download " + formats[format.value] : "Download " + formats[format.value];
-    generate.disabled = saving || !preview?.canSave || (revision && (!finalize.checked || !reason.value.trim()));
-    $("reportExportStatus").textContent = !preview ? "Preview your selection to enable available exports."
-      : !preview.canSave ? "Your current reporting scope does not allow exporting this selection."
-      : revision ? "Finalize a revision with a reason before replacing the saved report."
-      : !preview.canFinalize && preview.report.filters.period === "monthly" && preview.report.cutoff < preview.report.end ? "This period is open. You can still download the current figures."
-      : !preview.canFinalize ? "Finalization requires verified records and an authorized role."
-      : "";
+    const ready = preview?.canFinalize === true;
+    $("reportReasonLabel").hidden = !revision || !ready;
+    reason.disabled = saving;
+    for (const control of exportButtons) {
+      control.disabled = saving || !ready || (revision && !reason.value.trim());
+    }
+    const status = !preview ? "" : ready ? "Report Ready for Export"
+      : preview.exportIssues?.join(" ") || "This report could not be validated for export.";
+    message(status, Boolean(preview && !ready), $("reportExportStatus"));
   }
 
   function busy(value) {
@@ -275,7 +272,6 @@ function initialize() {
   function resetPreview() {
     previewTicket++;
     preview = appliedFilters = null;
-    finalize.checked = false;
     reason.value = "";
     $("reportGeneration").hidden = true;
     $("reportPreviewContext").replaceChildren();
@@ -328,7 +324,6 @@ function initialize() {
 
   options.onsubmit = event => { event.preventDefault(); void refreshPreview(); };
   options.onchange = event => {
-    if (event.target === format) return;
     if (event.target.name === "activities") {
       if (selectedActivities().length > 20) {
         event.target.checked = false;
@@ -367,16 +362,16 @@ function initialize() {
     void history();
   };
 
-  generate.onclick = async () => {
-    const fileFormat = format.value;
-    const doFinalize = finalize.checked;
+  async function exportReport(event) {
+    if (saving || !preview?.canFinalize) return;
+    const fileFormat = event.currentTarget.dataset.reportExport;
     saving = true;
     for (const control of options.elements) control.disabled = true;
     setActions();
-    message(doFinalize ? "Finalizing report…" : "Preparing report download…", false, previewStatus);
+    message("Preparing report download…", false, previewStatus);
     try {
       const reply = await call({ action: "save", filters: appliedFilters, signature: preview.signature,
-        finalize: doFinalize, reason: reason.value });
+        finalize: true, reason: reason.value });
       await download(reply.id, fileFormat);
       saving = false;
       for (const control of options.elements) control.disabled = false;
@@ -388,8 +383,9 @@ function initialize() {
       for (const control of options.elements) control.disabled = false;
       setActions();
     }
-  };
-  finalize.onchange = format.onchange = reason.oninput = setActions;
+  }
+  for (const control of exportButtons) control.onclick = exportReport;
+  reason.oninput = setActions;
   const autoRefresh = () => {
     if (tab === "general" && !document.hidden) void refresh({ quiet: Boolean(analytics) });
   };

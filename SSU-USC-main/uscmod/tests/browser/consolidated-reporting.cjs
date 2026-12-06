@@ -135,12 +135,17 @@ const server = http.createServer(async (req, res) => {
           return res.end(JSON.stringify({ error: { message: "Fixture preview failed" } }));
         }
         result = { ...payload(data.filters), signature: "synthetic-" + extraAnnouncement, canSave: true,
-          canFinalize: data.filters.month !== "2026-10" && !failureHistory, reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
+          canFinalize: data.filters.month !== "2026-10" && !failureHistory,
+          exportIssues: failureHistory ? ["Complaint histories are incomplete."] : [], reportStatus: revision ? "Revision Required" : archive[0]?.status || "Preliminary" };
       } else if (data.action === "save") {
         saved = data;
-        revision = false;
-        archive = [{ id: "snapshot", ...metadata }, ...archive];
-        result = { id: "snapshot", metadata };
+        if (archive.length && !revision) {
+          result = { id: archive[0].id, unchanged: true };
+        } else {
+          revision = false;
+          archive = [{ id: "snapshot-" + metadata.version, ...metadata }, ...archive];
+          result = { id: archive[0].id, metadata };
+        }
       } else if (data.action === "activityCatalog") result = { rows: [
         ...samples.map(row => ({ ...row, conducted: true })),
         { ...samples[0], id: "long-title", title: "Student Leadership, Community Service, and Volunteer Development Workshop for Campus Organizations", conducted: true },
@@ -394,6 +399,7 @@ async function run() {
     await month.fill("2026-11");
     await previewButton.click();
     await previewReady();
+    await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
     assert.equal(appliedFilters.type, "council");
     assert.equal(appliedFilters.period, "monthly");
     await closeGenerator();
@@ -426,6 +432,7 @@ async function run() {
     await page.setViewportSize({ width: 1440, height: 920 });
     await previewButton.click();
     await previewReady();
+    await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
     assert.equal(appliedFilters.period, "activities");
     assert.deepEqual(appliedFilters.activities.split(",").sort(), ["events/synthetic-event", "programs/synthetic-program"]);
     await closeGenerator();
@@ -435,6 +442,7 @@ async function run() {
     assert(!await generator.locator("#reportActivitySelection").isVisible());
     await previewButton.click();
     await previewReady();
+    await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
     assert.equal(appliedFilters.period, "overall");
     await closeGenerator();
     await open("General Analytics", "Key performance indicators");
@@ -444,7 +452,8 @@ async function run() {
     failureHistory = true;
     await previewButton.click();
     await previewReady();
-    assert(await generator.getByLabel("Finalize reconciled report").isDisabled());
+    await generator.getByText("Complaint histories are incomplete.", { exact: true }).waitFor();
+    for (const control of await generator.locator("[data-report-export]").all()) assert(await control.isDisabled());
     await page.getByText("Status distribution is unavailable for this cutoff.").waitFor();
     const cutoffTotal = page.getByText("Total complaints at cutoff", { exact: true }).locator("..");
     assert.match(await cutoffTotal.innerText(), /14/);
@@ -455,12 +464,13 @@ async function run() {
     await previewReady();
     assert.equal(appliedFilters.month, "2026-11");
     assert(!await page.getByLabel("Revision reason").isVisible());
-    await capture("generation");
-    await generator.getByLabel("File format").selectOption("both");
-    await page.getByLabel("Finalize reconciled report").check();
+    await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
+    for (const control of await generator.locator("[data-report-export]").all()) assert(await control.isEnabled());
+    await generator.locator("#reportGeneration").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR || "/tmp", "report-export-review.png") });
     const received = [];
     page.on("download", download => received.push(download));
-    await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).click();
+    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
     await page.getByText("Report downloaded.", { exact: true }).waitFor();
     assert(saved.finalize);
     for (let i = 0; i < 30 && received.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 100));
@@ -468,13 +478,19 @@ async function run() {
     const files = await Promise.all(received.map(async download => (await readFile(await download.path())).subarray(0, 5).toString()));
     assert(files.some(value => value.startsWith("%PDF-")));
     assert(files.some(value => value.startsWith("PK")));
+    for (const [button, signature] of [["Download PDF", "%PDF-"], ["Download Excel", "PK"]]) {
+      const downloaded = page.waitForEvent("download");
+      await generator.getByRole("button", { name: button, exact: true }).click();
+      assert((await readFile(await (await downloaded).path())).subarray(0, signature.length).toString() === signature);
+      await generator.getByText("Report downloaded.", { exact: true }).waitFor();
+      assert.equal(archive.length, 1);
+    }
     revision = true;
     await page.getByRole("button", { name: "Preview report" }).click();
     await page.getByText("Revision required", { exact: true }).waitFor();
-    await page.getByLabel("Finalize reconciled report").check();
-    assert(await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).isDisabled());
+    assert(await page.getByRole("button", { name: "Download PDF and Excel" }).isDisabled());
     await page.getByLabel("Revision reason").fill("Late approval");
-    await page.getByRole("button", { name: "Finalize and download PDF and Excel" }).click();
+    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
     await generator.getByText("Report downloaded.", { exact: true }).waitFor();
     await closeGenerator();
     const history = page.locator("#reportArchive");
