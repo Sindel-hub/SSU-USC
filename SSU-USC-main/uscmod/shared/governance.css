@@ -181,7 +181,6 @@ body.officer-app-shell .gov-form .gov-check input:focus-visible {
 .gov-workspace .gov-workspace-card h3 { font-size: 1rem; }
 .gov-workspace .gov-workspace-list .gov-row { border: 0; background: #f6faff; border-radius: 7px; padding: 8px 10px; }
 .gov-workspace .gov-button { min-height: 32px; padding: 5px 9px; }
-.gov-workspace .gov-filter { grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr)); }
 .gov-workspace .gov-table :is(th, td) { padding: 7px 6px; white-space: normal; overflow-wrap: anywhere; }
 .gov-workspace .gov-table th { font-weight: 600; }
 .gov-workspace .gov-compact-attendance .gov-table { min-width: 0 !important; }
