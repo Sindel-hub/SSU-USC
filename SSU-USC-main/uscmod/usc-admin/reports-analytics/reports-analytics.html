@@ -15,7 +15,7 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
 <link rel="stylesheet" href="../../shared/profile-manager.css" />
 <link rel="stylesheet" href="../../dashboard/css/student-pages.css?v=student-layout-2" />
-<link rel="stylesheet" href="reports-analytics.css?v=chart-polish" />
+<link rel="stylesheet" href="reports-analytics.css?v=integrated-reports" />
   <script src="../../shared/app-config.js"></script>
   <script type="module" src="../../shared/auth-guard.js?v=rbac7"></script>
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet" />
@@ -151,33 +151,23 @@
     <button type="button" data-tab="participation">Events/Programs &amp; Participation</button>
     <button type="button" data-tab="complaints">Complaints &amp; Feedback</button>
     <button type="button" data-tab="council">Student Council Activities</button>
-    <button type="button" data-tab="generate">Report Generation</button>
   </nav>
   <label class="reports-section-picker" hidden>
     <span>Report view</span>
     <select id="reportSection"></select>
   </label>
+  <div class="reports-record-actions reports-report-actions" id="reportActions" hidden>
+    <button type="button" id="openReportHistory" aria-haspopup="dialog">Report History</button>
+    <button type="button" id="openReportGenerator" class="reports-primary" aria-haspopup="dialog">Generate Report</button>
+  </div>
   <form id="reportFilters" class="reports-filter-panel" hidden>
     <div class="reports-filters">
-    <label data-show="generate" hidden>Report type<select name="type">
-      <option value="general">General Consolidated Report</option>
-      <option value="participation">Events/Programs &amp; Participation</option>
-      <option value="complaints">Complaints &amp; Feedback</option>
-      <option value="council">Student Council Activities</option>
-    </select></label>
     <fieldset id="reportCouncilPeriod" class="reports-options" hidden>
       <legend>Reporting period</legend>
       <label><input type="radio" name="councilPeriod" value="overall" checked><span>Overall</span></label>
       <label><input type="radio" name="councilPeriod" value="monthly"><span>Monthly</span></label>
     </fieldset>
     <label id="reportMonth" hidden>Month<input name="month" type="month"></label>
-    <label id="reportActivitySelection" hidden>Completed activities
-      <select name="activities" multiple size="5" aria-describedby="reportActivityHelp"></select>
-      <small id="reportActivityHelp">Select up to 20 activities.</small>
-    </label>
-    <label data-show="generate" hidden>File format<select id="reportFormat">
-      <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
-    </select></label>
     <fieldset data-show="participation" class="reports-options" hidden>
       <legend>Activity type</legend>
       <label><input type="radio" name="source" value="" checked><span>All Activities</span></label>
@@ -190,12 +180,30 @@
     <label data-show="participation" hidden>Year level<select name="yearLevel"><option value="">All years</option></select></label>
     <select name="section" hidden aria-label="Selected section"><option value="">All sections</option></select>
     <label data-show="complaints" hidden>Complaint status<select name="complaintStatus"><option value="">All statuses</option></select></label>
-    <button type="submit" class="reports-primary">Preview report</button>
+    <button type="submit" class="reports-primary">Apply filters</button>
     </div>
   </form>
   <p id="reportsStatus" role="status" aria-live="polite">Loading report…</p>
-  <div id="reportContext"></div>
   <div id="reportsContent" aria-busy="true"></div>
+  <dialog id="reportGenerator" class="reports-record-dialog" aria-labelledby="report-generator-title">
+    <header class="reports-dialog-header">
+      <h2 id="report-generator-title">Generate report</h2>
+      <form method="dialog"><button aria-label="Close report generator">Close</button></form>
+    </header>
+    <form id="reportOptions" class="reports-filters">
+      <label id="reportGenerateMonth" hidden>Month<input name="month" type="month"></label>
+    <label id="reportActivitySelection" hidden>Completed activities
+      <select name="activities" multiple size="5" aria-describedby="reportActivityHelp"></select>
+      <small id="reportActivityHelp">Select up to 20 activities.</small>
+    </label>
+    <label>File format<select id="reportFormat">
+      <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
+    </select></label>
+      <button type="submit" class="reports-primary">Preview report</button>
+    </form>
+    <p id="reportPreviewStatus" role="status" aria-live="polite"></p>
+    <div id="reportPreviewContext"></div>
+    <div id="reportPreview" aria-busy="false"></div>
   <section id="reportGeneration" class="reports-panel reports-export" aria-labelledby="report-generation-title" hidden>
     <header class="reports-panel-head">
       <h2 id="report-generation-title">Export report</h2>
@@ -207,10 +215,20 @@
       <button type="button" class="reports-primary" id="reportGenerate" disabled>Download Narrative PDF</button>
     </div>
   </section>
-  <section id="reportArchive" class="reports-panel" aria-labelledby="report-history-title" hidden>
-    <header class="reports-panel-head"><h2 id="report-history-title">Report history</h2></header>
+  </dialog>
+  <dialog id="reportArchive" class="reports-record-dialog" aria-labelledby="report-history-title">
+    <header class="reports-dialog-header">
+      <h2 id="report-history-title">Report history</h2>
+      <form method="dialog"><button aria-label="Close report history">Close</button></form>
+    </header>
+    <div class="reports-filters">
+      <label>File format<select id="historyFormat">
+        <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
+      </select></label>
+    </div>
+    <p id="reportHistoryStatus" role="status" aria-live="polite"></p>
     <div id="reportHistory"></div>
-  </section>
+  </dialog>
 </section>
 </main>
 </div>
@@ -220,6 +238,6 @@
 <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2"></script>
 <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
-<script type="module" src="reports-analytics.js?v=complaint-cutoff"></script>
+<script type="module" src="reports-analytics.js?v=integrated-reports"></script>
 </body>
 </html>

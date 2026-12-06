@@ -132,19 +132,20 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
   const caption = element("span", center);
   ring.append(number, caption);
   const legend = element("ul", null, "reports-donut-legend");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 100 100");
+  svg.setAttribute("aria-hidden", "true");
+  svg.classList.add("reports-donut-slices");
   let edge = 0;
-  const stops = [], segments = [], controls = [];
-  let selected, floatAnimation;
+  const segments = [], controls = [];
+  let selected;
   const pick = entry => {
     selected = selected === entry ? null : entry;
     number.textContent = count(selected?.value ?? total);
     caption.textContent = selected?.label ?? center;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      floatAnimation?.cancel();
-      floatAnimation = ring.animate(
-        [{ translate: "0 0" }, { translate: "0 -8px" }, { translate: "0 0" }],
-        { duration: 460, easing: "ease-in-out" },
-      );
+    for (const segment of segments) {
+      segment.slice.classList.toggle("is-selected", segment.entry === selected);
+      segment.slice.classList.toggle("is-faded", Boolean(selected && segment.entry !== selected));
     }
     for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
   };
@@ -152,8 +153,17 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
     const color = entry.color || colors[index % colors.length];
     const share = total ? entry.value / total * 100 : 0;
     if (share > 0) {
-      stops.push(color + " " + edge + "% " + (edge + share) + "%");
-      segments.push({ end: edge + share, entry });
+      const slice = document.createElementNS(svg.namespaceURI, "circle");
+      for (const [key, value] of Object.entries({
+        cx: 50, cy: 50, r: 41.5, pathLength: 100, fill: "none",
+        stroke: color, "stroke-width": 17, "stroke-dasharray": `${share} ${100 - share}`,
+        "stroke-dashoffset": -edge, transform: "rotate(-90 50 50)",
+      })) slice.setAttribute(key, value);
+      const angle = (edge + share / 2) / 100 * 2 * Math.PI;
+      slice.style.setProperty("--slice-offset", `${4 * Math.sin(angle)}px ${-4 * Math.cos(angle)}px`);
+      slice.addEventListener("click", () => pick(entry));
+      svg.append(slice);
+      segments.push({ entry, slice });
       edge += share;
     }
     const li = element("li");
@@ -173,19 +183,9 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
     li.append(detail);
     legend.append(li);
   }
-  if (stops.length) ring.style.background = "conic-gradient(" + stops.join(", ") + ")";
   if (total) {
     ring.classList.add("reports-interactive-donut");
-    ring.addEventListener("click", event => {
-      const bounds = ring.getBoundingClientRect();
-      const x = event.clientX - bounds.left - bounds.width / 2;
-      const y = event.clientY - bounds.top - bounds.height / 2;
-      const radius = Math.hypot(x, y) / (bounds.width / 2);
-      if (radius < .66 || radius > 1) return;
-      const angle = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * 100;
-      const segment = segments.find(item => angle < item.end) || segments.at(-1);
-      if (segment) pick(segment.entry);
-    });
+    ring.prepend(svg);
   }
   wrap.append(ring, legend);
   node.append(wrap);

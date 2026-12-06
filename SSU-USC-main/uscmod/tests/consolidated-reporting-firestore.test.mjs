@@ -329,6 +329,25 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(replacement.report.council.totals.council, 2);
     const historyRows = (await httpRequest(presidentAccount, { action:"history" }, 200)).rows;
     assert.deepEqual(historyRows.filter(row => row.key === saved.metadata.key).map(row => row.version), [2, 1]);
+    const versions = db.collection("reporting_consolidated").doc(president).collection("versions");
+    const archivedVersion = (await versions.doc(saved.id).get()).data();
+    const unrelated = db.batch();
+    for (let i = 0; i < 51; i++) {
+      unrelated.set(versions.doc("newer-council-" + i), {
+        scopeHash: archivedVersion.scopeHash,
+        generatedAt: clock() + i + 1,
+        metadata: { type: "council", generatedAt: clock() + i + 1, version: 1 },
+      });
+    }
+    await unrelated.commit();
+    const generalHistory = (await httpRequest(presidentAccount, { action:"history", type:"general" }, 200)).rows;
+    assert(generalHistory.every(row => row.type === "general"));
+    assert.deepEqual(generalHistory.filter(row => row.key === saved.metadata.key).map(row => row.version), [2, 1]);
+    const councilHistory = (await httpRequest(presidentAccount, { action:"history", type:"council" }, 200)).rows;
+    assert.equal(councilHistory.length, 50);
+    assert(councilHistory.every(row => row.type === "council"));
+    await httpRequest(presidentAccount, { action:"history", type:"unsupported" }, 400);
+
 
     const require = createRequire(import.meta.url);
     const PDF = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.js");

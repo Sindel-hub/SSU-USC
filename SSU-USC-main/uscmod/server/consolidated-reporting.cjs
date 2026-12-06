@@ -95,11 +95,21 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (action === "capabilities") return { canExport, canFinalize: Boolean(president && canExport && (admin || assignment)) };
     if (action === "history") {
       if (!canExport) fail("permission-denied", "Report history is not available.");
-      const historyPage = await reports.orderBy("generatedAt", "desc").limit(50).get();
-      return { rows: historyPage.docs.flatMap(row => {
-        const saved = row.data();
-        return saved.scopeHash === scopeHash ? [{ id: row.id, ...saved.metadata }] : [];
-      }).sort((a, b) => b.generatedAt - a.generatedAt || b.version - a.version) };
+      if (data.type !== undefined && !model.REPORT_TYPES.includes(data.type)) fail("invalid-argument", "Invalid report type.");
+      const ordered = reports.orderBy("generatedAt", "desc");
+      const rows = [];
+      let cursor;
+      do {
+        const page = await (cursor ? ordered.startAfter(cursor) : ordered).limit(50).get();
+        for (const row of page.docs) {
+          const saved = row.data();
+          if (saved.scopeHash === scopeHash && (!data.type || saved.metadata.type === data.type)) {
+            rows.push({ id: row.id, ...saved.metadata });
+          }
+        }
+        cursor = data.type && page.docs.length === 50 ? page.docs.at(-1) : null;
+      } while (cursor && rows.length < 50);
+      return { rows: rows.sort((a, b) => b.generatedAt - a.generatedAt || b.version - a.version).slice(0, 50) };
     }
     if (action === "download") {
       if (!canExport || !knownId(data.id)) fail("permission-denied", "Report download is not available.");
