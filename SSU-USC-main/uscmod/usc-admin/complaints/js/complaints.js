@@ -10,7 +10,7 @@ import { hostedManagementCall } from '../../../shared/hosted-management-client.j
 import { suggestedComplaintOffice } from "../../../shared/complaint-categories.js";
 import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, UNKNOWN_COMPLAINT_DEPARTMENT, complaintTimestamp } from "../../../shared/reporting-model.mjs";
 import { departmentName, sortComplaints } from "./complaint-inbox-model.mjs";
-import { db } from "../../../firebase/firebase-config.js";
+import { auth, db } from "../../../firebase/firebase-config.js";
 import { callSecure } from "../../../shared/security-client.js?v=feedback-proof-1";
 import { appendComplaintFeedbackPhoto, complaintAttachmentMeta, downloadBlob, isImageAttachment, loadComplaintAttachmentBlob, prepareComplaintFeedbackPhoto } from "../../../shared/complaint-attachments.js?v=feedback-proof-1";
 import {
@@ -100,6 +100,16 @@ const feedbackMessage = document.getElementById("caseFeedbackMessage");
 const updateStatusBtn = document.getElementById("updateStatusBtn");
 const sendReplyBtn = document.getElementById("sendReplyBtn");
 const deleteComplaintBtn = document.getElementById("deleteComplaintBtn");
+const complaintRetentionNote = document.getElementById("complaintRetentionNote");
+let complaintOperator;
+const operator = auth.currentUser;
+if (operator) {
+  void getDoc(doc(db, "users", operator.uid)).then(snapshot => {
+    if (auth.currentUser?.uid !== operator.uid) return;
+    complaintOperator = snapshot.data();
+    renderDeleteAction(getSelectedComplaint());
+  }).catch(error => console.warn("Could not check complaint retention.", error));
+}
 const timelineSteps = Array.from(document.querySelectorAll(".timeline-step"));
 const loadOlderComplaintsBtn = document.getElementById("loadOlderComplaints");
 const complaintInboxScope = document.getElementById("complaintInboxScope");
@@ -563,14 +573,23 @@ async function renderComplaintAttribution(selected) {
   }
 }
 
+function renderDeleteAction(selected) {
+  const retained = Boolean(complaintOperator?.officerAssignmentId);
+  if (complaintRetentionNote) complaintRetentionNote.hidden = !selected || !retained;
+  if (!deleteComplaintBtn) return;
+  const status = safeText(selected?.status);
+  deleteComplaintBtn.hidden = !complaintOperator || retained || !["Resolved", "Closed"].includes(status);
+  deleteComplaintBtn.textContent = status === "Closed" ? "Delete Closed Case" : "Delete Resolved Case";
+}
+
 function renderDetails() {
   const selected = getSelectedComplaint();
   void renderComplaintAttribution(selected);
+  renderDeleteAction(selected);
 
   if (!selected) {
     if (emptyState) emptyState.style.display = "block";
     if (detailPanel) detailPanel.style.display = "none";
-    if (deleteComplaintBtn) deleteComplaintBtn.hidden = true;
     updateStatusFlow("Submitted");
     return;
   }
@@ -595,11 +614,6 @@ function renderDetails() {
   renderThread(selected);
   updateStatusFlow(selected.status);
 
-  if (deleteComplaintBtn) {
-    const deletable = ["Resolved", "Closed"].includes(safeText(selected.status));
-    deleteComplaintBtn.hidden = !deletable;
-    deleteComplaintBtn.textContent = safeText(selected.status) === "Closed" ? "Delete Closed Case" : "Delete Resolved Case";
-  }
 }
 
 const complaintsQuery = query(
@@ -744,7 +758,7 @@ if (updateStatusBtn) {
 if (deleteComplaintBtn) {
   deleteComplaintBtn.addEventListener("click", async () => {
     const selected = getSelectedComplaint();
-    if (!selected) return;
+    if (!selected || !complaintOperator || complaintOperator.officerAssignmentId) return;
 
     const status = safeText(selected.status, "Submitted");
     if (!["Resolved", "Closed"].includes(status)) {

@@ -142,7 +142,11 @@ const server = http.createServer(async (req, res) => {
         revision = false;
         archive = [{ id: "snapshot", ...metadata }, ...archive];
         result = { id: "snapshot", metadata };
-      } else if (data.action === "activityCatalog") result = { rows: samples.map(row => ({...row, conducted: true})) };
+      } else if (data.action === "activityCatalog") result = { rows: [
+        ...samples.map(row => ({ ...row, conducted: true })),
+        { ...samples[0], id: "long-title", title: "Student Leadership, Community Service, and Volunteer Development Workshop for Campus Organizations", conducted: true },
+        { ...samples[0], id: "scheduled", title: "Upcoming workshop", conducted: false },
+      ] };
       else if (data.action === "download") result = { report: payload({ type: "general" }).report, metadata };
       else if (data.action === "capabilities") result = { canExport: true };
       else result = { rows: archive.filter(row => row.type === data.type) };
@@ -394,16 +398,39 @@ async function run() {
     await open("Events/Programs & Participation", "Participation indicators");
     await launch();
     assert(!await month.isVisible());
-    await generator.getByLabel("Completed activities").selectOption(["programs/synthetic-program", "events/synthetic-event"]);
+    const checklist = generator.getByRole("group", { name: "Completed activities" });
+    await checklist.getByText("0 of 20 selected").waitFor();
+    await previewButton.click();
+    await generator.getByText("Select between one and twenty completed activities.").waitFor();
+    await checklist.getByRole("checkbox", { name: /Student wellness seminar/ }).check();
+    await checklist.getByRole("checkbox", { name: /Peer mentoring sessions/ }).check();
+    await checklist.getByText("2 of 20 selected").waitFor();
+    assert.equal(await checklist.getByRole("checkbox", { name: /Upcoming workshop/ }).count(), 0);
+    await capture("activity-checklist");
+    await page.setViewportSize({ width: 390, height: 920 });
+    const longTitle = checklist.getByText(/Student Leadership, Community Service/);
+    const titleLayout = await longTitle.evaluate(title => ({
+      width: title.clientWidth, content: title.scrollWidth, height: title.offsetHeight,
+    }));
+    assert(titleLayout.content <= titleLayout.width + 1 && titleLayout.height > 24);
+    assert(await checklist.getByText("2 of 20 selected").isVisible());
+    const rowLayout = await checklist.locator(".reports-activity-choice").first().evaluate(row => {
+      const check = row.querySelector("input").getBoundingClientRect();
+      const detail = row.querySelector(".reports-activity-detail").getBoundingClientRect();
+      return { checkWidth: check.width, checkRight: check.right, textLeft: detail.left };
+    });
+    assert(rowLayout.checkWidth <= 20 && rowLayout.checkRight < rowLayout.textLeft);
+    await capture("activity-checklist-mobile");
+    await page.setViewportSize({ width: 1440, height: 920 });
     await previewButton.click();
     await previewReady();
     assert.equal(appliedFilters.period, "activities");
-    assert(appliedFilters.activities.includes("programs/synthetic-program"));
+    assert.deepEqual(appliedFilters.activities.split(",").sort(), ["events/synthetic-event", "programs/synthetic-program"]);
     await closeGenerator();
     await open("Complaints & Feedback", "Complaint indicators");
     await launch();
     assert(!await month.isVisible());
-    assert(!await generator.getByLabel("Completed activities").isVisible());
+    assert(!await generator.locator("#reportActivitySelection").isVisible());
     await previewButton.click();
     await previewReady();
     assert.equal(appliedFilters.period, "overall");

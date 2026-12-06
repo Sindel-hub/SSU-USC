@@ -29,6 +29,11 @@ function initialize() {
   const status = $("reportsStatus");
   const generator = $("reportGenerator"), archive = $("reportArchive");
   const options = $("reportOptions"), previewContent = $("reportPreview");
+  const activityList = $("reportActivityList");
+  const selectedActivities = () => [...activityList.querySelectorAll("input:checked")];
+  const updateActivityCount = () => {
+    $("reportActivityHelp").textContent = selectedActivities().length + " of 20 selected";
+  };
   const previewStatus = $("reportPreviewStatus"), historyStatus = $("reportHistoryStatus");
   const previewButton = options.querySelector("button[type=submit]");
   const tabs = document.querySelector(".reports-tabs");
@@ -79,14 +84,30 @@ function initialize() {
 
   async function loadActivityCatalog() {
     if (catalogRequest) return catalogRequest;
+    activityList.replaceChildren(element("p", "Loading completed activities…"));
     catalogRequest = call({ action: "activityCatalog" }).then(({ rows }) => {
       activities = rows;
       fillActivities();
-      options.elements.activities.replaceChildren(...rows.filter(row => row.conducted).map(row =>
-        new Option(sources[row.source] + " · " + row.title + " · " + manilaDate(row.date), row.source + "/" + row.id)));
+      const items = rows.filter(row => row.conducted).map(row => {
+        const item = element("label", null, "reports-activity-choice");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.name = "activities";
+        check.value = row.source + "/" + row.id;
+        const detail = element("span", null, "reports-activity-detail");
+        detail.append(
+          element("span", row.title, "reports-activity-title"),
+          element("span", sources[row.source] + " · " + periodDates.format(row.date), "reports-activity-meta"),
+        );
+        item.append(check, detail);
+        return item;
+      });
+      activityList.replaceChildren(...(items.length ? items : [element("p", "No completed activities are available.")]));
+      updateActivityCount();
     }).catch(error => {
       catalogRequest = null;
       const info = "Unable to load activity choices. " + error.message;
+      activityList.replaceChildren(element("p", "Could not load completed activities."));
       if (generator.open) message(info, true, previewStatus);
       else if (tab === "participation") message(info, true);
     });
@@ -272,10 +293,10 @@ function initialize() {
     const filters = { type: tab, period: monthly ? "monthly" : tab === "participation" ? "activities" : "overall" };
     if (monthly) filters.month = options.elements.month.value;
     if (tab === "participation") {
-      const selected = [...options.elements.activities.selectedOptions];
+      const selected = selectedActivities();
       if (!selected.length || selected.length > 20) {
         message("Select between one and twenty completed activities.", true, previewStatus);
-        options.elements.activities.focus();
+        activityList.querySelector("input")?.focus();
         return;
       }
       filters.activities = selected.map(option => option.value).join(",");
@@ -306,7 +327,18 @@ function initialize() {
   }
 
   options.onsubmit = event => { event.preventDefault(); void refreshPreview(); };
-  options.onchange = event => { if (event.target !== format) resetPreview(); };
+  options.onchange = event => {
+    if (event.target === format) return;
+    if (event.target.name === "activities") {
+      if (selectedActivities().length > 20) {
+        event.target.checked = false;
+        message("You can select up to 20 completed activities.", true, previewStatus);
+        return;
+      }
+      updateActivityCount();
+    }
+    resetPreview();
+  };
   generator.onclose = resetPreview;
   generator.oncancel = event => { if (saving) event.preventDefault(); };
   generator.querySelector('form[method="dialog"]').onsubmit = event => { if (saving) event.preventDefault(); };
@@ -318,7 +350,9 @@ function initialize() {
     $("reportGenerateMonth").hidden = !monthly;
     options.elements.month.required = monthly;
     $("reportActivitySelection").hidden = tab !== "participation";
-    for (const option of options.elements.activities.options) option.selected = false;
+    for (const check of selectedActivities()) check.checked = false;
+    updateActivityCount();
+    activityList.scrollTop = 0;
     const previous = new Date(manilaDate(Date.now()).slice(0, 7) + "-01T00:00:00Z");
     previous.setUTCMonth(previous.getUTCMonth() - 1);
     options.elements.month.value = tab === "council" && councilPeriod.value === "monthly"
