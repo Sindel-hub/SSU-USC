@@ -460,6 +460,49 @@ const server = http.createServer(async (req, res) => {
     console.log("Unified officer activities passed mode-specific totals, detail reports, drafts, legacy URLs, search, mobile layout, permissions, history and listener cleanup.");
     return;
   }
+  if (process.argv.includes("--completed-exports")) {
+    const output = "/workspace/review-artifacts/completed-activity-exports";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push("reports.generate");
+    for (const [source, eventId] of [["events", "assembly"], ["programs", "service"]]) {
+      await f.h.participationRegister(f.req("first", { source, eventId }));
+      const activity = f.records.get(source + "/" + eventId);
+      const page = await pageFor("operator", "/usc-admin/" + source + "/" + source + ".html");
+      await page.locator('[data-record-id="' + eventId + '"] [data-open-analytics]').click();
+      const panel = page.locator(".module-analytics-panel:visible");
+      const notice = panel.getByText("Reports are available once the activity is completed and attendance records are finalized.", { exact: true });
+      await notice.waitFor();
+      assert.equal(await panel.locator("[data-export]:disabled").count(), 4);
+      await panel.locator(".ma-records tbody tr").first().waitFor();
+      await panel.locator("footer").screenshot({ path: path.join(output, source + "-locked.png") });
+
+      const registration = f.records.get(source + "/" + eventId + "/registrations/first");
+      activity.timeOutClosesAtMs = registration.attendanceClosesAtMs = f.now - 1;
+      registration.reportUpdatedAtMs = f.now;
+      const refresh = () => page.evaluate(({ source, eventId }) => {
+        window.dispatchEvent(new CustomEvent("usc-attendance-changed", { detail: { source, eventId } }));
+      }, { source, eventId });
+      await refresh();
+      await panel.getByRole("cell", { name: "Absent", exact: true }).waitFor();
+      assert.equal(await panel.locator("[data-export]:disabled").count(), 4);
+      activity.completedAtMs = f.now;
+      const updated = page.waitForResponse(response => response.url().endsWith("/api/management") &&
+        response.request().postDataJSON()?.action === "reportingPage");
+      await refresh();
+      const payload = (await (await updated).json()).data;
+      assert.equal(payload.event.completedAtMs, f.now);
+      await notice.waitFor({ state: "hidden" });
+      assert.equal(await panel.locator("[data-export]:enabled").count(), 4);
+
+      const download = page.waitForEvent("download");
+      await panel.getByRole("button", { name: "Download Overall Report" }).click();
+      assert.match((await download).suggestedFilename(), /\.xlsx$/);
+      await page.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS: Events and Programs preserve records and unlock all four downloads after official completion and finalization.");
+    return;
+  }
   if (process.argv.includes("--absence")) {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
     fs.mkdirSync(output, { recursive: true });
@@ -1188,6 +1231,11 @@ const server = http.createServer(async (req, res) => {
     recordId: "report-case",
     createdAtMs: f.now,
   });
+  const reportActivity = f.records.get("events/" + createdId);
+  Object.assign(reportActivity, { completedAtMs: f.now, timeOutClosesAtMs: f.now - 1 });
+  for (const [key, row] of f.records) {
+    if (key.startsWith("events/" + createdId + "/registrations/")) row.attendanceClosesAtMs = f.now - 1;
+  }
   await officer.goto(base + "/tests/fixtures/reporting-harness.html");
   await officer.evaluate(() =>
     document.documentElement.classList.remove("usc-officer-access-pending"),
@@ -1345,7 +1393,7 @@ const server = http.createServer(async (req, res) => {
     ["College of Industrial Technology","CIT","#16A34A"],
   ];
   for (const [college, abbreviation] of departmentColors.slice(1)) f.records.set("events/assembly/registrations/chart-"+abbreviation, {
-    fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
+    studentUid:"chart-"+abbreviation, fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
   });
   const landscapeImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dceefa"/><text x="40" y="220" fill="#245b91" font-size="32">Synthetic event poster</text></svg>');
   await officer.unroute('**/shared/engagement-analytics.js*');
@@ -1478,6 +1526,20 @@ const server = http.createServer(async (req, res) => {
   await assemblyCard.locator("[data-view-analytics]").click();
   const phaseAnalytics = officer.getByRole("dialog", { name: "Activity data analytics" });
   await phaseAnalytics.locator("[data-department]").waitFor();
+  const exportNotice = "Reports are available once the activity is completed and attendance records are finalized.";
+  await phaseAnalytics.getByText(exportNotice, { exact: true }).waitFor();
+  for (const control of await phaseAnalytics.locator("[data-export]").all()) assert(await control.isDisabled());
+  await phaseAnalytics.locator(".ma-records tbody tr").first().waitFor();
+  const assembly = f.records.get("events/assembly");
+  Object.assign(assembly, { completedAtMs: f.now, timeOutClosesAtMs: f.now - 1 });
+  for (const [key, row] of f.records) {
+    if (key.startsWith("events/assembly/registrations/")) {
+      row.attendanceClosesAtMs = f.now - 1;
+      row.reportUpdatedAtMs = f.now;
+    }
+  }
+  await phaseAnalytics.getByText(exportNotice, { exact: true }).waitFor({ state: "hidden", timeout: 25000 });
+
   await phaseAnalytics.evaluate(async () => {
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
@@ -1547,6 +1609,8 @@ const server = http.createServer(async (req, res) => {
   assert.equal(await serviceCard.locator(".module-analytics-panel,table").count(), 0);
   await serviceCard.locator("[data-view-analytics]").click();
   await phaseAnalytics.locator("[data-department]").waitFor();
+  await phaseAnalytics.getByText(exportNotice, { exact: true }).waitFor();
+  for (const control of await phaseAnalytics.locator("[data-export]").all()) assert(await control.isDisabled());
   assert.ok(!(await phaseAnalytics.innerText()).includes("General Assembly"));
   assert.equal(await officer.getByRole("dialog").count(), 1);
   await phaseAnalytics.getByRole("button", { name: "Back to Detailed Report" }).click();

@@ -840,6 +840,26 @@ function createReportingHandlers({
           )
             fail("permission-denied", "Attendance export permission changed.");
         }
+        if (type.startsWith("attendance")) {
+          const { attendanceExportReady, ATTENDANCE_EXPORT_PENDING } = await import("../shared/module-analytics-model.mjs");
+          const { attendanceRows } = await MODEL();
+          const now = clock();
+          const identityReader = { doc: path => db.doc(path), getAll: (...refs) => Promise.all(refs.map(ref => tx.get(ref))) };
+          for (const item of data.events) {
+            const activityRef = eventRef(item);
+            const event = (await tx.get(activityRef)).data();
+            if (!event || !attendanceExportReady([], event, now)) fail("failed-precondition", ATTENDANCE_EXPORT_PENDING);
+            const registrations = await tx.get(activityRef.collection("registrations").select(
+              "studentUid", "uid", "schemaVersion", "registeredAtMs", "registeredAt",
+              "attendanceClosesAtMs", "timeInAtMs", "timeOutAtMs",
+            ));
+            const identified = await registrationIdentities(identityReader,
+              registrations.docs.map(doc => ({ ...doc.data(), id: doc.id })));
+            if (!attendanceExportReady(attendanceRows(event, [], identified, now, false), event, now)) {
+              fail("failed-precondition", ATTENDANCE_EXPORT_PENDING);
+            }
+          }
+        }
         const prior = await tx.get(ref);
         if (prior.exists && prior.data().requestHash !== requestHash)
           fail(

@@ -1,3 +1,4 @@
+import { classifyEngagement } from "./engagement-report-model.mjs";
 import { ratio } from "./reporting-model.mjs";
 export const YEAR_LABELS = [
   "First Year",
@@ -90,6 +91,12 @@ export function attendanceSummary(rows, event, now) {
     finalized,
   };
 }
+export const ATTENDANCE_EXPORT_PENDING = "Reports are available once the activity is completed and attendance records are finalized.";
+
+export function attendanceExportReady(rows, event, now) {
+  return classifyEngagement(event, now) === "Completed" && attendanceSummary(rows, event, now).finalized;
+}
+
 export function breakdown(rows, key, event, now) {
   const map = new Map();
   for (const r of rows) {

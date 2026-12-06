@@ -1,7 +1,7 @@
 import { revealActivityComposer } from "../../shared/js/activity-composer.js";
 import { mountActivityCardActions } from "../../shared/js/activity-card-actions.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
-import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=centered-title-1";
+import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=completed-exports";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=combined-activities-1";

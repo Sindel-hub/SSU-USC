@@ -7,6 +7,8 @@ import { attendanceRows, percentage } from "./reporting-model.mjs";
 import {
   scopeRows,
   attendanceSummary,
+  attendanceExportReady,
+  ATTENDANCE_EXPORT_PENDING,
   breakdown,
   yearBreakdown,
   selectScope,
@@ -40,7 +42,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     const link = document.createElement("link");
     link.dataset.moduleAnalytics = "";
     link.rel = "stylesheet";
-    link.href = new URL("./module-analytics.css?v=activity-records-1", import.meta.url);
+    link.href = new URL("./module-analytics.css?v=completed-exports", import.meta.url);
     document.head.append(link);
   }
   let chartScope = {},
@@ -290,6 +292,8 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     return groups.map((group) => `<button type="button" class="ma-section-bar" data-section="${esc(group.value)}" aria-pressed="${chartScope.section === group.value}" title="${group.attended} of ${group.registered} registered attended"><span>${esc(group.label)}</span>${progress(group.attendanceRate)}<strong>${percentage(group.attendanceRate)}</strong></button>`).join("") || "<p>No sections recorded.</p>";
   }
 
+  const exportsReady = () => Boolean(event && attendanceExportReady(rows, event, now));
+
   function renderCharts() {
     const collegeRows = scopeRows(rows, { college: chartScope.college });
     const programRows = scopeRows(collegeRows, { program: chartScope.program });
@@ -333,10 +337,15 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   }
 
   function render() {
+    const ready = exportsReady();
     dialog.innerHTML = `<div class="ma-charts"></div>
       ${rows.some(row => row.identityVerified === false) ? "<p>Some registrations have no verified account UID. Affected unique-student totals are unavailable.</p>" : ""}
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
-      ${canGenerate() ? `<footer><small>Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports.</small><button type="button" data-export="narrative">Generate Narrative Report</button><button type="button" data-export="excel">Generate Excel Report</button><button data-export="summary">Download Overall Report</button>${details ? '<button data-export="attendees">Download Completed Attendance</button>' : ""}<p data-message role="status"></p></footer>` : ""}`;
+      ${canGenerate() ? `<footer><small>${ready ? "Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports." : ATTENDANCE_EXPORT_PENDING}</small>
+        ${[["narrative", "Generate Narrative Report"], ["excel", "Generate Excel Report"], ["summary", "Download Overall Report"],
+          ...(details ? [["attendees", "Download Completed Attendance"]] : [])].map(([mode, title]) =>
+          `<button type="button" data-export="${mode}" ${ready ? "" : "disabled"}>${title}</button>`).join("")}
+        <p data-message role="status"></p></footer>` : ""}`;
     renderCharts();
   }
 
@@ -525,7 +534,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
   });
 
   async function generate(mode, button) {
-    if (!canGenerate()) return;
+    if (!canGenerate() || !exportsReady()) return;
     const reportEvent = event;
     const custom = mode === "excel" || mode === "narrative";
     const activeRecordScope = mode === "narrative" ? narrativeFilters(recordScope) : recordScope;
@@ -579,7 +588,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     } catch (e) {
       msg.textContent = e.message;
     } finally {
-      button.disabled = false;
+      button.disabled = !exportsReady();
     }
   }
   return {
