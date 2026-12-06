@@ -250,6 +250,7 @@ test("roster counters distinguish registration from attendance and unregistered 
   const page = await f.h.participationRoster(f.req("operator"));
   assert.deepEqual(page.totals, {
     registered: 2,
+    attended: 1,
     checkedIn: 1,
     checkedOut: 0,
     completed: 0,

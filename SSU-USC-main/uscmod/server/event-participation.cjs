@@ -727,6 +727,7 @@ function createEventParticipationHandlers({
             : null,
         totals: {
           registered,
+          attended: everChecked,
           checkedIn: closed ? 0 : everChecked - finished,
           checkedOut: finished,
           completed: finished,

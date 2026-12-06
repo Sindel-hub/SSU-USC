@@ -932,3 +932,114 @@ dialog.registration-success-dialog {
   padding: .25rem 0 0 .75rem;
   border-inline-start: 1px solid #dce8f2;
 }
+
+/* Participation monitoring uses the same roster layout for Events and Programs. */
+.participation-monitor .participation-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.participation-monitor button.roster-metric {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 4px;
+  border: 1px solid #dce7f2;
+  border-radius: 12px;
+  background: #ebf4fc;
+  color: #1d4f7b;
+  font-weight: 600;
+}
+.participation-monitor .roster-metric.attended { background: #fdf5e6; color: #87560c; }
+.participation-monitor .roster-metric.completed { background: #ebf8f0; color: #156445; }
+.participation-monitor .roster-metric[aria-pressed="true"] { border-color: #769bc2; }
+.participation-monitor .roster-metric strong { margin: 0; }
+.participation-monitor .participation-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 12px;
+}
+.participation-monitor .participation-tabs button { min-width: 0; }
+.participation-monitor [data-roster] .participation-controls {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  background: #fff;
+}
+.participation-monitor [data-roster] .participation-controls label {
+  flex: 1 1 145px;
+  min-width: 0;
+  font-weight: 500 !important;
+}
+.participation-monitor [data-roster] .participation-controls :is(input, select) {
+  min-height: 36px !important;
+  padding-block: 5px !important;
+  font-size: 13px !important;
+}
+.participation-monitor .participation-scroll {
+  margin: 12px 0;
+  overflow-x: auto;
+  box-shadow: 0 4px 14px #1d61a00c;
+}
+.participation-monitor .participation-table { min-width: 680px; }
+.participation-monitor .participation-table :is(th, td) {
+  padding: 8px 10px !important;
+  vertical-align: middle;
+}
+.participation-monitor .participation-table th {
+  background: #f2f7fb;
+  color: #2b4e70;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  text-transform: none !important;
+  letter-spacing: normal;
+}
+.participation-monitor .participation-table td:first-child { min-width: 150px; }
+.participation-monitor td small { display: block; }
+.participation-monitor button.participation-student-link {
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #1d5c92;
+  text-align: left;
+}
+.participation-check {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  color: #167448;
+  font-size: 11px;
+  line-height: 1;
+}
+.participation-dash { color: #65778a; }
+.roster-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.participation-roster-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.participation-student-details dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 10px;
+  margin: 12px 0;
+}
+.participation-student-details dt { font-size: 13px; font-weight: 600; }
+.participation-student-details dd { margin: 3px 0; overflow-wrap: anywhere; }
