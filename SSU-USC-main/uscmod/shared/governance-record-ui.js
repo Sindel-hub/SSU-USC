@@ -5,8 +5,72 @@ import { act, attachment, choices, dateAndTerm, dateLabel, dialog, el, empty, en
 const eventKey = activity => activity ? activity.source + "/" + activity.id : "";
 const eventLabel = activity => [activity.title, dateLabel(activity.date)].filter(Boolean).join(" · ");
 
+function showcaseIcon(name) {
+  const icon = el("i", "fa-solid " + name);
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+function councilShowcase(record, panel, body, actions) {
+  const activity = record.activity || {};
+  panel.classList.add("gov-council-showcase");
+  const header = panel.querySelector(".gov-dialog-header");
+  const heading = header.querySelector("h2");
+  const copy = el("div", "gov-showcase-title", el("span", "gov-showcase-label",
+    record.status === "published" || record.publicationDateMs ? "Published Council Accomplishment" : "Council Accomplishment"));
+  heading.before(copy);
+  copy.append(heading);
+  header.prepend(el("span", "gov-showcase-trophy", showcaseIcon("fa-trophy")));
+
+  const media = el("div", "gov-showcase-media", showcaseIcon("fa-trophy"));
+  if (activity.image) {
+    const image = el("img");
+    image.alt = "Event image";
+    media.append(image);
+    image.addEventListener("error", () => image.remove(), { once: true });
+    if (activity.image.startsWith("firestore-media:")) {
+      void import("./security-client.js").then(async ({ resolveMediaUrl }) => {
+        image.src = await resolveMediaUrl(activity.image);
+      }).catch(() => image.remove());
+    } else image.src = activity.image;
+  }
+  const schedule = [activity.startTime, activity.endTime].filter(Boolean).join(" – ");
+  const metadata = el("dl", "gov-showcase-meta");
+  [
+    ["Date", dateLabel(activity.date || record.date), "fa-calendar-days"],
+    ["Academic Year", activity.academicYear || record.term, "fa-graduation-cap"],
+    ["Venue", activity.venue, "fa-location-dot"],
+    ["Time", schedule, "fa-clock"],
+  ].forEach(([label, value, icon]) => {
+    metadata.append(el("div", "", showcaseIcon(icon), el("dt", "", label), el("dd", "", value || "—")));
+  });
+  const description = el("div", "gov-showcase-description", record.description || record.publicDescription || activity.description || "No description recorded.");
+  description.tabIndex = 0;
+  description.setAttribute("role", "region");
+  description.setAttribute("aria-label", "Event description");
+  const info = el("div", "gov-showcase-info", metadata, el("section", "gov-showcase-description-card",
+    el("h3", "", showcaseIcon("fa-align-left"), "Description"), description));
+  body.append(el("div", "gov-showcase-main", media, info));
+  const stats = el("div", "gov-showcase-stats");
+  [
+    ["registered", "Registered", activity.registered ?? "—", "fa-users"],
+    ["attended", "Attended", activity.attended ?? "—", "fa-calendar-check"],
+    ["rate", "Participation Rate", percent(activity.participationRate), "fa-chart-column"],
+  ].forEach(([kind, name, value, icon]) => {
+    stats.append(el("div", "gov-showcase-stat gov-showcase-" + kind, showcaseIcon(icon),
+      el("div", "", el("strong", "", value), el("span", "", name))));
+  });
+  body.append(stats, el("section", "gov-showcase-outcome",
+    el("h3", "", showcaseIcon("fa-bullseye"), "Outcome"), el("p", "gov-copy", record.outcome || "No outcome recorded.")));
+  if (record.returnReason) body.append(el("p", "gov-muted", "Review note · " + record.returnReason));
+  if (actions && record.attachmentName) body.append(el("section", "gov-showcase-outcome",
+    el("h3", "", showcaseIcon("fa-file-pdf"), "Supporting PDF (private)"), attachment(record)));
+  if (actions) body.append(actions(panel));
+}
+
 export function recordDetails(record, actions) {
   const { panel, body } = dialog(record.title);
+  if (record.kind === "council") return councilShowcase(record, panel, body, actions);
   const activity = record.activity;
   const img = activity?.image ? el("img", "gov-activity-image") : null;
   if (img) img.alt = "";
