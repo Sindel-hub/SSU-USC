@@ -1,3 +1,4 @@
+import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { moduleLoaded } from "../../shared/module-loading.js";
 import { bindComplaintCategories, selectedComplaintCategory } from "../../shared/complaint-categories.js";
 import { auth, db } from "../../firebase/firebase-config.js";
@@ -74,8 +75,6 @@ function hydrateStudentIdentity() {
   document.getElementById("dashboardUserName")?.replaceChildren(document.createTextNode(fullName));
   const initials = document.getElementById("dashboardUserInitials");
   if (initials) initials.textContent = getInitials(fullName);
-  const deptInput = document.getElementById("department");
-  if (deptInput) deptInput.value = p.college || p.department || "Not specified";
 }
 
 function ensureProtectedSession() {
@@ -337,20 +336,17 @@ complaintForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (submissionInFlight || !ensureProtectedSession()) return;
 
-  const storedProfile = profile();
   const authenticatedUid = String(auth.currentUser?.uid || "").trim();
   if (!authenticatedUid) {
     alert("Your signed-in student account could not be verified. Please sign in again.");
     return;
   }
-  let p = { ...storedProfile, uid: authenticatedUid };
   const category = selectedComplaintCategory(complaintForm);
   const incidentDate = document.getElementById("incidentDate")?.value || "";
   const subject = document.getElementById("subject")?.value.trim() || "";
   const details = document.getElementById("details")?.value.trim() || "";
   const attachmentFile = attachmentInput?.files?.[0] || null;
   const attachmentName = attachmentFile?.name || "";
-  const department = p.college || p.department || "Not specified";
 
   if (!category || !incidentDate || !subject || !details) {
     alert("Please complete all required fields.");
@@ -360,9 +356,15 @@ complaintForm?.addEventListener("submit", async (event) => {
   let localLock = null;
   setSubmittingState(true);
   try {
-    const account = await getDoc(doc(db, "users", authenticatedUid));
-    if (!account.exists()) throw new Error("Your student profile is unavailable. Please sign in again.");
-    p = { ...account.data(), uid: authenticatedUid };
+    const [account, { department }] = await Promise.all([
+      getDoc(doc(db, "users", authenticatedUid)),
+      hostedManagementCall("complaintSubmissionDepartment"),
+    ]);
+    if (!account.exists() || auth.currentUser?.uid !== authenticatedUid) {
+      throw new Error("Your student profile is unavailable. Please sign in again.");
+    }
+    const p = { ...account.data(), uid: authenticatedUid };
+    showDepartment(department);
     validateAttachment(attachmentFile);
     localLock = acquireLocalSubmissionLock(p.uid);
 
@@ -381,7 +383,7 @@ complaintForm?.addEventListener("submit", async (event) => {
       studentName: p.fullName || "Student",
       studentEmail: p.email || "",
       studentId: p.studentId || "",
-      studentDepartment: p.college || p.department || "Not specified",
+      studentDepartment: department,
       category,
       incidentDate,
       subject,
@@ -405,8 +407,7 @@ complaintForm?.addEventListener("submit", async (event) => {
     setAttachmentError("");
     if (fileName) fileName.textContent = "No file selected";
     if (charCount) charCount.textContent = "0";
-    const deptInput = document.getElementById("department");
-    if (deptInput) deptInput.value = department;
+    showDepartment(department);
     openModal();
   } catch (error) {
     console.error("Error submitting complaint:", error);
@@ -421,4 +422,15 @@ complaintForm?.addEventListener("submit", async (event) => {
   }
 });
 
-if (ensureProtectedSession()) moduleLoaded("form");
+function showDepartment(value) {
+  const field = document.getElementById("department");
+  if (field) field.value = value;
+}
+
+if (ensureProtectedSession()) {
+  showDepartment("Loading department…");
+  hostedManagementCall("complaintSubmissionDepartment")
+    .then(({ department }) => showDepartment(department))
+    .catch(() => showDepartment("Department could not be loaded."))
+    .finally(() => moduleLoaded("form"));
+}

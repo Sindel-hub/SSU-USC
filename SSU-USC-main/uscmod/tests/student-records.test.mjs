@@ -34,6 +34,25 @@ test('all admin endpoints reject officers/students, and writes require recent au
  const f=fixture();for(const[name,fn]of Object.entries(f.handlers)){if(name==='studentActivateAccount')continue;await assert.rejects(fn({auth:{token:{role:'officer'},active:true,recent:true},data:{}}),{code:'permission-denied'});}
  await assert.rejects(f.handlers.studentAnnualPreview({...f.admin,auth:{...f.admin.auth,recent:false},data:{}}),{code:'failed-precondition'});
 });
+test('complaint department uses only the signed-in student’s linked academic record', async () => {
+ const f = fixture();
+ const {createAuthorization} = require('../server/authorization.cjs');
+ const {createStudentRecordHandlers} = require('../functions/student-records');
+ const {complaintSubmissionDepartment} = createStudentRecordHandlers({
+  db: f.db, ...createAuthorization({db: f.db}),
+ });
+ const uid = f.seed(baseProfile({college: 'Old department'}));
+ const request = {auth: {uid, token: {role: 'student'}}, data: {uid: 'other'}};
+ const recordPath = 'student_records/' + uid;
+ assert.deepEqual(await complaintSubmissionDepartment(request), {department: 'Old department'});
+ f.records.set(recordPath, {accountUid: 'other', studentId: '000123', college: 'College of Education'});
+ assert.deepEqual(await complaintSubmissionDepartment(request), {department: 'Old department'});
+ f.records.set(recordPath, {accountUid: uid, studentId: '000999', college: 'College of Education'});
+ assert.deepEqual(await complaintSubmissionDepartment(request), {department: 'Old department'});
+ f.records.set(recordPath, {accountUid: uid, studentId: '000123', college: 'College of Education'});
+ assert.deepEqual(await complaintSubmissionDepartment(request), {department: 'College of Education'});
+ await assert.rejects(complaintSubmissionDepartment({}), {code: 'unauthenticated'});
+});
 test('apply saves only Ready rows from a mixed preview and neither creates accounts nor sends email', async () => {
  const f=fixture();
  const p=await preview(f,[row(),row({studentId:'000124',program:'Invalid'}),row({studentId:'000125'}),row({studentId:'000125'})]);

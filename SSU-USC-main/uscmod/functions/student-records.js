@@ -434,6 +434,16 @@ function createStudentRecordHandlers({db,adminAuth,requireActiveRole,requireRece
    });
    return{updated:true};
   },
+  async complaintSubmissionDepartment(request) {
+   const profile = await requireActiveRole(request, ['student']);
+   const {uid} = request.auth;
+   const record = (await db.doc(`student_records/${uid}`).get()).data();
+   const linked = typeof profile.studentId === 'string' && profile.studentId.length > 0 &&
+     record?.accountUid === uid && record.studentId === profile.studentId;
+   const department = [linked && record.college, profile.college, profile.department]
+     .find(value => typeof value === 'string' && value.length > 0);
+   return {department: department || 'Not specified'};
+  },
   async studentRecordDetail(request){
    await admin(request);
    const studentId=validId(request.data?.studentId),record=await getRecord(studentId),account=await resolve(studentId);
