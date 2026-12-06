@@ -52,6 +52,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
       currentAppointments(),
     ]);
     const records = posts.filter(publishableRecord).map(row => row.disclosure).filter(row => row && publishableRecord(row))
+      .map(({ contributions, ...disclosure }) => disclosure)
       .sort((a, b) => b.publicationDateMs - a.publicationDateMs);
     const publishedMeetings = sessions.map(row => row.disclosure).filter(Boolean)
       .sort((a, b) => b.date.localeCompare(a.date));

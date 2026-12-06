@@ -218,6 +218,12 @@ async function main() {
 
     await secretaryPage.getByRole("tab", { name: "Accomplishments" }).click();
     await click(secretaryPage, "Prepare council report");
+    const councilForm = topDialog(secretaryPage);
+    await councilForm.getByLabel("Supporting PDF (optional and private)").waitFor();
+    assert.deepEqual(await councilForm.locator(".gov-form [name]").evaluateAll(fields => fields.map(field => field.name)),
+      ["event", "outcome", "upload"]);
+    assert.equal(await councilForm.locator("select").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+    await capture(secretaryPage, "council-accomplishment-form.png");
     await topDialog(secretaryPage).getByLabel("Completed event or program").selectOption("events/assembly");
     await fill(secretaryPage, { "Actual outcome": "The council delivered three leadership workshops." });
     await click(topDialog(secretaryPage), "Save draft");
