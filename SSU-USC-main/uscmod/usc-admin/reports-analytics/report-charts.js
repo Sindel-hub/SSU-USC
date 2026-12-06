@@ -76,10 +76,10 @@ function axisLabels(max, rate) {
   return axis;
 }
 
-export function bars(node, rows, series, { onSelect, rate = false, emptyLabel = "No figures available for this selection." } = {}) {
+export function bars(node, rows, series, { onSelect, rate = false, integer = false, emptyLabel = "No figures available for this selection." } = {}) {
   const values = rows.flatMap(row => series.map(({ key }) => row[key])).filter(Number.isFinite);
   if (!values.length) { empty(node, emptyLabel); return; }
-  const max = rate ? 100 : maxScale(values);
+  const max = rate ? 100 : integer ? Math.max(4, maxScale(values)) : maxScale(values);
   if (series.length > 1) keyList(node, series);
   const plot = element("div", null, "reports-bars");
   plot.append(axisLabels(max, rate));
@@ -127,20 +127,37 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
   const total = entries.reduce((sum, entry) => sum + entry.value, 0);
   const wrap = element("div", null, "reports-donut-wrap");
   const ring = element("div", null, "reports-donut");
-  ring.setAttribute("aria-hidden", "true");
-  ring.append(element("strong", count(total)), element("span", center));
+  ring.setAttribute("aria-live", "polite");
+  const number = element("strong", count(total));
+  const caption = element("span", center);
+  ring.append(number, caption);
   const legend = element("ul", null, "reports-donut-legend");
   let edge = 0;
-  const stops = [];
+  const stops = [], segments = [], controls = [];
+  let selected;
+  const pick = entry => {
+    selected = selected === entry ? null : entry;
+    number.textContent = count(selected?.value ?? total);
+    caption.textContent = selected?.label ?? center;
+    for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
+  };
   for (const [index, entry] of entries.entries()) {
     const color = entry.color || colors[index % colors.length];
     const share = total ? entry.value / total * 100 : 0;
     if (share > 0) {
       stops.push(color + " " + edge + "% " + (edge + share) + "%");
+      segments.push({ end: edge + share, entry });
       edge += share;
     }
     const li = element("li");
-    const detail = onSelect && entry.selectable !== false ? button(null, () => onSelect(entry), "reports-chart-link") : element("div");
+    const detail = entry.selectable !== false ? button(null, () => {
+      pick(entry);
+      onSelect?.(entry);
+    }, "reports-chart-link") : element("div");
+    if (detail.tagName === "BUTTON") {
+      detail.setAttribute("aria-pressed", "false");
+      controls.push({ entry, button: detail });
+    }
     const swatch = element("span", null, "reports-swatch");
     swatch.style.setProperty("--series", color);
     detail.append(swatch, element("span", entry.label), element("strong", count(entry.value)),
@@ -150,18 +167,31 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
     legend.append(li);
   }
   if (stops.length) ring.style.background = "conic-gradient(" + stops.join(", ") + ")";
+  if (total) {
+    ring.classList.add("reports-interactive-donut");
+    ring.addEventListener("click", event => {
+      const bounds = ring.getBoundingClientRect();
+      const x = event.clientX - bounds.left - bounds.width / 2;
+      const y = event.clientY - bounds.top - bounds.height / 2;
+      const radius = Math.hypot(x, y) / (bounds.width / 2);
+      if (radius < .66 || radius > 1) return;
+      const angle = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1 * 100;
+      const segment = segments.find(item => angle < item.end) || segments.at(-1);
+      if (segment) pick(segment.entry);
+    });
+  }
   wrap.append(ring, legend);
   node.append(wrap);
   if (!total) empty(node, emptyLabel);
 }
 
-export function trend(node, rows, series, { rate = false } = {}) {
+export function trend(node, rows, series, { rate = false, integer = false } = {}) {
   const values = rows.flatMap(row => series.map(({ key }) => row[key])).filter(Number.isFinite);
-  if (rows.length < 2 || !values.length) {
+  if (!rows.length || !values.length) {
     empty(node, "Select a period with at least two months of available figures to see a trend.");
     return;
   }
-  const max = rate ? 100 : maxScale(values);
+  const max = rate ? 100 : integer ? Math.max(4, maxScale(values)) : maxScale(values);
   const canvas = element("canvas");
   canvas.width = 880;
   canvas.height = 220;

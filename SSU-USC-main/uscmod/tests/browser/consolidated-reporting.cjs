@@ -27,9 +27,9 @@ const samples = [
 const complaintGroups = [
   { department: cas, status: "Submitted", count: 4 },
   { department: ed, status: "Under Review", count: 2 },
-  { department: program, status: "Resolved", count: 2 },
-  { department: "Bachelor of Elementary Education", status: "Submitted", count: 5 },
-  { department: "Not recorded", status: "Closed", count: 1 },
+  { department: "CIT", status: "Resolved", count: 2 },
+  { department: "COED", status: "Submitted", count: 5 },
+  { department: "Not Recorded", status: "Closed", count: 1 },
 ];
 function payload(filters) {
   const result = { start, end, cutoff: end, generatedBy: "Synthetic officer", organization: "SSU-USC",
@@ -85,7 +85,7 @@ function payload(filters) {
       counts: isHistorical ? Object.fromEntries(Object.keys(counts).map(key => [key, null])) : counts,
       currentSummary: isHistorical ? null : { total: groups.reduce((n, row) => n + row.count, 0), verifiedResolutionRate: 14.29 },
       departments: groups,
-      details: filters.type === "general" ? [] : groups.map((row, i) => ({ ...row, id: "CASE-" + i, received: start })),
+      details: filters.type === "general" ? [] : groups.map((row, i) => ({ ...row, id: "internal-" + i, reference: "CASE-" + i, subject: "Synthetic subject " + i, description: "Synthetic complaint details", received: start })),
       trend: multi ? [{ month: "2026-08", received: 1, resolved: null, closed: null },
         { month: "2026-09", received: 2, resolved: 1, closed: 0 }, { month: "2026-10", received: 1, resolved: null, closed: null },
         { month: "2026-11", received: 4, resolved: 2, closed: 2 }] : [],
@@ -94,7 +94,7 @@ function payload(filters) {
       for (const key of ["opening", "resolved", "closed", "closedWithoutResolution", "reopened", "ending"]) result.complaints.totals[key] = null;
       dashboard.warnings.push("Complaint histories are incomplete. Status totals are unavailable.");
       result.limits.push(...dashboard.warnings);
-    } else dashboard.complaints = { verifiedResolved: 2 };
+    } else dashboard.complaints = { verifiedResolved: 2, recordDescriptions: Object.fromEntries(result.complaints.details.map(row => [row.id, row.description])) };
   }
   if (["general", "council"].includes(filters.type)) result.council = {
     totals: { meetings: 2, council: 4, officer: 2, announcements: 3 + extraAnnouncement, documents: 1, surveys: 1,
@@ -230,9 +230,32 @@ async function run() {
     assert.equal(await page.locator(".reports-metric").count(), 8);
     assert.equal(await page.locator(".reports-donut").count(), 3);
     await page.getByText("100 of 120 registrations", { exact: true }).waitFor();
-    await scoped("Student attendance outcomes").getByText("120", { exact: true }).waitFor();
+    const attendanceOutcomes = scoped("Student attendance outcomes");
+    await attendanceOutcomes.getByText("120", { exact: true }).waitFor();
+    await attendanceOutcomes.getByRole("button", {name:/Completed/}).click();
+    assert.equal(await attendanceOutcomes.locator(".reports-donut strong").innerText(), "100");
+    const outcomeBounds = await attendanceOutcomes.locator(".reports-donut").boundingBox();
+    await attendanceOutcomes.locator(".reports-donut").click({position:{x:outcomeBounds.width * .55,y:5}});
+    assert.equal(await attendanceOutcomes.locator(".reports-donut strong").innerText(), "120");
     await scoped("Current complaint status").getByText("14", { exact: true }).waitFor();
     await scoped("Officer attendance outcomes").getByText("6", { exact: true }).waitFor();
+    for (const [heading, count, label, secondCount] of [
+      ["Current complaint status", "9", "Submitted", "2"],
+      ["Officer attendance outcomes", "4", "Attended", "2"],
+    ]) {
+      const ring = scoped(heading).locator(".reports-donut");
+      const bounds = await ring.boundingBox();
+      await ring.click({ position: { x: bounds.width * .56, y: 8 } });
+      assert.equal(await ring.locator("strong").innerText(), count);
+      assert.equal(await ring.locator("span").innerText(), label);
+      const angle = heading === "Current complaint status" ? .71 : .83;
+      await ring.click({ position: {
+        x: bounds.width * (.5 + .42 * Math.sin(angle * 2 * Math.PI)),
+        y: bounds.height * (.5 - .42 * Math.cos(angle * 2 * Math.PI)),
+      } });
+      assert.equal(await ring.locator("strong").innerText(), secondCount);
+    }
+    await capture("donut-selection");
     assert(!await page.getByLabel("Report view").isVisible());
     assert.equal(await page.getByText("Data notes", { exact: false }).count(), 0);
     assert.equal(await page.getByRole("heading", { name: "Monthly trends" }).count(), 0);
@@ -296,15 +319,24 @@ async function run() {
     const donut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
     assert(complaint.width > 0);
     assert(!await page.locator('[name="month"]').isVisible());
-    assert(donut.width > 0 && donut.width <= 104 && donut.height === donut.width);
+    assert(donut.width > 0 && donut.width >= 170 && donut.height === donut.width);
     await capture("complaints");
-    await scoped("Complaints by department").getByText(program, { exact: true }).waitFor();
+    await scoped("Complaints by department").getByRole("button", {name:"CIT · Cases 2"}).click();
+    await scoped("Complaint Records").getByText("CASE-2", { exact: true }).waitFor();
+    const departmentSummary = scoped("Complaint Status by Department");
+    await departmentSummary.getByRole("row", {name:/Grand total/}).getByRole("cell", {name:"14", exact:true}).waitFor();
     await scoped("Current complaint status").getByRole("button", { name: /Resolved/ }).click();
-    const records = scoped("Authorized complaint records");
+    const records = scoped("Complaint Records");
     await records.getByText("CASE-2").waitFor();
     assert(!await records.getByText("CASE-0").isVisible());
-    await records.getByRole("button", { name: "Clear record filters" }).click();
+    await records.getByLabel("Status").selectOption("");
+    await records.getByLabel("Search records").fill("SYNTHETIC SUBJECT 0");
     assert(await records.getByText("CASE-0").isVisible());
+    await records.getByRole("button", {name: "Synthetic subject 0"}).click();
+    const caseDialog = page.getByRole("dialog", {name:"Complaint details"});
+    await caseDialog.getByText("Synthetic complaint details").waitFor();
+    assert.equal(await caseDialog.getByRole("button", {name:/Save|Resolve|Feedback/}).count(), 0);
+    await page.keyboard.press("Escape");
 
     await open("Student Council Activities", "Council activity indicators");
     await capture("council");
@@ -392,7 +424,7 @@ async function run() {
     await page.getByRole("button", { name: "Try again" }).click();
     await page.getByRole("heading", { name: "Complaint indicators" }).waitFor();
     const mobileDonut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();
-    assert(mobileDonut.width > 0 && mobileDonut.width <= 90 && mobileDonut.height === mobileDonut.width);
+    assert(mobileDonut.width > 0 && mobileDonut.width >= 140 && mobileDonut.height === mobileDonut.width);
     await capture("mobile-complaints", true);
     assert(reports.includes("save") && reports.includes("download"));
     await page.setViewportSize({ width: 1440, height: 920 });

@@ -99,10 +99,10 @@ export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
       ["Total complaints", c.currentSummary.total], ["Verified resolution rate", percent(c.currentSummary.verifiedResolutionRate)],
     ]);
     sheet("Complaint Departments", ["Department", "Status", "Count"], c.departments.map(row => [row.department, row.status, row.count]));
-    if (c.unverifiable?.length) sheet("Incomplete Complaint History", ["Record", "Department", "Received"],
-      c.unverifiable.map(row => [row.id, row.department, dateCell(row.received)]), [3]);
-    if (c.details.length) sheet("Authorized Complaint Records", ["Record", "Department", "Received", "Status"],
-      c.details.map(row => [row.id, row.department, dateCell(row.received), row.status]), [3]);
+    if (c.unverifiable?.length) sheet("Incomplete Complaint History", ["Reference ID", "College Department", "Date Submitted"],
+      c.unverifiable.map(row => [row.reference || "Not Recorded", row.department, row.received ? dateCell(row.received) : null]), [3]);
+    if (c.details.length) sheet("Authorized Complaint Records", ["Reference ID", "Subject", "College Department", "Date Submitted", "Status"],
+      c.details.map(row => [row.reference || "Not Recorded", row.subject || "—", row.department, dateCell(row.received), row.status]), [4]);
   }
   if (g) {
     if (g.totals.meetings != null) {

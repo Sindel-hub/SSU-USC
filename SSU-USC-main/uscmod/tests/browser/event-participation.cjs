@@ -514,11 +514,12 @@ const server = http.createServer(async (req, res) => {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
     fs.mkdirSync(output, { recursive: true });
     f.records.get("users/operator").officerPermissions.push(
-      "complaints.view", "complaints.review", "complaints.classify", "complaints.status", "complaints.feedback",
+      "complaints.view", "complaints.review", "complaints.classify", "complaints.status", "complaints.feedback", "complaints.report", "reports.generate",
     );
     f.records.set("complaints/proof-case", {
       studentUid: "first", studentName: "Synthetic first", identityMode: "account",
       complaintRef: "PROOF-01", subject: "Synthetic classroom repair", details: "A loose fixture needs repair.",
+      studentDepartment: "College of Education", program: "Bachelor of Elementary Education",
       category: "Facilities and Infrastructure", status: "Under Review", classification: "Student Level",
       createdAt: f.now, thread: [],
     });
@@ -533,6 +534,10 @@ const server = http.createServer(async (req, res) => {
     }));
     await review.reload();
     await review.evaluate(() => document.documentElement.classList.remove("usc-officer-access-pending"));
+    await review.getByLabel("Reference ID or Subject").fill("CLASSROOM REPAIR");
+    await review.locator("#complaintDepartmentFilter").selectOption("COED");
+    await review.locator("#complaintStatusFilter").selectOption("Under Review");
+    await review.getByRole("row", { name: /PROOF-01.*COED/ }).waitFor();
     await review.getByRole("button", { name: "PROOF-01" }).click();
     await review.locator("#detailStatus").selectOption("Resolved");
     await review.getByRole("button", { name: "Save Review" }).click();
@@ -552,6 +557,19 @@ const server = http.createServer(async (req, res) => {
     const { photoId } = saved.thread[0];
     const proof = f.records.get(`complaints/proof-case/feedbackPhotos/${photoId}`);
     assert.match(proof.image, /^\/9j\//);
+
+    await review.evaluate(() => document.querySelector("#complaintCaseDialog")?.close());
+    await review.getByRole("button", { name: "Complaint Reports", exact: true }).click();
+    const detailed = review.frameLocator('iframe[title="Complaint reports and analytics"]');
+    await detailed.getByRole("heading", {name:"Complaint Status by Department"}).waitFor();
+    assert(!await detailed.locator('input[name="from"]').isVisible());
+    const departmentChart = detailed.getByRole("heading", {name:"Complaints by department", exact:true}).locator("..");
+    await departmentChart.getByRole("button", {name:/COED/}).click();
+    await detailed.getByText("PROOF-01", {exact:true}).waitFor();
+    await detailed.getByRole("button", {name:"Synthetic classroom repair"}).click();
+    await detailed.getByRole("dialog", {name:"Complaint details"}).getByText("PROOF-01", {exact:true}).waitFor();
+    await detailed.getByRole("button", {name:"Close", exact:true}).click();
+    await review.getByRole("button", {name:"Close complaint reports", exact:true}).click();
 
     const student = await pageFor("first", "/dashboard/tracklist.html", { width: 390, height: 844 });
     await student.locator('.track-card-link[data-open-modal="trackComplaintsModal"]').click();
@@ -1542,7 +1560,7 @@ const server = http.createServer(async (req, res) => {
   }
   await officer.setViewportSize({ width: 1440, height: 1000 });
   await officer.goto(base+'/usc-admin/complaints/complaints.html');await officer.evaluate(()=>document.documentElement.classList.remove('usc-officer-access-pending'));
-  const inbox = officer.getByRole("table", { name: "Complaint Inbox" });
+  const inbox = officer.getByRole("table", { name: "Complaint Records" });
   await inbox.locator("tbody tr[data-complaint-row]").first().waitFor();
   const borders = await inbox.evaluate(table => {
     const header = [...table.tHead.rows[0].cells].map(cell => getComputedStyle(cell));
@@ -1575,7 +1593,8 @@ const server = http.createServer(async (req, res) => {
   const downloadButton = reportFrame.locator(".report-export-footer #reportExport");
   const complaintCharts = reportFrame.locator("#reportCharts > .report-card");
   const departmentList = complaintCharts.nth(1).locator(".report-breakdown-list");
-  assert.ok(await departmentList.evaluate((node) => node.clientHeight <= 224 && node.scrollHeight > node.clientHeight));
+  await departmentList.getByRole("button", { name: /Not Recorded/ }).waitFor();
+  assert.equal(await departmentList.getByRole("button", { name: /Synthetic department/ }).count(), 0);
   const swatches = await departmentList.locator(".report-chart-swatch").evaluateAll(nodes =>
     nodes.map(node => getComputedStyle(node).backgroundColor));
   assert.ok(new Set(swatches).size > 1);

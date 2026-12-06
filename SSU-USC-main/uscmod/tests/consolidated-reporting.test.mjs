@@ -130,3 +130,22 @@ test("shared snapshot produces genuine PDF and XLSX with consistent totals and f
   assert.equal(workbook.getWorksheet("Current Complaint Snapshot").getCell("B2").value, 14);
   assert.equal(workbook.getWorksheet("Authorized Complaint Records"), undefined);
 });
+
+test("complaint department normalization and zero-activity months retain verified evidence", async () => {
+  const { complaintDepartment, complaintDepartmentSummary, complaintActivity } = await import("../shared/reporting-model.mjs");
+  assert.equal(complaintDepartment({ studentDepartment: "College of Education", college: "CAS" }), "COED");
+  assert.equal(complaintDepartment({ studentDepartment: "Bachelor of Information Technology", program: "CIT" }), "Not Recorded");
+  assert.equal(complaintDepartment({ studentDepartment: "Bachelor of Information Technology", studentCollege: "College of Industrial Technology" }), "CIT");
+  const summary = complaintDepartmentSummary([{ department: "CAS", status: "In Review", count: 2 },
+    { department: "Bachelor of Information Technology", status: "Submitted", count: 1 }]);
+  assert.equal(summary.total.total, 3);
+  assert.equal(summary.rows.find(row => row.department === "CAS").counts["Under Review"], 2);
+  assert.equal(summary.rows.find(row => row.department === "Not Recorded").total, 1);
+  const activity = complaintActivity([
+    { createdAtMs: Date.parse("2026-08-10"), resolvedAtMs: Date.parse("2026-10-02"), status: "Resolved" },
+    { createdAtMs: Infinity, resolvedAtMs: 100, status: "Resolved" },
+    { createdAtMs: Date.parse("2026-12-20"), status: "Submitted" },
+  ], Date.parse("2026-11-05"));
+  assert.deepEqual(activity, [{ month: "2026-08", submitted: 1, resolved: 0 },
+    { month: "2026-09", submitted: 0, resolved: 0 }, { month: "2026-10", submitted: 0, resolved: 1 }]);
+});

@@ -3,7 +3,7 @@ import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
 import { COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
 import { button, element } from "./report-charts.js";
-import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=compact-layout-1";
+import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=donut-selection-2";
 
 const zone = "Asia/Manila";
 const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
@@ -75,8 +75,8 @@ function initialize() {
       group.hidden = !group.dataset.show.split(" ").includes(tab);
     }
     $("reportGeneration").hidden = $("reportArchive").hidden = !generating;
-    $("reportCollegeLabel").textContent = type() === "complaints" ? "Recorded classification" : "Department";
-    controls.college.options[0].textContent = type() === "complaints" ? "All classifications" : "All departments";
+    $("reportCollegeLabel").textContent = type() === "complaints" ? "College Department" : "Department";
+    controls.college.options[0].textContent = "All departments";
     apply.textContent = generating ? "Preview report" : "Apply filters";
   }
 
