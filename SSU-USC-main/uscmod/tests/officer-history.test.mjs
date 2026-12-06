@@ -308,6 +308,23 @@ test('complaint activity is private, retry-safe and records real changes for leg
   await assert.rejects(f.h.officerModuleAction(f.req('second', data)), { code: 'permission-denied' });
 });
 
+test('tracklist search uses complaint references and keeps the President overview personal', async () => {
+  const f = historyFixture();
+  await f.assign('first', 'President');
+  await f.assign('second', 'USC Representative');
+  f.records.set('complaints/case', { complaintRef: 'USC-2026-001', subject: 'Confidential title' });
+  f.records.set('officer_records/own', { module: 'Complaints', action: 'Status updated', recordId: 'case',
+    officerUid: 'first', officerName: 'President', createdAtMs: f.now });
+  f.records.set('officer_records/other', { module: 'Events', action: 'Published', recordId: 'event',
+    recordTitle: 'Leadership Summit', officerUid: 'second', createdAtMs: f.now });
+  const scoped = await f.h.officerActivityList(f.req('first', { tracklist: true, search: 'USC-2026-001' }));
+  assert.equal(scoped.items[0].complaintReference, 'USC-2026-001');
+  assert.doesNotMatch(JSON.stringify(scoped.items), /Confidential title/);
+  assert.equal(scoped.summary.total, 2);
+  assert.deepEqual(scoped.ownSummary, { total: 1, month: 1 });
+  const mine = await f.h.officerActivityList(f.req('first', { tracklist: true, ownOnly: true, currentMonth: true }));
+  assert.deepEqual(mine.items.map(row => row.id), ['own']);
+});
 test('student promotion and term completion preserve the same identity, credentials, standing and history', async () => {
   const f=historyFixture();
   f.authUsers.get('first').password='synthetic-existing-password';

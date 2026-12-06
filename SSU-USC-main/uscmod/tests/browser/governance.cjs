@@ -261,7 +261,7 @@ async function main() {
     const legacyPage = await open("operator", personalPath);
     await legacyPage.locator("#myOfficerQR svg").waitFor();
     await legacyPage.getByText(/A verified appointment is required to scan/).waitFor();
-    await legacyPage.getByText(/Ask a system administrator to verify your term in Officer Management/).waitFor();
+    await legacyPage.getByRole("tabpanel", { name: "My Attendance" }).getByText(/Ask a system administrator to verify your term in Officer Management/).waitFor();
     assert.equal(await legacyPage.getByRole("button", { name: "Submit accomplishment" }).count(), 0);
     await legacyPage.close();
     assert.equal(await representativePage.getByRole("heading", { name: "My Accomplishments" }).count(), 0);
@@ -360,12 +360,22 @@ async function main() {
     await capture(publisherPage, "governance-accomplishments.png");
 
     await representativePage.reload();
+    await representativePage.getByRole("button", { name: /Recorded Activities/ }).click();
+    await representativePage.getByRole("heading", { name: "Activities by Module" }).waitFor();
+    await representativePage.getByRole("columnheader", { name: "Activity", exact: true }).waitFor();
+    await representativePage.setViewportSize({ width: 390, height: 900 });
+    assert(await representativePage.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+    await capture(representativePage, "activity-history-mobile.png");
+    await representativePage.setViewportSize({ width: 1440, height: 1050 });
+    await representativePage.getByRole("button", { name: /Activities This Month/ }).click();
+    await representativePage.getByRole("tab", { name: "My Attendance" }).click();
     await representativePage.getByLabel("Reporting period").selectOption("2026-11");
-    await representativePage.getByText("Monthly attendance rate", { exact: true }).waitFor();
+    await representativePage.getByText("Attendance Rate", { exact: true }).waitFor();
     await capture(representativePage, "officer-monthly-attendance.png");
-    await click(find(representativePage, "November council meeting"), "Request correction");
+    await click(representativePage.getByRole("row").filter({ hasText: "November council meeting" }), "Request correction");
     await fill(representativePage, { Reason: "A correction was requested in the browser fixture." });
     await click(topDialog(representativePage), "Save");
+    await representativePage.getByRole("tab", { name: "Correction Requests" }).click();
     await representativePage.getByText(/A correction was requested in the browser fixture/).waitFor();
     await presidentPage.reload();
     await presidentPage.getByRole("tab", { name: "Correction Requests" }).click();
@@ -498,7 +508,8 @@ async function main() {
     });
     await appointed.reload();
     await appointed.getByText("QR service unavailable in fixture.", { exact: true }).waitFor();
-    await appointed.getByRole("heading", { name: "My Attendance" }).waitFor();
+    await appointed.getByRole("tab", { name: "My Attendance" }).waitFor();
+    await appointed.getByRole("heading", { name: "Regular Council Meeting Attendance" }).waitFor();
     assert.deepEqual(errors, []);
     console.log("Governance roles, monthly attendance publication and revision, automatic meeting roster, and legacy President appointment passed with isolated synthetic accounts.");
   } finally {

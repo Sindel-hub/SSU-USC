@@ -1,8 +1,8 @@
 import { moduleLoaded } from "./module-loading.js";
 import { DOCUMENT_CATEGORIES, RECORD_LABELS } from "./governance-model.mjs";
-import { act, button, dateAndTerm, dialog, el, empty, field, labelStatus, listItem, metric,
-  options, read, requestReason, run, status, timeLabel } from "./governance-controls.js";
-import { attendanceMetrics, attendanceRate, publicAttendanceReport, monthLabel } from "./governance-attendance-ui.js?v=private-publication-1";
+import { act, button, dateAndTerm, dateLabel, dialog, el, empty, field, labelStatus, listItem, metric,
+  options, read, requestReason, run, status, table, timeLabel } from "./governance-controls.js";
+import { attendanceRate, publicAttendanceReport, monthLabel } from "./governance-attendance-ui.js?v=private-publication-1";
 import { recordDetails } from "./governance-record-ui.js?v=monitoring-scope-1";
 import { connectTracklistQr } from "./tracklist-qr.js?v=mobile-png-1";
 import { auth } from "../firebase/firebase-config.js";
@@ -116,7 +116,7 @@ async function mountPersonal(host, uid) {
   const message = status();
   const attendance = el("div", "gov-disclosure-list");
   let selectedMonth = "";
-  const requests = el("div", "gov-disclosure-list");
+  const requests = document.querySelector("[data-governance-corrections]");
   let state;
   host.replaceChildren(message);
   async function load() {
@@ -136,23 +136,27 @@ async function mountPersonal(host, uid) {
       const summary = state.months.find(row => row.month === selectedMonth) || tally;
       const meetings = state.meetings.filter(row => !selectedMonth ||
         (row.currentAppointment && row.term === state.term && row.date.startsWith(selectedMonth)));
-      history.replaceChildren(el("h4", "", "Regular Council Meeting Attendance"), attendanceMetrics(summary, selectedMonth ? "Monthly attendance rate" : "Overall attendance rate"),
-        ...meetings.map(row => listItem(row.title,
-          [dateAndTerm(row), labelStatus(row.status), timeLabel(row.recordedAtMs)].filter(Boolean).join(" · "),
-          row.finalized && row.term === state.term && !openRequests.has(row.id)
-            ? [button("Request correction", () => requestReason("Request attendance correction", "meetingCorrectionRequest",
-              { id: row.id, operationId: crypto.randomUUID() }, load))] : [], row.finalized ? "finalized" : "pending")),
-        ...(meetings.length ? [] : [empty("No required meetings have been recorded for this period.")]));
+      const labels = ["Meeting", "Date", "Attendance", "Status"];
+      const records = table(labels, meetings.map(row => [
+        row.title, dateLabel(row.date), labelStatus(row.status),
+        el("div", "track-attendance-status", el("span", "", row.finalized ? "Finalized" : "Pending"),
+          row.finalized && row.currentAppointment && row.term === state.term && !openRequests.has(row.id)
+            ? button("Request correction", () => requestReason("Request attendance correction", "meetingCorrectionRequest",
+                { id: row.id, operationId: crypto.randomUUID() }, load)) : null),
+      ]));
+      records.querySelectorAll("tbody tr").forEach(row => [...row.children].forEach((cell, i) => { cell.dataset.label = labels[i]; }));
+      history.replaceChildren(el("div", "track-attendance-summary",
+        metric(summary?.required ?? 0, "Expected Meetings"), metric(summary?.attended ?? 0, "Meetings Attended"),
+        metric(attendanceRate(summary?.rate), "Attendance Rate")),
+        el("h3", "", "Attendance History"), meetings.length ? records : empty("No meetings have been recorded for this period."));
     }
     select.addEventListener("change", renderAttendance);
     renderAttendance();
-    attendance.replaceChildren(el("div", "gov-filter", filter), history);
-    requests.replaceChildren(...(state.corrections.length ? state.corrections.map(row => listItem(row.title,
+    attendance.replaceChildren(el("div", "track-attendance-toolbar", el("h2", "", "Regular Council Meeting Attendance"), filter), history);
+    requests?.replaceChildren(el("h2", "", "Attendance Correction Requests"), ...(state.corrections.length ? state.corrections.map(row => listItem(row.title,
       [timeLabel(row.requestedAtMs), row.reason, row.reviewReason].filter(Boolean).join(" · "), [], row.status))
       : [empty("You have no attendance correction requests.")]));
-    host.replaceChildren(
-      el("div", "gov-section", el("h3", "", "My Attendance"), attendance),
-      el("div", "gov-section", el("h3", "", "Attendance Correction Requests"), requests));
+    host.replaceChildren(attendance);
     message.textContent = "";
   }
 
@@ -166,6 +170,7 @@ async function mountPersonal(host, uid) {
       } else {
         message.replaceChildren(error.message, " ", button("Try again", initialize));
       }
+      if (requests) requests.replaceChildren(empty(message.textContent));
     }
   }
   await initialize();
