@@ -33,6 +33,8 @@ async function main() {
   f.records.set("events/assembly", { status: "Completed", title: "Student Leadership Summit",
     venue: "Training Hall", description: "Council leadership workshops and student consultations. ".repeat(32),
     eventDate: "2026-11-21", startTime: "08:00", endTime: "11:30" });
+  f.records.set("events/unconfirmed", { status: "Published", title: "Past activity awaiting completion",
+    eventDate: "2026-11-20", startTime: "08:00", endTime: "09:00", timeOutClosesAtMs: f.now - 5000 });
   f.records.set("events/assembly/registrations/synthetic-registration", {
     status: "Completed", timeInAtMs: f.now - 60000, timeOutAtMs: f.now,
   });
@@ -235,10 +237,21 @@ async function main() {
     assert.deepEqual(await councilForm.locator(".gov-form [name]").evaluateAll(fields => fields.map(field => field.name)),
       ["event", "outcome", "upload"]);
     assert.equal(await councilForm.locator("select").evaluate(node => getComputedStyle(node).backgroundColor), "rgb(255, 255, 255)");
+    assert.deepEqual(await councilForm.locator("select option").evaluateAll(options => options.map(option => option.value)),
+      ["", "events/assembly"]);
     await capture(secretaryPage, "council-accomplishment-form.png");
     await topDialog(secretaryPage).getByLabel("Completed event or program").selectOption("events/assembly");
     await fill(secretaryPage, { "Actual outcome": "The council delivered three leadership workshops." });
     await click(topDialog(secretaryPage), "Save draft");
+    await click(secretaryPage, "Prepare council report");
+    const emptyCouncilForm = topDialog(secretaryPage);
+    await emptyCouncilForm.locator("select option").getByText("No completed activities available", { exact: true }).waitFor({ state: "attached" });
+    assert(await emptyCouncilForm.getByRole("button", { name: "Save draft" }).isDisabled());
+    await close(secretaryPage);
+    await click(find(secretaryPage, "Student Leadership Summit"), "Review details");
+    await click(topDialog(secretaryPage), "Edit draft");
+    assert.equal(await topDialog(secretaryPage).locator("select").inputValue(), "events/assembly");
+    await close(secretaryPage);
     await click(find(secretaryPage, "Student Leadership Summit"), "Review details");
     await click(topDialog(secretaryPage), "Submit for approval");
 

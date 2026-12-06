@@ -104,13 +104,15 @@ export function recordDetails(record, actions) {
 export function editRecord(kind, state, record, refresh) {
   const editing = Boolean(record);
   const draft = record || {};
-  const existingSource = eventKey(draft.event);
-  const activities = state.activities || [];
+  const existingSource = eventKey(draft.event || draft.activity);
+  const activities = kind === "council" ? state.completedActivities || [] : state.activities || [];
   const eventOptions = activities.map(activity => [eventKey(activity), eventLabel(activity)]);
   if (existingSource && !eventOptions.some(([key]) => key === existingSource))
     eventOptions.push([existingSource, draft.related || draft.title]);
+  const noCompletedActivities = kind === "council" && !editing && !eventOptions.length;
   const source = field(kind === "council" ? "Completed event or program" : "Related event or program", "event",
-    { required: kind === "council", value: existingSource, options: choices("Choose an activity", eventOptions) });
+    { required: kind === "council", value: existingSource, options: choices(noCompletedActivities ? "No completed activities available" : "Choose an activity",
+      kind === "council" && editing && existingSource ? eventOptions.filter(([key]) => key === existingSource) : eventOptions) });
   const proof = field(kind === "document" ? "Official PDF" : kind === "council" ? "Supporting PDF (optional and private)" : "Supporting PDF (private)", "upload", {
     type: "file", required: kind === "document" && !draft.attachmentName,
   });
@@ -141,5 +143,11 @@ export function editRecord(kind, state, record, refresh) {
       event: id && source !== "meeting" ? { id, source } : null, meetingId: source === "meeting" ? id : "",
       attachment: await encodePdf(upload) });
   }, refresh);
-  if (kind === "council") form.classList.add("gov-council-form");
+  if (kind === "council") {
+    form.classList.add("gov-council-form");
+    if (noCompletedActivities) {
+      source.querySelector("select").disabled = true;
+      form.querySelector('button[type="submit"], .gov-actions button').disabled = true;
+    }
+  }
 }

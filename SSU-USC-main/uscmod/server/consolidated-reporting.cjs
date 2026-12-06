@@ -116,17 +116,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (!saved || saved.scopeHash !== scopeHash) fail("permission-denied", "This report is outside your current authorization scope.");
       return { report: saved.report, metadata: saved.metadata };
     }
-    function completedActivity(row, cutoff) {
-      const status = safeText(row.status).trim().toLowerCase();
-      if (!["published", "archived", "completed"].includes(status)) return null;
-      const recorded = eventModel.milliseconds(row.completedAtMs || row.completedAt);
-      const date = recorded || (status === "completed" && model.midnight(row.eventDate || row.archivedEventDate));
-      return date && date <= cutoff ? { date, recorded: recorded || 0 } : null;
-    }
     if (action === "activityCatalog") {
       const rows = await Promise.all(["events", "programs"].map(async source =>
         (await bounded(db.collection(source), ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt"], 1000)).flatMap(row => {
-          const completion = completedActivity(row, clock());
+          const completion = model.completedActivity(row, clock());
           return completion ? [{ source, id: row.id, title: safeText(row.title), date: completion.date, conducted: true }] : [];
         })));
       return { rows: rows.flat().sort((a, b) => b.date - a.date) };
@@ -261,7 +254,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         activities.push(...[...new Map(rows.map(row => [row.id, row])).values()].map(row => ({ ...row, source })));
       }
       activities = activities.flatMap(row => {
-        const completion = completedActivity(row, cutoff);
+        const completion = model.completedActivity(row, cutoff);
         return completion && inRange(completion.date) ? [{ row, ...completion }] : [];
       });
       if ((filter.activity && activities.length !== 1) ||
