@@ -234,6 +234,9 @@ async function run() {
     await attendanceOutcomes.getByText("120", { exact: true }).waitFor();
     await attendanceOutcomes.getByRole("button", {name:/Completed/}).click();
     assert.equal(await attendanceOutcomes.locator(".reports-donut strong").innerText(), "100");
+    const animationFrames = await attendanceOutcomes.locator(".reports-donut").evaluate(ring =>
+      ring.getAnimations()[0]?.effect.getKeyframes());
+    assert.equal(animationFrames?.[1].translate, "0px -8px");
     const outcomeBounds = await attendanceOutcomes.locator(".reports-donut").boundingBox();
     await attendanceOutcomes.locator(".reports-donut").click({position:{x:outcomeBounds.width * .55,y:5}});
     assert.equal(await attendanceOutcomes.locator(".reports-donut strong").innerText(), "120");
@@ -276,9 +279,26 @@ async function run() {
 
     await open("Events/Programs & Participation", "Participation indicators");
     await capture("participation");
-    const bottoms = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
-      [...row.children].filter(control => !control.hidden).map(control => control.getBoundingClientRect().bottom));
-    assert(Math.max(...bottoms) - Math.min(...bottoms) <= 2, "Participation filters must share one desktop row");
+    const controls = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
+      [...row.querySelectorAll("fieldset label span, select, button")].filter(control => control.getClientRects().length)
+        .map(control => {
+          const { top, bottom } = control.getBoundingClientRect();
+          return { top, bottom };
+        }));
+    for (const edge of ["top", "bottom"]) {
+      const positions = controls.map(bounds => bounds[edge]);
+      assert(Math.max(...positions) - Math.min(...positions) <= 2,
+        "Participation controls must align on desktop: " + JSON.stringify(controls));
+    }
+    const tableControls = await scoped("Activity participation summary").locator(".reports-table-tools")
+      .evaluate(row => [...row.querySelectorAll("input, select, button")].map(control => {
+        const { top, bottom } = control.getBoundingClientRect();
+        return { top, bottom };
+      }));
+    assert.equal(tableControls.length, 3);
+    assert(tableControls.every(({ top, bottom }) =>
+      Math.abs(top - tableControls[0].top) <= 2 && Math.abs(bottom - tableControls[0].bottom) <= 2),
+    "Attendance action must align with the table filters: " + JSON.stringify(tableControls));
     assert.equal(appliedFilters.period, "overall");
     await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();
     await page.getByRole("heading", { name: "Academic program participation" }).waitFor();

@@ -288,3 +288,29 @@
 .reports-workspace .reports-table-tools > .reports-primary { margin-inline-start: auto; align-self: flex-end; }
 .reports-interactive-donut { cursor: pointer; }
 .reports-donut-legend [aria-pressed="true"] { background: #e8f1fb; }
+
+.reports-workspace .reports-complaint-status .reports-donut-legend {
+  display: grid;
+  width: min(100%, 340px);
+  gap: 3px;
+}
+
+.reports-workspace .reports-complaint-status .reports-donut-legend li > :is(button, div) {
+  grid-template-columns: 10px minmax(0, 1fr) 3ch 7ch;
+}
+
+.reports-complaint-status .reports-donut-legend strong {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.reports-workspace #reportFilters[data-view="participation"] :is(select, .reports-options span, button[type="submit"]),
+.reports-workspace .reports-table-tools:has(> .reports-primary) :is(select, input, .reports-primary) {
+  box-sizing: border-box;
+  height: 35px;
+  padding-block: 4px !important;
+}
+
+.reports-workspace #reportFilters[data-view="participation"] .reports-options label {
+  margin: 0 !important;
+}

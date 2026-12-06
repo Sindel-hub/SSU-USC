@@ -134,11 +134,18 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
   const legend = element("ul", null, "reports-donut-legend");
   let edge = 0;
   const stops = [], segments = [], controls = [];
-  let selected;
+  let selected, floatAnimation;
   const pick = entry => {
     selected = selected === entry ? null : entry;
     number.textContent = count(selected?.value ?? total);
     caption.textContent = selected?.label ?? center;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      floatAnimation?.cancel();
+      floatAnimation = ring.animate(
+        [{ translate: "0 0" }, { translate: "0 -8px" }, { translate: "0 0" }],
+        { duration: 460, easing: "ease-in-out" },
+      );
+    }
     for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
   };
   for (const [index, entry] of entries.entries()) {
