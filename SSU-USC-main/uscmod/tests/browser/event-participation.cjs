@@ -405,7 +405,6 @@ const server = http.createServer(async (req, res) => {
       await card.locator("[data-view-details]").click();
       await page.locator("dialog.event-full-detail-dialog[open]").getByText(title, { exact: true }).waitFor();
       await page.keyboard.press("Escape");
-      await card.locator("[data-toggle-card-actions]").click();
       await card.locator("[data-edit-event]").click();
       await form.locator("#eventTitle").fill(title + " edited");
       const other = fixtures.find(({ mode }) => mode !== fixture.mode);
@@ -417,7 +416,6 @@ const server = http.createServer(async (req, res) => {
       const editedCard = page.locator(".event-published-card").filter({ hasText: title + " edited" });
       await editedCard.waitFor();
       assert.equal(f.records.get(path).title, title + " edited");
-      await editedCard.locator("[data-toggle-card-actions]").click();
       await editedCard.locator("[data-delete-event]").click();
       await editedCard.waitFor({ state: "detached" });
       assert.equal(f.records.get(path).officerArchived, true);
@@ -501,6 +499,46 @@ const server = http.createServer(async (req, res) => {
     }
     assert.deepEqual(errors, []);
     console.log("PASS: Events and Programs preserve records and unlock all four downloads after official completion and finalization.");
+    return;
+  }
+  if (process.argv.includes("--card-actions")) {
+    const output = "/workspace/review-artifacts/participation-card-layout";
+    fs.mkdirSync(output, { recursive: true });
+    f.records.get("users/operator").officerPermissions.push("reports.generate");
+    for (const [source, eventId] of [["events", "assembly"], ["programs", "service"]]) {
+      await f.h.participationRegister(f.req("first", { source, eventId }));
+      const page = await pageFor("operator", "/usc-admin/" + source + "/" + source + ".html");
+      const card = page.locator('[data-record-id="' + eventId + '"]');
+      await card.getByText("1 registered student", { exact: true }).waitFor();
+      const manage = card.getByRole("button", { name: "Manage Participation" });
+      const analytics = card.getByRole("button", { name: "Data Analytics" });
+      assert.equal(await card.getByRole("button", { name: /More actions|^Participants/ }).count(), 0);
+      assert.deepEqual((await card.locator(".event-secondary-actions button").allTextContents()).map(text => text.trim()),
+        ["View Details", "Edit", "Archive"]);
+      await card.getByRole("button", { name: "View Details", exact: true }).click();
+      await page.locator(".event-full-detail-dialog[open]").waitFor();
+      await page.keyboard.press("Escape");
+      await manage.click();
+      const roster = page.locator("dialog.participation-dialog[open]");
+      await roster.getByText(/Synthetic first/i).waitFor();
+      assert(await roster.getByRole("button", { name: "Scan attendance" }).isVisible());
+      await roster.getByRole("button", { name: "Close attendance" }).click();
+      await analytics.click();
+      await page.locator(".module-analytics-panel:visible").getByText("Student Participation Records").waitFor();
+      await page.keyboard.press("Escape");
+
+      for (const width of [1440, 390]) {
+        await page.setViewportSize({ width, height: 1000 });
+        const left = await manage.boundingBox();
+        const right = await analytics.boundingBox();
+        assert(Math.abs(left.y - right.y) < 1 && right.x > left.x);
+        assert(await card.evaluate(node => node.scrollWidth <= node.clientWidth + 1));
+        await card.screenshot({ path: path.join(output, source + "-" + width + ".png") });
+      }
+      await page.close();
+    }
+    assert.deepEqual(errors, []);
+    console.log("PASS: Events and Programs card actions, live registration counts, participation roster, analytics, details and responsive layout.");
     return;
   }
   if (process.argv.includes("--absence")) {
@@ -783,7 +821,6 @@ const server = http.createServer(async (req, res) => {
 
     await summary.click();
     await resetScroll();
-    await page.locator(`[data-record-id="${recordId}"] [data-toggle-card-actions]`).click();
     await page.locator(`[data-edit-event="${recordId}"]`).click();
     await waitForForm();
     const editing = await measurePage();
@@ -1168,7 +1205,6 @@ const server = http.createServer(async (req, res) => {
       value.title === "Browser Published Assembly",
   );
   const createdId = created[0].split("/")[1];
-  await officer.locator(`[data-record-id="${createdId}"] [data-toggle-card-actions]`).click();
   await officer.locator(`[data-edit-event="${createdId}"]`).click();
   await form.locator("#eventTitle").fill("Browser Edited Assembly");
   await form.locator('[type="submit"]').click();
@@ -1463,7 +1499,7 @@ const server = http.createServer(async (req, res) => {
       .evaluate((node) => getComputedStyle(node).borderTopColor);
     assert.equal(formSurface, 'rgba(0, 0, 0, 0)');
     await composer.click();
-    assert.equal(await card.getByRole("button", { name: "View Details", exact: true }).count(), 0);
+    assert.equal(await card.getByRole("button", { name: "View Details", exact: true }).count(), 1);
     assert.equal(await card.getByRole("link", { name: "Activity history" }).count(), 0);
     const cardSize = await card.boundingBox();
     const peerSize = await peer.boundingBox();
@@ -1477,20 +1513,10 @@ const server = http.createServer(async (req, res) => {
       await status.evaluate((node) => getComputedStyle(node).getPropertyValue("--activity-status-color").trim()),
       chartColor,
     );
-    const more = card.getByRole("button", { name: "More actions" });
-    const actions = card.locator(".event-card-menu-options");
-    assert.equal(await actions.evaluate((node) => node.inert), true);
-    await more.click();
-    assert.equal(await more.getAttribute("aria-expanded"), "true");
-    assert.equal(await actions.evaluate((node) => node.inert), false);
-    const edit = actions.getByRole("button", { name: "Edit" });
-    assert.ok((await edit.boundingBox()).x > (await more.boundingBox()).x);
-    assert.ok(Math.abs((await card.boundingBox()).height - cardSize.height) < 1);
+    assert.equal(await card.getByRole("button", { name: "More actions" }).count(), 0);
+    const actions = card.locator(".event-secondary-actions");
+    assert.deepEqual((await actions.getByRole("button").allTextContents()).map(label => label.trim()), ["View Details", "Edit", "Archive"]);
     await card.screenshot({ path: path.join(output, source + "-inline-actions.png") });
-    await edit.focus();
-    await officer.keyboard.press("Escape");
-    assert.equal(await more.getAttribute("aria-expanded"), "false");
-    assert.equal(await more.evaluate((node) => node === document.activeElement), true);
     await card.locator('[data-view-details]').click();
     const detail=officer.locator('.event-full-detail-dialog[open]');
     assert.ok((await detail.locator('.event-full-detail-info').innerText()).includes('Synthetic'));
@@ -1504,9 +1530,7 @@ const server = http.createServer(async (req, res) => {
     assert.ok(await detail.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await detail.screenshot({path:'/workspace/review-artifacts/event-participation/'+source+'-mobile-details.png'});
     await officer.keyboard.press('Escape');assert.equal(await officer.locator('.event-full-detail-dialog[open]').count(),0);
-    await more.click();
     assert.ok(await card.evaluate((node) => node.scrollWidth <= node.clientWidth + 1));
-    await more.click();
     f.records.delete(source + '/layout-peer');
   }
   await officer.setViewportSize({width:1440,height:1000});

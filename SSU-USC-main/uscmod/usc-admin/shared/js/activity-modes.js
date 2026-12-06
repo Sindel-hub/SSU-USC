@@ -2,8 +2,8 @@ import { createModuleLoader } from "../../../shared/module-loading.js";
 import { hasOfficerPermission } from "./officer-rbac.js?v=combined-activities-1";
 
 const modes = {
-  events: { label: "Events", load: () => import("../../events/js/events.js?v=combined-1") },
-  programs: { label: "Programs", load: () => import("../../programs/js/programs.js?v=combined-1") },
+  events: { label: "Events", load: () => import("../../events/js/events.js?v=participation-actions") },
+  programs: { label: "Programs", load: () => import("../../programs/js/programs.js?v=participation-actions") },
 };
 const urlFor = (mode) => new URL(`../../${mode}/${mode}.html`, import.meta.url);
 const modeFor = (url) => Object.keys(modes).find((mode) => url.pathname === urlFor(mode).pathname);
@@ -26,7 +26,6 @@ function prepareView(page, mode) {
   const root = page.querySelector("main > .main");
   const portal = document.createElement("div");
   portal.className = "officer-activity-dialogs";
-  portal.append(page.querySelector("#eventParticipantsModal"));
   const navigation = document.createElement("nav");
   navigation.className = "activity-mode-switch";
   navigation.setAttribute("aria-label", "Events and Programs mode");

@@ -169,7 +169,7 @@ export function mountParticipationOfficer(source, { root, portal }) {
       ? shown
           .map(
             (row) =>
-              `<tr><td><strong>${escape(row.fullName)}</strong><br>${escape(row.studentId)}<br>${escape([row.college, row.program, row.yearLevel, row.section].filter(Boolean).join(" · "))}</td><td>${escape(manilaTime(row.timeInAtMs))}<br>${escape(manilaTime(row.timeOutAtMs))}</td><td>${escape(durationLabel(row.durationMs))}</td><td>${participationBadge(row.status)}</td></tr>`,
+              `<tr><td><strong>${escape(row.fullName)}</strong><br>${escape(row.studentId)}${row.schoolEmail ? `<br>${escape(row.schoolEmail)}` : ""}<br>${escape([row.college, row.program, row.yearLevel, row.section].filter(Boolean).join(" · "))}</td><td>${escape(manilaTime(row.timeInAtMs))}<br>${escape(manilaTime(row.timeOutAtMs))}</td><td>${escape(durationLabel(row.durationMs))}</td><td>${participationBadge(row.status)}</td></tr>`,
           )
           .join("")
       : '<tr><td colspan="4">No participants found on this page. Load more records if available.</td></tr>';
@@ -419,26 +419,6 @@ export function mountParticipationOfficer(source, { root, portal }) {
       profileDialog.querySelector("[data-cancel-profile]").disabled = false;
     }
   };
-  function buttons() {
-    for (const button of root.querySelectorAll(
-      "[data-view-participants]",
-    )) {
-      if (button.parentElement.querySelector("[data-manage-attendance]"))
-        continue;
-      const manage = document.createElement("button");
-      manage.type = "button";
-      manage.className = button.className;
-      manage.dataset.manageAttendance = button.dataset.viewParticipants;
-      manage.textContent = "Manage Attendance";
-      button.parentElement.prepend(manage);
-    }
-  }
-  const observer = new MutationObserver(buttons);
-  observer.observe(
-    root.querySelector("#recentEventsList"),
-    { childList: true, subtree: true },
-  );
-  buttons();
   root.addEventListener("click", (event) => {
     const button = event.target.closest("[data-manage-attendance]");
     if (!button) return;

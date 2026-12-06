@@ -1,10 +1,9 @@
 import { revealActivityComposer } from "../../shared/js/activity-composer.js";
-import { mountActivityCardActions } from "../../shared/js/activity-card-actions.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=completed-exports";
 import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
-import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=combined-activities-1";
+import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=manage-participation";
 import { trackedOfficerAction, completeActivityFromCard, activityAttributionText } from '../../../shared/officer-activity-client.js';
 import { classifyEngagement, activityCompletionOpens, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=combined-activities-1";
@@ -62,20 +61,13 @@ export function mountActivityWorkspace(root, portal) {
   const reminderEnabledCountEl = byId("reminderEnabledCount");
   const confirmedAttendanceCountEl = byId("confirmedAttendanceCount");
   const recentEventsList = byId("recentEventsList");
-  mountActivityCardActions(recentEventsList);
 
-  const participantsModal = byId("eventParticipantsModal");
-  const participantsBackdrop = byId("eventParticipantsBackdrop");
-  const participantsClose = byId("eventParticipantsClose");
-  const participantsTitle = byId("eventParticipantsTitle");
-  const participantsBody = byId("eventParticipantsBody");
 
   let selectedEventImageFile = null;
   let selectedEventImageObjectUrl = "";
   let lastEvents = [];
   let editingEventId = null;
   let savingRecord = false;
-  let participantsReturnFocus = null;
   const programSearch = byId("programSearch");
   const programStatusFilter = byId("programStatusFilter");
   const programResultsCount = byId("programResultsCount");
@@ -325,18 +317,19 @@ export function mountActivityWorkspace(root, portal) {
         const statusColor = STATUS_DEFINITIONS.find((entry) => entry.name === status).color;
         const reminderText = eventItem.reminderEnabled ? "Reminders on" : "Reminders off";
         const mode = safeText(eventItem.registrationMode, "none").toLowerCase();
-        const websiteRegistrations = registrationCounts.get(eventItem.id) || 0;
+        const websiteRegistrations = registrationCounts.get(eventItem.id);
+        const canManage = hasOfficerPermission("programs.manage");
+        const registrationCount = Number.isInteger(websiteRegistrations)
+          ? `${websiteRegistrations} registered student${websiteRegistrations === 1 ? "" : "s"}`
+          : "Registered student count unavailable";
         const imageUrl = safeText(eventItem.imageUrl || eventItem.posterUrl);
         const imageMarkup = imageUrl
           ? `<img class="event-published-thumb" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(safeText(eventItem.title, "Program background"))}">`
           : "";
-        const participantButton = mode === "internal"
-          ? `<button class="mini-btn light" type="button" data-view-participants="${escapeHtml(eventItem.id)}"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Participants (${websiteRegistrations})</button>`
-          : "";
 
         return `
           <article class="list-item event-published-card" data-record-id="${escapeHtml(eventItem.id)}">
-            <button class="event-summary-button" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog">
+            <div class="event-card-summary">
               ${imageMarkup || '<span class="event-summary-poster-empty" aria-hidden="true"><i class="fa-solid fa-handshake"></i></span>'}
               <span class="event-summary-status badge" style="--activity-status-color:${statusColor}">${status}</span>
               <span class="item-title event-summary-title">${escapeHtml(safeText(eventItem.title, "Untitled Program"))}</span>
@@ -347,8 +340,8 @@ export function mountActivityWorkspace(root, portal) {
             </span>
 
               <span class="event-compact-registration"><small>Registration</small><strong>${escapeHtml(registrationModeLabel(mode))}</strong>${mode !== "none" ? `<span>Closes: ${escapeHtml(formatRegistrationDeadline(eventItem))}</span>` : ""}</span>
-              <span class="event-details-hint">View full details <i class="fa-solid fa-chevron-right" aria-hidden="true"></i></span>
-            </button>
+              ${mode === "internal" ? `<p class="event-registered-count"><i class="fa-solid fa-user-group" aria-hidden="true"></i> ${registrationCount}</p>` : ""}
+            </div>
             <template class="event-full-detail">
 
             ${imageMarkup}
@@ -388,18 +381,18 @@ export function mountActivityWorkspace(root, portal) {
               ${mode === "external" && isValidExternalUrl(eventItem.externalRegistrationUrl) ? `<a href="${escapeHtml(eventItem.externalRegistrationUrl)}" target="_blank" rel="noopener noreferrer">Open registration link</a>` : ""}
             </template>
             <div class="event-card-actions">
-              <button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>
-              ${participantButton}
+              <div class="event-primary-actions">
+                ${mode === "internal" && canManage ? `<button class="mini-btn" type="button" data-manage-attendance="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage" aria-haspopup="dialog"><i class="fa-solid fa-user-group" aria-hidden="true"></i> Manage Participation</button>` : ""}
+                <button class="mini-btn light" type="button" data-open-analytics aria-haspopup="dialog"><i class="fa-solid fa-chart-column" aria-hidden="true"></i> Data Analytics</button>
+              </div>
+              <div class="event-secondary-actions">
+                <button class="mini-btn light" type="button" data-view-details="${escapeHtml(eventItem.id)}" aria-haspopup="dialog"><i class="fa-regular fa-eye" aria-hidden="true"></i> View Details</button>
+                ${canManage ? `<button class="mini-btn light" type="button" data-edit-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage"><i class="fa-solid fa-pencil" aria-hidden="true"></i> Edit</button>
+                <button class="mini-btn danger" type="button" data-delete-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage"><i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive</button>` : ""}
+              </div>
               ${status === "Awaiting completion" && eventItem.status === "Published" && canConfirmActivity("programs.manage") &&
                 completionOpens !== null && completionOpens <= Date.now() ?
                 `<button class="mini-btn light" type="button" data-complete-activity="${escapeHtml(eventItem.id)}"><i class="fa-solid fa-check" aria-hidden="true"></i> Complete Program</button>` : ""}
-              ${hasOfficerPermission("programs.manage") ? `<div class="event-card-menu">
-                <button class="mini-btn light" type="button" data-toggle-card-actions aria-expanded="false" aria-controls="activity-actions-${escapeHtml(eventItem.id)}">More actions</button>
-                <div id="activity-actions-${escapeHtml(eventItem.id)}" class="event-card-menu-options" inert>
-              <button class="mini-btn danger" type="button" data-delete-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage"><i class="fa-solid fa-trash-can" aria-hidden="true"></i> Archive</button>
-              <button class="mini-btn light" type="button" data-edit-event="${escapeHtml(eventItem.id)}" data-rbac-permission="programs.manage">Edit</button>
-                </div>
-              </div>` : ""}
             </div>
           </article>
         `;
@@ -471,7 +464,7 @@ export function mountActivityWorkspace(root, portal) {
           console.warn(`Registration count unavailable for ${eventId}:`, error);
           if (version !== feedVersion || !eventsFeedReady) return;
           reportRegistrations.set(eventId, { state: "unavailable", records: [] });
-          registrationCounts.set(eventId, 0);
+          registrationCounts.delete(eventId);
           updateStats(lastEvents);
           renderEvents(lastEvents);
         }
@@ -481,57 +474,6 @@ export function mountActivityWorkspace(root, portal) {
 
     updateStats(events);
   }
-
-  function closeParticipantsModal() {
-    if (!participantsModal) return;
-    if (participantsModal.hidden) return;
-    participantsModal.hidden = true;
-    if (participantsReturnFocus?.isConnected) participantsReturnFocus.focus();
-    document.body.classList.remove("event-participants-modal-open");
-  }
-
-  async function openParticipantsModal(eventId) {
-    if (!participantsModal || !participantsBody) return;
-    const eventItem = lastEvents.find((item) => item.id === eventId);
-    participantsTitle.textContent = eventItem ? safeText(eventItem.title, "Program participants") : "Program participants";
-    participantsBody.innerHTML = `<div class="empty-state">Loading registrations...</div>`;
-    participantsReturnFocus = document.activeElement;
-    participantsModal.hidden = false;
-    participantsClose?.focus();
-    document.body.classList.add("event-participants-modal-open");
-
-    try {
-      const snapshot = await getDocs(collection(db, "programs", eventId, "registrations"));
-      const rows = snapshot.docs
-        .map((registrationDoc) => ({ id: registrationDoc.id, ...registrationDoc.data() }))
-        .sort((a, b) => safeText(a.fullName).localeCompare(safeText(b.fullName)));
-
-      if (!rows.length) {
-        participantsBody.innerHTML = `<div class="empty-state">No students have registered through the portal yet.</div>`;
-        return;
-      }
-
-      participantsBody.innerHTML = `
-        <div class="event-participant-count">${rows.length} registered student${rows.length === 1 ? "" : "s"}</div>
-        <div class="event-participant-list">
-          ${rows.map((row) => `
-            <article class="event-participant-row">
-              <div class="event-participant-avatar">${escapeHtml(safeText(row.fullName, "S").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase())}</div>
-              <div>
-                <strong>${escapeHtml(safeText(row.fullName, "Student"))}</strong>
-                <span>${escapeHtml(safeText(row.studentId, "No Student ID"))}</span>
-                <small>${escapeHtml(safeText(row.schoolEmail, "No school email"))}${row.program ? ` · ${escapeHtml(row.program)}` : ""}${row.college ? ` · ${escapeHtml(row.college)}` : ""}${row.yearLevel ? ` · ${escapeHtml(row.yearLevel)}` : ""}</small>
-              </div>
-              <span class="event-participant-status">Registered</span>
-            </article>
-          `).join("")}
-        </div>`;
-    } catch (error) {
-      console.error("Unable to load program participants:", error);
-      participantsBody.innerHTML = `<div class="empty-state">Unable to load registrations. Check your Programs permission and Firestore rules.</div>`;
-    }
-  }
-
 
   eventImagePickerBtn?.addEventListener("click", () => {
     eventBackgroundImageInput?.click();
@@ -689,24 +631,18 @@ export function mountActivityWorkspace(root, portal) {
       return;
     }
 
-    const participantsButton = event.target.closest("[data-view-participants]");
-    if (participantsButton) {
-      openParticipantsModal(safeText(participantsButton.dataset.viewParticipants));
-      return;
-    }
-
     const deleteButton = event.target.closest("[data-delete-event]");
     if (!deleteButton) return;
 
     const eventId = deleteButton.getAttribute("data-delete-event");
-    if (!eventId) return;
+    if (!eventId || !hasOfficerPermission("programs.manage")) return;
 
     const title = deleteButton.closest(".list-item")?.querySelector(".item-title")?.textContent?.trim() || "this event";
     const confirmed = window.confirm(`Archive "${title}" from live views? Its history and registrations will be preserved.`);
     if (!confirmed) return;
 
     deleteButton.disabled = true;
-    deleteButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Deleting...';
+    deleteButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Archiving...';
 
     try {
       if (!await trackedOfficerAction({ module: "programs", action: "delete", recordId: eventId })) {
@@ -718,20 +654,8 @@ export function mountActivityWorkspace(root, portal) {
       console.error("Unable to delete program:", error);
       alert("Failed to delete the program. Please try again.");
       deleteButton.disabled = false;
-      deleteButton.innerHTML = '<i class="fa-solid fa-trash-can" aria-hidden="true"></i> Delete';
+      deleteButton.innerHTML = '<i class="fa-solid fa-box-archive" aria-hidden="true"></i> Archive';
     }
-  });
-
-  participantsBackdrop?.addEventListener("click", closeParticipantsModal);
-  participantsClose?.addEventListener("click", closeParticipantsModal);
-  portal.addEventListener("keydown", (event) => {
-    if (event.key === "Tab" && participantsModal && !participantsModal.hidden) {
-      const controls = [...participantsModal.querySelectorAll('.event-participants-dialog button, .event-participants-dialog a[href], .event-participants-dialog [tabindex="0"]')].filter(el => !el.disabled);
-      const first = controls[0], last = controls[controls.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }
-    if (event.key === "Escape" && participantsModal && !participantsModal.hidden) closeParticipantsModal();
   });
 
   clearEventBtn?.addEventListener("click", resetEventForm);
@@ -763,7 +687,6 @@ export function mountActivityWorkspace(root, portal) {
       registrationCountUnsubs.forEach((unsubscribe) => unsubscribe());
       registrationCountUnsubs.clear();
       clearInterval(refreshTimer);
-      closeParticipantsModal();
     },
   };
 }

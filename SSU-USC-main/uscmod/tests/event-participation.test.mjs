@@ -46,11 +46,12 @@ test("portal registration stores only the signed-in student's participation reco
 
 });
 
-test("officer Events can inspect website registrations", () => {
-  assert.match(adminHtml, /id="eventParticipantsModal"/);
+test("officer Events can inspect website registrations through Manage Participation", () => {
+  const panel = fs.readFileSync(new URL('../shared/participation-officer.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(adminHtml, /id="eventParticipantsModal"/);
   assert.match(adminJs, /collection\(db, "events", eventId, "registrations"\)/);
-  assert.match(adminJs, /data-view-participants/);
-  assert.match(adminJs, /getDocs\(collection\(db, "events", eventId, "registrations"\)\)/);
+  assert.match(adminJs, /data-manage-attendance/);
+  assert.match(panel, /request\("participationRoster"/);
 });
 
 test("Events and Programs enforce department-specific audiences on registration", async () => {
