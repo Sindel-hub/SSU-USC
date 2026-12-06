@@ -413,10 +413,20 @@ service cloud.firestore {
     // Submission is paired atomically with a per-student rate-limit record. This avoids
     // duplicate-click floods and distributes concurrent writes across user-specific docs.
     // New complaints have profile-validated identity. Historical records remain unchanged.
+    function linkedComplaintCollege(record, profile) {
+      let studentId = profile.get("studentId", "");
+      let college = record.get("college", "");
+      return studentId is string && studentId.size() > 0
+        && record.get("accountUid", "") == uid()
+        && record.get("studentId", "") == studentId
+        && college is string && college.size() > 0 ? college : "";
+    }
     function validComplaintIdentity(data) {
       let profile = get(/databases/$(database)/documents/users/$(uid())).data;
       let name = profile.get("fullName", "");
-      let college = profile.get("college", "");
+      let recordPath = /databases/$(database)/documents/student_records/$(uid());
+      let officialCollege = exists(recordPath) ? linkedComplaintCollege(get(recordPath).data, profile) : "";
+      let college = officialCollege != "" ? officialCollege : profile.get("college", "");
       let department = profile.get("department", "");
       return data.identityMode == "account"
         && data.studentUid == uid()

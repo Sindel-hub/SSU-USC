@@ -70,6 +70,26 @@ function submit(patch = {}) {
 }
 test("profile-matching identified complaint succeeds", () =>
   assertSucceeds(submit()));
+async function seedAcademicRecord(patch = {}) {
+  await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), "student_records", "student"), {
+    accountUid: "student", studentId: "student", college: "College of Education", ...patch,
+  }));
+}
+
+test("linked official college is required without exposing the academic document", async () => {
+  await seedAcademicRecord();
+  const student = env.authenticatedContext("student").firestore();
+  await assertFails(getDoc(doc(student, "student_records", "student")));
+  await assertFails(submit({ studentDepartment: "CAS" }));
+  await assertSucceeds(submit({ studentDepartment: "College of Education" }));
+});
+
+test("an academic record linked to a different student cannot override the profile", async () => {
+  await seedAcademicRecord({ studentId: "other" });
+  await assertFails(submit({ studentDepartment: "College of Education" }));
+  await assertSucceeds(submit());
+});
+
 for (const patch of [
   { studentUid: "other" },
   { studentName: "Someone else" },
