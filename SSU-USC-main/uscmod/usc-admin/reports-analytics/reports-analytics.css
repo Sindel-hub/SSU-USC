@@ -221,11 +221,6 @@
 
 .reports-table th, .reports-table th button { font-weight: 600; }
 
-.reports-workspace #reportActivitySelection:not([hidden]) {
-  flex: 1 1 300px;
-  max-width: 490px;
-}
-
 /* Keep filter controls visible and compact. Wrap only when the screen requires it. */
 .reports-workspace #reportFilters { padding: 0 0 8px; border: 0; box-shadow: none; background: transparent; }
 .reports-workspace #reportFilters[hidden], .reports-workspace .reports-options[hidden] { display: none !important; }
@@ -324,8 +319,59 @@
   font-size: .82rem;
 }
 #reportOptions { margin-bottom: 12px; }
-#reportOptions :is(#reportActivitySelection, #reportGenerateMonth)[hidden] { display: none; }
-#reportOptions #reportActivitySelection { flex: 1 1 230px; }
+#reportActivitySelection {
+  box-sizing: border-box;
+  flex: 0 0 100%;
+  min-inline-size: 0;
+  border: 0;
+  padding: 0;
+  margin: 0 0 6px;
+}
+#reportActivitySelection legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-size: .875rem;
+  font-weight: 600;
+  color: var(--reports-ink);
+}
+.reports-activity-list {
+  max-block-size: min(240px, 40dvh);
+  overflow: auto;
+  border: 1px solid var(--reports-line);
+  border-radius: 8px;
+  background: #fff;
+}
+.reports-activity-list > p {
+  margin: 0;
+  padding: 12px;
+  color: var(--reports-muted);
+}
+.reports-workspace label.reports-activity-choice {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.reports-activity-choice + .reports-activity-choice { border-top: 1px solid var(--reports-line); }
+.reports-activity-choice:has(:checked) { background: #edf5ff; }
+.reports-activity-choice:focus-within { outline: 2px solid var(--reports-blue); outline-offset: -2px; }
+.reports-workspace .reports-activity-choice input[type="checkbox"] {
+  appearance: auto !important;
+  flex: 0 0 16px;
+  width: 16px !important;
+  height: 16px !important;
+  min-height: 16px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  accent-color: var(--reports-blue);
+}
+.reports-activity-detail { display: grid; min-width: 0; gap: 2px; overflow-wrap: anywhere; }
+.reports-activity-title { color: var(--reports-ink); font-size: .875rem; font-weight: 600; }
+.reports-activity-meta, #reportActivityHelp { color: var(--reports-muted); font-size: .78rem; }
+#reportActivityHelp { margin: 5px 0 0; }
 #reportPreviewStatus:empty, #reportHistoryStatus:empty { display: none; }
 .reports-workspace .reports-interactive-donut { background: transparent; cursor: default; }
 .reports-interactive-donut::before { display: none; }
