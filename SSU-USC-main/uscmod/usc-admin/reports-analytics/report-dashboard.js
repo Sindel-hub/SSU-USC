@@ -2,7 +2,7 @@ import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 import { COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs";
 import { departmentStyle } from "../../shared/module-analytics-model.mjs";
-import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=chart-polish";
+import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=integrated-reports";
 
 export function table(parent, headings, rows, { search = false, sort = false, filters, searchColumns, action, pagination = true, emptyLabel = "No records for this scope." } = {}) {
   if (!rows.length) { parent.append(element("p", emptyLabel, "reports-chart-empty")); return; }
