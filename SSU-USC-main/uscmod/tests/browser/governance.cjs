@@ -283,6 +283,25 @@ async function main() {
     assert.deepEqual(await workspace.getByRole("columnheader").allTextContents(),
       ["Meeting", "Date", "Expected", "Attended", "Attendance Rate", "Approval Status"]);
     const attendancePanel = workspace.getByRole("tabpanel", { name: "Officer Attendance" });
+    const controls = await attendancePanel.locator(".gov-filter").evaluate(group => {
+      const [month, approval] = [...group.querySelectorAll("select")];
+      const label = getComputedStyle(month.closest("label"));
+      const value = getComputedStyle(month);
+      const heading = getComputedStyle(group.parentElement.querySelector("th"));
+      return {
+        aligned: month.getBoundingClientRect().y === approval.getBoundingClientRect().y,
+        width: month.getBoundingClientRect().width, filterWidth: group.getBoundingClientRect().width,
+        labelSize: parseFloat(label.fontSize), valueSize: parseFloat(value.fontSize),
+        labelWeight: label.fontWeight, valueWeight: value.fontWeight,
+        headerTransform: heading.textTransform, headerWeight: heading.fontWeight,
+      };
+    });
+    assert(controls.aligned && controls.width < controls.filterWidth / 2);
+    assert(controls.valueSize < controls.labelSize);
+    assert.equal(controls.labelWeight, "500");
+    assert.equal(controls.valueWeight, "400");
+    assert.equal(controls.headerTransform, "none");
+    assert.equal(controls.headerWeight, "500");
     await attendancePanel.getByLabel("Approval status").selectOption("review");
     await presidentPage.setViewportSize({ width: 390, height: 950 });
     assert(await attendancePanel.locator(".gov-table-wrap").first().evaluate(node => node.scrollWidth <= node.clientWidth + 1));
