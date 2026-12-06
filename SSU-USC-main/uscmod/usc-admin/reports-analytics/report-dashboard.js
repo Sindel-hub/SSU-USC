@@ -89,8 +89,6 @@ const date = value => value == null ? "—" : manilaDate(value);
 const time = value => value == null ? "—" : new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 const series = (key, label) => ({ key, label });
 const registrationSeries = [series("registered", "Registered"), series("checkIns", "Attended"), series("completed", "Completed")];
-const activitiesSeries = [series("events", "Events"), series("programs", "Programs")];
-const complaintSeries = [series("received", "Received"), series("resolved", "Resolved"), series("closed", "Closed")];
 const activityNames = {
   meetings: "Finalized council meetings",
   council: "Council accomplishments",
@@ -166,12 +164,6 @@ function suite(parent) {
   return grid;
 }
 
-function transitionTrends(parent, c) {
-  const node = panel("Complaint activity by month", "Received, resolved, and closed during each month in scope.");
-  trend(node, c.trend, complaintSeries);
-  parent.append(node);
-}
-
 function sourceChart(parent, p, aggregates, filteredSource) {
   const node = panel("Participation by activity type", "Attended means at least one check-in. Completed requires a check-in and check-out.");
   const groups = aggregates?.bySource || (filteredSource ? [{ source: filteredSource, ...p.totals }] : []);
@@ -216,7 +208,8 @@ function studentAttendance(parent, p) {
 }
 
 function officerAttendance(parent, g) {
-  const node = panel(g.regularOnly ? "Regular Council Meeting Attendance" : "Officer attendance outcomes", "Finalized required officer-meeting records.");
+  const node = panel(g.regularOnly ? "Regular Council Meeting Attendance" : "Officer attendance outcomes", null);
+  node.classList.add("reports-centered-donut");
   const stats = g.totals.attendance;
   const entries = stats && stats.required >= stats.attended ? [
     { label: "Attended", value: stats.attended, color: "#23766c" },
@@ -228,41 +221,18 @@ function officerAttendance(parent, g) {
 }
 
 function councilBreakdown(parent, g) {
-  const node = panel("Council activity breakdown", "Counts by record type.");
+  const node = panel("Council activity breakdown");
   const rows = Object.entries(activityNames).filter(([key]) => Number.isFinite(g.totals[key]))
     .map(([key, label]) => ({ label, total: g.totals[key] }));
   bars(node, rows, [series("total", "Records")]);
   parent.append(node);
 }
 
-function periods(parent, p, c, g) {
-  const available = [p?.trend, c?.trend, g?.trend].some(rows => rows?.length > 1);
-  if (!available) return;
-  const section = element("section", null, "reports-section");
-  section.append(element("h2", "Monthly trends"), element("p", "Partial months reflect the dates and cutoff selected.", "reports-section-caption"));
-  const grid = suite(section);
-  if (p?.trend.length > 1) {
-    const activity = panel("Events and programs conducted");
-    trend(activity, p.trend, activitiesSeries);
-    const participation = panel("Student participation");
-    trend(participation, p.trend, registrationSeries);
-    grid.append(activity, participation);
-  }
-  if (c?.trend.length > 1) transitionTrends(grid, c);
-  if (g?.trend.length > 1) {
-    const attendance = panel(g.regularOnly ? "Regular Council Meeting attendance by month" : "Officer attendance rate by month");
-    trend(attendance, g.trend.map(row => ({ month: row.month, rate: row.attendance?.rate })),
-      [series("rate", "Officer attendance rate")], { rate: true });
-    grid.append(attendance);
-  }
-  parent.append(section);
-}
-
 export function renderGeneral(parent, report, metadata, { preview = false, navigate } = {}) {
   const { participation: p, complaints: c, council: g } = report;
   const metrics = [
     ...(p ? participationMetrics(p, false) : []),
-    ...(c ? complaintMetrics(c, metadata?.complaints, preview) : []),
+    ...(c && !preview ? complaintMetrics(c, metadata?.complaints, false) : []),
     ...(g ? councilMetrics(g, false) : []),
   ];
   metricGrid(parent, preview ? "Report preview" : "Key performance indicators", metrics);
@@ -273,16 +243,13 @@ export function renderGeneral(parent, report, metadata, { preview = false, navig
     sourceChart(first, p, metadata?.participation);
     if (!preview) studentAttendance(first, p);
   }
-  if (c) {
-    statusChart(second, c);
-    if (preview && !c.snapshotOnly) reconciliation(second, c);
-  }
+  if (c && !preview) statusChart(second, c);
   if (g && !preview) {
     councilBreakdown(second, g);
     officerAttendance(second, g);
   }
+  if (preview && c) renderComplaints(parent, c, metadata?.complaints, { filters: report.filters, preview, consolidated: true });
   if (!preview) {
-    periods(parent, p, c, g);
     const links = element("div", null, "reports-drill-links");
     if (p) links.append(button("View participation details", () => navigate("participation")));
     if (c) links.append(button("View complaint details", () => navigate("complaints")));
@@ -296,6 +263,24 @@ function recordTable(parent, title, headings, rows) {
   details.append(element("summary", title + " (" + rows.length + ")"));
   table(details, headings, rows, { search: true, sort: true });
   parent.append(details);
+}
+
+function recordDialog(dialogHost, title, headings, rows) {
+  const trigger = button(title, () => {
+    const dialog = element("dialog", null, "reports-record-dialog");
+    dialog.setAttribute("aria-label", title);
+    const header = element("header", null, "reports-dialog-header");
+    const close = button("Close", () => dialog.close());
+    close.autofocus = true;
+    header.append(element("h2", title), close);
+    dialog.append(header);
+    table(dialog, headings, rows, { search: true, sort: true });
+    dialogHost.append(dialog);
+    dialog.addEventListener("close", () => { dialog.remove(); trigger.focus(); }, { once: true });
+    dialog.showModal();
+  }, "reports-primary");
+  trigger.setAttribute("aria-haspopup", "dialog");
+  return trigger;
 }
 
 export function renderParticipation(parent, p, analytics, { filters, drill, breadcrumbs, preview = false }) {
@@ -319,8 +304,7 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
     bars(groups, [{ ...p.totals, label: filters.section }], registrationSeries);
   }
   parent.append(groups);
-  periods(parent, p);
-  const records = panel("Activity comparison");
+  const records = panel("Activity participation summary");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));
   const formatRate = value => Number.isFinite(value) ? percent(value) : "Unavailable";
   table(records, ["Activity", "Type", "Activity date", "Status", "Status basis", "Registered", "Attended", "Completed", "Incomplete", "Absent", "Check-in rate", "Completion rate"],
@@ -329,10 +313,10 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
       return [row.title, sourceName[row.source], date(row.date), row.status, row.basis || "—", stats?.registered, stats?.checkIns,
         stats?.completed, stats?.incomplete, stats?.absent, formatRate(stats?.checkInRate), formatRate(stats?.rate)];
     }), { search: true, sort: true, filters: { label: "Activity type", column: 1, options: [...new Set(p.catalog.map(row => sourceName[row.source]))] } });
-  if (p.details.length) recordTable(records, "Individual student attendance",
+  if (p.details.length) records.querySelector(".reports-panel-head").append(recordDialog(records, "Individual Student Attendance",
     ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
     p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
-      time(row.timeIn), time(row.timeOut), row.status]));
+      time(row.timeIn), time(row.timeOut), row.status])));
   parent.append(records);
 }
 
@@ -343,31 +327,15 @@ export function complaintClassification(value) {
   return { kind: "other", label: value || "Not recorded" };
 }
 
-function reconciliation(parent, c) {
-  const node = panel("Unresolved complaint reconciliation", "Closures after resolution are excluded from the subtraction.");
-  const t = c.totals;
-  const steps = [
-    ["Beginning unresolved", t.opening], ["New cases", t.received, "+"], ["Reopened", t.reopened, "+"],
-    ["Resolved from open", t.resolved, "−"], ["Closed without resolution", t.closedWithoutResolution, "−"],
-    ["Ending unresolved", t.ending],
+export function renderComplaints(parent, c, analytics, { filters, preview = false, consolidated = false }) {
+  const complete = Object.values(c.counts).every(Number.isFinite);
+  const total = c.currentSummary?.total ?? (complete ? Object.values(c.counts).reduce((sum, value) => sum + value, 0) : null);
+  const stats = [
+    metric("Total complaints", total, "fa-inbox"),
+    ...Object.entries(c.counts).map(([status, value]) => metric(status, value)),
+    complaintMetrics(c, analytics, false, filters.complaintStatus).find(item => item.label === "Verified resolution rate"),
   ];
-  if (steps.every(([, value]) => Number.isFinite(value))) {
-    const track = element("ol", null, "reports-reconcile");
-    for (const [name, value, symbol] of steps) {
-      const item = element("li", null);
-      if (symbol) item.dataset.change = symbol;
-      item.append(element("span", name), element("strong", (symbol || "") + count(value)));
-      track.append(item);
-    }
-    node.append(track);
-  } else {
-    node.append(element("p", "Historical status records are incomplete for this selection.", "reports-chart-empty"));
-  }
-  parent.append(node);
-}
-
-export function renderComplaints(parent, c, analytics, { filters, preview = false }) {
-  metricGrid(parent, preview ? "Report preview" : "Complaint indicators", complaintMetrics(c, analytics, true, filters.complaintStatus));
+  metricGrid(parent, consolidated ? "Complaints & Feedback" : preview ? "Report preview" : "Complaint indicators", stats);
   if (!c.snapshotOnly && filters.complaintStatus) parent.append(element("p",
     "Period totals and historical status figures include all statuses. The filter limits the current snapshot, classifications, and case records.",
     "reports-section-caption"));
@@ -379,7 +347,7 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     ? { kind: "department", label: value || "Not recorded", color: complaintClassification(value).color }
     : complaintClassification(value);
   const classificationGroups = new Map();
-  for (const row of c.departments) {
+  for (const row of analytics?.departmentRows || c.departments) {
     const { kind, label, color } = classification(row.department);
     if (!classificationGroups.has(kind)) classificationGroups.set(kind, new Map());
     const named = classificationGroups.get(kind);
@@ -414,14 +382,13 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
     records.querySelector("h2").focus();
   } : null;
   statusChart(grid, c, investigate ? row => investigate("status", row.label) : null, filters.complaintStatus);
-  if (!preview && !c.snapshotOnly) reconciliation(grid, c);
-  if (c.trend.length > 1) transitionTrends(parent, c);
-  if (preview) return;
-  const breakdowns = suite(parent);
+  const breakdowns = grid;
   if (c.snapshotOnly) {
     const breakdown = panel("Complaints by department");
     const rows = [...classificationGroups.values()].flatMap(group => [...group.values()]).sort((a, b) => b.total - a.total);
-    bars(breakdown, rows, [series("total", "Cases")], { onSelect: investigate ? row => investigate("group", row) : null });
+    const denominator = analytics?.departmentDenominator ?? total;
+    bars(breakdown, rows.map(row => ({ ...row, share: denominator ? row.total / denominator * 100 : 0 })),
+      [series("share", "Share")], { rate: true, onSelect: investigate ? row => investigate("group", row) : null });
     breakdowns.append(breakdown);
   } else {
     for (const [key, title] of [["college", "Complaints by verified college"], ["program", "Complaints recorded by academic program"],
@@ -434,6 +401,16 @@ export function renderComplaints(parent, c, analytics, { filters, preview = fals
       breakdowns.append(chart);
     }
   }
+  if (analytics?.categories?.length || analytics?.activity?.length) {
+    const breakdown = suite(parent);
+    const categories = panel("Recurring categories");
+    bars(categories, analytics.categories.map(row => ({ label: row.label, share: row.percentage })), [series("share", "Share")], { rate: true });
+    const activity = panel("Monthly complaint activity");
+    if (analytics.activity.length > 1) trend(activity, analytics.activity, [series("submitted", "Submitted"), series("resolved", "Resolved (dated)")]);
+    table(activity, ["Month", "Submitted", "Resolved (dated)"], analytics.activity.map(row => [row.month, row.submitted, row.resolved]));
+    breakdown.append(categories, activity);
+  }
+  if (preview) return;
   if (c.departments.length) recordTable(records, "Classification and status breakdown", ["Recorded classification", "Status", "Count"],
     c.departments.map(row => [row.department, row.status, row.count]));
   if (c.unverifiable?.length) recordTable(records, "Cases with incomplete status history", ["Record", "Recorded classification", "Received"],
@@ -450,7 +427,7 @@ export function renderCouncil(parent, g, { preview = false }) {
   officerAttendance(grid, g);
   councilBreakdown(grid, g);
   if (preview) return;
-  const officerChart = panel(g.regularOnly ? "Regular meeting attendance by position" : "Officer attendance by position", "Officers appear in position order. Counts reflect finalized required attendance.");
+  const officerChart = panel(g.regularOnly ? "Regular meeting attendance by position" : "Officer attendance by position");
   bars(officerChart, g.officers.map(row => ({
     ...row, label: row.name + (row.position ? " · " + row.position : ""),
     note: count(row.attended) + " of " + count(row.required) + " required attendances",
@@ -469,21 +446,23 @@ export function renderCouncil(parent, g, { preview = false }) {
     bars(node, [...totals].map(([label, total]) => ({ label, total })), [series("total", "Records")]);
     contributions.append(node);
   }
-  periods(parent, null, null, g);
   const records = panel("Supporting council records");
-  if (g.records.length) recordTable(records, "Accomplishments and governance documents",
+  const actions = element("div", null, "reports-record-actions");
+  records.append(actions);
+  const add = (title, headings, rows) => actions.append(recordDialog(records, title, headings, rows));
+  if (g.records.length) add("Accomplishments and governance documents",
     ["Title", "Category", "Date", "Date basis", "Status", "Reference", "Description", "Related activity", "Outcome", "Officer"],
     g.records.map(row => [row.title, row.category, date(row.date), row.basis, row.status, row.reference, row.description, row.related, row.outcome, row.officer]));
-  if (g.meetings.length) recordTable(records, "Meeting attendance", ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+  if (g.meetings.length) add("Meeting attendance", ["Meeting", "Date", "Required", "Attended", "Notified", "Unnotified", "Rate"],
     g.meetings.map(row => [row.title, date(row.date), row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-  if (g.officers.length) recordTable(records, "Individual officer attendance", ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],
+  if (g.officers.length) add("Individual officer attendance", ["Officer", "Position", "Required", "Attended", "Notified", "Unnotified", "Rate"],
     g.officers.map(row => [row.name, row.position, row.required, row.attended, row.notified, row.unnotified, percent(row.rate)]));
-  if (g.publications?.length) recordTable(records, "Published attendance summaries", ["Month", "Version", "Required", "Attended", "Rate"],
+  if (g.publications?.length) add("Published attendance summaries", ["Month", "Version", "Required", "Attended", "Rate"],
     g.publications.map(row => [row.month, row.version, row.required, row.attended, percent(row.rate)]));
-  if (g.own?.length) recordTable(records, "My meeting attendance", ["Meeting", "Date", "Status"], g.own.map(row => [row.title, date(row.date), row.status]));
-  if (g.announcements.length) recordTable(records, "Published announcements", ["Announcement", "Category", "Date"], g.announcements.map(row => [row.title, row.category, date(row.date)]));
-  if (g.surveys.length) recordTable(records, "Closed Needs Assessment surveys", ["Survey", "Date", "Date basis", "Responses"],
+  if (g.own?.length) add("My meeting attendance", ["Meeting", "Date", "Status"], g.own.map(row => [row.title, date(row.date), row.status]));
+  if (g.announcements.length) add("Published announcements", ["Announcement", "Category", "Date"], g.announcements.map(row => [row.title, row.category, date(row.date)]));
+  if (g.surveys.length) add("Closed Needs Assessment surveys", ["Survey", "Date", "Date basis", "Responses"],
     g.surveys.map(row => [row.title, date(row.date), row.basis, count(row.responses)]));
-  if (!records.querySelector("details")) records.append(element("p", "No supporting records available for this scope.", "reports-chart-empty"));
+  if (!actions.childElementCount) records.append(element("p", "No supporting records available for this scope.", "reports-chart-empty"));
   parent.append(records);
 }

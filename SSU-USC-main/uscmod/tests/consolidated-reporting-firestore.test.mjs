@@ -160,6 +160,13 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.equal(overallComplaints.report.complaints.counts.Resolved, 2);
     assert.equal(overallComplaints.report.complaints.details.length, 3);
     assert.equal(overallComplaints.canFinalize, true);
+    const departmentPreview = await call({ action: "preview", dashboard: true,
+      filters: { type: "complaints", period: "overall", college: "CAS" } });
+    assert.equal(departmentPreview.report.complaints.currentSummary.total, 2);
+    assert.equal(departmentPreview.dashboard.complaints.departmentDenominator, 3);
+    assert.equal(departmentPreview.dashboard.complaints.departmentRows.reduce((sum, row) => sum + row.count, 0), 3);
+    assert.equal(departmentPreview.dashboard.complaints.categories.reduce((sum, row) => sum + row.count, 0), 2);
+    assert.equal(departmentPreview.dashboard.complaints.activity.reduce((sum, row) => sum + row.submitted, 0), 2);
     failAudit = false;
 
     const activityCatalog = await call({ action: "activityCatalog" });

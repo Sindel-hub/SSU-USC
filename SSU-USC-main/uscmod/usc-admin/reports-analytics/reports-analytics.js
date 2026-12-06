@@ -3,7 +3,7 @@ import { hostedManagementCall } from "../../shared/hosted-management-client.js";
 import { ACADEMIC_LEVELS, manilaDate, REPORT_LABELS } from "../../shared/consolidated-reporting-model.mjs";
 import { COMPLAINT_STATUSES } from "../../shared/reporting-model.mjs";
 import { button, element } from "./report-charts.js";
-import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=report-scopes-1";
+import { renderGeneral, renderParticipation, renderComplaints, renderCouncil, table } from "./report-dashboard.js?v=compact-layout-1";
 
 const zone = "Asia/Manila";
 const periodDates = new Intl.DateTimeFormat("en-PH", { month: "short", day: "numeric", year: "numeric", timeZone: zone });
@@ -13,43 +13,12 @@ const statuses = { Preliminary: "Preliminary report", Finalized: "Finalized repo
 const formats = { pdf: "Narrative PDF", excel: "Detailed Excel", both: "PDF and Excel" };
 const sources = { events: "Event", programs: "Program" };
 
-function renderContext(target, result) {
-  const { report, reportStatus, dashboard } = result;
-  const meta = element("div", null, "reports-context");
-  const period = element("div", null, "reports-period");
-  const range = element("div", null, "reports-period-range");
+function renderContext(target, reportStatus, generating) {
+  target.replaceChildren();
+  if (!generating || reportStatus === "Preliminary") return;
   const badge = element("span", statuses[reportStatus] || reportStatus, "reports-state");
   badge.dataset.status = reportStatus;
-  const coverage = {
-    overall: "Overall",
-    activities: "Selected completed activities",
-    "current-term": report.councilTerm + " · Current council term"
-  };
-  range.append(element("strong", coverage[report.filters?.period] || reportPeriod(report.start, report.end)));
-  if (reportStatus !== "Preliminary") range.append(badge);
-  period.append(range, element("span", "Data cutoff " + cutoffDate.format(report.cutoff) + " (Philippine time)"));
-  meta.append(period);
-  const important = dashboard?.warnings || [];
-  const other = report.limits.filter(note => !important.includes(note));
-  if (other.length) {
-    const details = element("details", null, "reports-data-notes");
-    details.append(element("summary", "Data notes (" + other.length + ")"));
-    const list = element("ul");
-    for (const note of other) list.append(element("li", note));
-    details.append(list);
-    meta.append(details);
-  }
-  const notices = element("div", null, "reports-warnings");
-  if (important.length || reportStatus === "Revision Required") {
-    notices.append(element("strong", reportStatus === "Revision Required" ? "The source records changed after finalization." : "Data warnings"));
-    if (important.length) {
-      const list = element("ul");
-      for (const warning of important) list.append(element("li", warning));
-      notices.append(list);
-    }
-  }
-  target.replaceChildren(meta);
-  if (notices.childElementCount) target.append(notices);
+  target.append(badge);
 }
 
 function initialize() {
@@ -64,8 +33,7 @@ function initialize() {
   const sectionPicker = $("reportSection");
   sectionPicker.replaceChildren(...[...sections].map(([key, node]) => new Option(node.textContent, key)));
   const apply = form.querySelector("button[type=submit]");
-  const councilPeriod = $("councilPeriod");
-  const advanced = $("reportAdvanced");
+  const councilPeriod = controls.councilPeriod;
   const format = $("reportFormat");
   const generate = $("reportGenerate"), finalize = $("reportFinalize"), reason = $("reportReason");
   const historyTarget = $("reportHistory");
@@ -95,21 +63,17 @@ function initialize() {
     const council = tab === "council";
     const activityExport = generating && type() === "participation";
     const monthly = (council && councilPeriod.value === "monthly") ||
-      (generating && ["general", "council"].includes(type()));
+      (generating && type() === "council");
     form.hidden = tab === "general";
+    form.dataset.view = tab;
     $("reportCouncilPeriod").hidden = !council;
     $("reportMonth").hidden = !monthly;
     controls.month.required = monthly;
     $("reportActivitySelection").hidden = !activityExport;
     if (type() === "participation") void loadActivityCatalog();
     for (const group of form.querySelectorAll("[data-show]")) {
-      group.hidden = !group.dataset.show.split(" ").some(part => part === tab || part === type());
+      group.hidden = !group.dataset.show.split(" ").includes(tab);
     }
-    if (activityExport) {
-      for (const group of advanced.querySelectorAll("[data-show]")) group.hidden = true;
-    }
-    advanced.hidden = !advanced.querySelector("[data-show]:not([hidden])");
-    if (advanced.hidden) advanced.open = false;
     $("reportGeneration").hidden = $("reportArchive").hidden = !generating;
     $("reportCollegeLabel").textContent = type() === "complaints" ? "Recorded classification" : "Department";
     controls.college.options[0].textContent = type() === "complaints" ? "All classifications" : "All departments";
@@ -133,10 +97,17 @@ function initialize() {
 
   function selection() {
     const filters = { ...Object.fromEntries([...form.querySelectorAll("input[name],select[name]")]
-      .filter(control => !control.closest("[hidden]")).map(control => [control.name, control.value])), type: type() };
+      .filter(control => !control.closest("[hidden]") && (control.type !== "radio" || control.checked)).map(control => [control.name, control.value])), type: type() };
     filters.period = tab === "general" ? "current-term" : tab === "council" ? councilPeriod.value :
       tab === "generate" && ["general", "council"].includes(type()) ? "monthly" :
       tab === "generate" && type() === "participation" ? "activities" : "overall";
+    delete filters.councilPeriod;
+    if (tab === "participation" && controls.section.value) filters.section = controls.section.value;
+    if (tab === "generate" && type() === "general") {
+      const month = new Date(manilaDate(Date.now()).slice(0, 7) + "-01T00:00:00Z");
+      month.setUTCMonth(month.getUTCMonth() - 1);
+      filters.month = month.toISOString().slice(0, 7);
+    }
     if (filters.period === "activities") filters.activities = [...controls.activities.selectedOptions].map(option => option.value).join(",");
     if (filters.activity) [filters.source, filters.activity] = filters.activity.split("/");
     return filters;
@@ -158,7 +129,7 @@ function initialize() {
       : !preview.canSave ? "Your current reporting scope does not allow exporting this selection."
       : revision ? "Finalize a revision with a reason before replacing the saved report."
       : !preview.canFinalize && preview.report.filters.period === "monthly" && preview.report.cutoff < preview.report.end ? "This period is open. You can still download the current figures."
-      : !preview.canFinalize ? "Finalization is unavailable for this report or your current role."
+      : !preview.canFinalize ? "Finalization requires verified records and an authorized role."
       : "";
   }
 
@@ -237,7 +208,7 @@ function initialize() {
   }
 
   function display(result, filters) {
-    renderContext(context, result);
+    renderContext(context, result.reportStatus, tab === "generate");
     content.replaceChildren();
     const { report, dashboard } = result;
     const { participation: p, complaints: c, council: g } = report;
@@ -296,8 +267,7 @@ function initialize() {
         return [REPORT_LABELS[row.type], { value: row.period === "overall" ? "Overall" : row.period === "activities" ? "Selected completed activities" : reportPeriod(row.start, row.end), sort: row.start }, row.version, row.status === "Preliminary" ? "Draft" : row.status, state,
           row.generatedBy || "Officer", { value: cutoffDate.format(row.generatedAt), sort: row.generatedAt }, row.reason || "—", action];
       });
-      if (visits.length) historyTarget.append(element("p", "Downloads use the selected file format.", "reports-section-caption"));
-      table(historyTarget, ["Report", "Period", "Version", "Status", "Version state", "Generated by", "Generated", "Revision reason", "Download"],
+        table(historyTarget, ["Report", "Period", "Version", "Status", "Version state", "Generated by", "Generated", "Revision reason", "Download"],
         visits, { search: true, sort: true, filters: { label: "Statuses", column: 3, options: [...new Set(rows.map(row => row.status === "Preliminary" ? "Draft" : row.status))] },
           emptyLabel: "No reports have been generated in your current scope." });
     } catch (error) { historyTarget.textContent = error.message; }
@@ -342,7 +312,7 @@ function initialize() {
         fill(controls[field], []);
       }
     }
-    if (event.target === controls.source) {
+    if (event.target.name === "source") {
       controls.activity.value = "";
       fillActivities();
     }
@@ -360,7 +330,7 @@ function initialize() {
     if (!node || node.dataset.tab === tab) return;
     const previousType = type();
     controls.activity.value = "";
-    controls.source.value = "";
+    form.querySelector('input[name="source"][value=""]').checked = true;
     for (const option of controls.activities.options) option.selected = false;
     content.replaceChildren();
     context.replaceChildren();
