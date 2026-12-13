@@ -199,16 +199,16 @@ function studentAttendance(parent, p) {
   const node = panel("Student attendance outcomes", "Each registration appears in one outcome only.");
   const t = p.totals;
   const outcomes = [
-    ["Completed", t.completed, "#196681"],
-    ["Incomplete", t.incomplete, "#9e621d"],
-    ["Absent", t.absent, "#a14660"],
-    ["Provisional", Number.isFinite(t.checkedIn) && Number.isFinite(t.pending) ? t.checkedIn + t.pending : null, "#657b94"],
+    ["Completed", t.completed],
+    ["Incomplete", t.incomplete],
+    ["Absent", t.absent],
+    ["Provisional", Number.isFinite(t.checkedIn) && Number.isFinite(t.pending) ? t.checkedIn + t.pending : null],
   ];
   // A partial status set must never be shown as if it represents the full registration cohort.
   const balanced = outcomes.every(([, value]) => Number.isFinite(value) && value >= 0)
     && outcomes.reduce((sum, [, value]) => sum + value, 0) === t.registered;
   const entries = balanced ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
-    .map(([label, value, color]) => ({ label, value, color })) : [];
+    .map(([label, value]) => ({ label, value })) : [];
   donut(node, entries, { center: "Registrations",
     emptyLabel: balanced ? "No registrations for this selection." : "Complete outcome totals are unavailable for this selection." });
   parent.append(node);
@@ -219,8 +219,8 @@ function officerAttendance(parent, g) {
   node.classList.add("reports-centered-donut");
   const stats = g.totals.attendance;
   const entries = stats && stats.required >= stats.attended ? [
-    { label: "Attended", value: stats.attended, color: "#23766c" },
-    { label: "Did not attend", value: stats.required - stats.attended, color: "#af772b" },
+    { label: "Attended", value: stats.attended },
+    { label: "Did not attend", value: stats.required - stats.attended },
   ] : [];
   donut(node, entries, { center: "Expected",
     emptyLabel: stats ? "No finalized meeting attendance records." : "Internal finalized attendance is unavailable for this scope." });
@@ -308,7 +308,7 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
   if (index >= 0) {
     const [level] = levels[index];
     bars(groups, p.groups[level].map(row => ({
-      ...row, color: level === "college" ? departmentStyle(row.label.replace(/ \([^)]*\)$/, "")).color : undefined,
+      ...row,
       selectable: row.label !== "Not recorded",
     })), registrationSeries, { onSelect: row => drill(level, row.label) });
   } else {

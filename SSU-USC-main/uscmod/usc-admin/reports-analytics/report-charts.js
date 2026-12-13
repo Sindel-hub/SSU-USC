@@ -1,3 +1,4 @@
+import { chartColor } from "../../shared/chart-colors.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 
 export function element(tag, content, className) {
@@ -23,7 +24,6 @@ export function panel(title, subtitle) {
   return node;
 }
 
-const colors = ["#185aa7", "#2c8691", "#7657a7"];
 const monthLabel = new Intl.DateTimeFormat("en-PH", { month: "short", year: "2-digit", timeZone: "UTC" });
 const publicMonth = month => monthLabel.format(new Date(month + "-01T00:00:00Z"));
 const empty = (node, text) => node.append(element("p", text, "reports-chart-empty"));
@@ -60,7 +60,7 @@ function keyList(node, series, className = "reports-legend") {
   const legend = element("ul", null, className);
   for (const [index, { label, color }] of series.entries()) {
     const marker = element("span", null, "reports-swatch");
-    marker.style.setProperty("--series", color || colors[index]);
+    marker.style.setProperty("--series", color || chartColor(label, index));
     marker.dataset.series = index;
     const entry = element("li", null);
     entry.append(marker, element("span", label));
@@ -81,8 +81,17 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
   if (!values.length) { empty(node, emptyLabel); return; }
   const max = rate ? 100 : integer ? Math.max(4, maxScale(values)) : maxScale(values);
   if (series.length > 1) keyList(node, series);
-  const plot = element("div", null, "reports-bars");
-  plot.append(axisLabels(max, rate));
+  const vertical = rows.length * series.length <= 12 &&
+    rows.every(row => row.label.length <= 16 && !row.note);
+  const plot = element("div", null, vertical ? "reports-bars reports-bars-vertical" : "reports-bars");
+  const axis = axisLabels(max, rate);
+  const groups = vertical ? element("div", null, "reports-bar-columns") : plot;
+  plot.append(axis);
+  if (vertical) {
+    groups.style.setProperty("--groups", rows.length);
+    groups.style.setProperty("--series-count", series.length);
+    plot.append(groups);
+  }
   for (const row of rows) {
     const group = element("div", null, "reports-bar-group");
     const values = series.map(({ key, label }) => label + " " + printable(row[key], rate)).join(", ");
@@ -106,8 +115,10 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
       track.setAttribute("aria-hidden", "true");
       if (Number.isFinite(value)) {
         const bar = element("span", null, "reports-bar-fill");
-        bar.style.setProperty("--size", Math.max(0, value) / max * 100 + "%");
-        bar.style.setProperty("--series", row.color || color || colors[index]);
+        const size = Math.max(0, value) / max * 100 + "%";
+        bar.style.setProperty("--size", size);
+        if (vertical) line.style.setProperty("--size", size);
+        bar.style.setProperty("--series", row.color || color || chartColor(label, index));
         bar.dataset.series = index;
         track.append(bar);
       }
@@ -117,7 +128,7 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
       line.append(track, result);
       group.append(line);
     }
-    plot.append(group);
+    groups.append(group);
   }
   node.append(plot);
 }
@@ -150,7 +161,7 @@ export function donut(node, entries, { center = "Records", onSelect, emptyLabel 
     for (const control of controls) control.button.setAttribute("aria-pressed", String(control.entry === selected));
   };
   for (const [index, entry] of entries.entries()) {
-    const color = entry.color || colors[index % colors.length];
+    const color = entry.color || chartColor(entry.label, index);
     const share = total ? entry.value / total * 100 : 0;
     if (share > 0) {
       const slice = document.createElementNS(svg.namespaceURI, "circle");
@@ -214,8 +225,8 @@ export function trend(node, rows, series, { rate = false, integer = false } = {}
     context.lineTo(canvas.width, y(max / 4 * tick));
     context.stroke();
   }
-  series.forEach(({ key, color }, index) => {
-    context.strokeStyle = context.fillStyle = color || colors[index];
+  series.forEach(({ key, label, color }, index) => {
+    context.strokeStyle = context.fillStyle = color || chartColor(label, index);
     context.setLineDash(index === 1 ? [8, 6] : index === 2 ? [2, 7] : []);
     context.lineWidth = 3;
     context.beginPath();

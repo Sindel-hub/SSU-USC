@@ -1,10 +1,12 @@
+import { chartColor } from "./chart-colors.mjs";
+
 export const STATUS_DEFINITIONS = Object.freeze([
-  { name: 'Active', color: '#258666', icon: 'fa-solid fa-circle-play' },
-  { name: 'Upcoming', color: '#3478b7', icon: 'fa-regular fa-calendar' },
-  { name: 'Awaiting completion', color: '#956511', icon: 'fa-regular fa-clock' },
-  { name: 'Completed', color: '#7c79b4', icon: 'fa-regular fa-circle-check' },
-  { name: 'Cancelled', color: '#bd6676', icon: 'fa-solid fa-ban' },
-  { name: 'Unscheduled', color: '#8898aa', icon: 'fa-regular fa-circle-question' }
+  { name: 'Active', color: chartColor('Active'), icon: 'fa-solid fa-circle-play' },
+  { name: 'Upcoming', color: chartColor('Upcoming'), icon: 'fa-regular fa-calendar' },
+  { name: 'Awaiting completion', color: chartColor('Awaiting completion'), icon: 'fa-regular fa-clock' },
+  { name: 'Completed', color: chartColor('Completed'), icon: 'fa-regular fa-circle-check' },
+  { name: 'Cancelled', color: chartColor('Cancelled'), icon: 'fa-solid fa-ban' },
+  { name: 'Unscheduled', color: chartColor('Unscheduled'), icon: 'fa-regular fa-circle-question' }
 ]);
 export function timestampMillis(value) {
   if (value == null || value === '') return null;

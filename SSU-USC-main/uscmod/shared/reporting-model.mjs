@@ -77,14 +77,7 @@ export const COMPLAINT_STATUSES = [
   "Resolved",
   "Closed",
 ];
-export const COMPLAINT_STATUS_COLORS = {
-  Submitted: "#2769aa",
-  "Under Review": "#7851a9",
-  "In Progress": "#a56314",
-  Resolved: "#227d61",
-  Closed: "#596d84",
-  Other: "#a24c74",
-};
+export { COMPLAINT_STATUS_COLORS } from "./chart-colors.mjs";
 export function complaintStatusKey(status) {
   if (status === "In Review") return "Under Review";
   return COMPLAINT_STATUSES.includes(status) ? status : "Other";

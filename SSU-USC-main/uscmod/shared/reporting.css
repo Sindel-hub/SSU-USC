@@ -421,3 +421,5 @@
 }
 
 .report-export-footer[hidden] { display:none !important; }
+
+.report-bar-fill, .report-chart-swatch { box-shadow: inset 0 0 0 1px #4e657e; }

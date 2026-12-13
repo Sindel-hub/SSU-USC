@@ -1,3 +1,4 @@
+import { CHART_COLORS, chartColor } from "./chart-colors.mjs";
 import { narrativeFilters } from "./reporting-narrative.mjs?v=official-template-1";
 import { listenAttendanceChanges } from "./attendance-updates.js";
 import { studentStatus } from "./student-participation.mjs";
@@ -26,14 +27,6 @@ const esc = (s) =>
         c
       ],
   );
-const colors = [
-  "#2474c9",
-  "#1aa99b",
-  "#9461d8",
-  "#e6a11b",
-  "#d55097",
-  "#607d94",
-];
 const recordPageSize = 20;
 export function mountModuleAnalytics(source, canGenerate, dialog) {
   dialog.classList.add("module-analytics-panel");
@@ -241,21 +234,21 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         const label = departmentComparison ? department.name : g.label;
         const shortLabel = departmentComparison ? department.abbreviation : g.label;
         const description = `${label}. ${g.registered} registered, ${g.attended} attended, Check-in Attendance Rate: ${percentage(g.attendanceRate)}.`;
-        const color = departmentComparison ? department.color : "#337dd4";
+        const seriesColors = departmentComparison ? [chartColor("Registered"), chartColor("Attended")] : [CHART_COLORS.blue];
         const values = departmentComparison ? [g.registered, g.attended] : [g.attendanceRate];
         const columns = values
           .map(
             (value, i) =>
-              `<span style="height:${((value ?? 0) / max) * 82}%;background:${color}${departmentComparison && i === 0 ? "66" : ""}"><b>${departmentComparison ? value : percentage(value)}</b></span>`,
+              `<span style="height:${((value ?? 0) / max) * 82}%;background:${seriesColors[i]}"><b>${departmentComparison ? value : percentage(value)}</b></span>`,
           )
           .join("");
         return `<button type="button" data-${type}="${esc(g.value)}" aria-pressed="${selected === g.value}" aria-label="${esc(description)}" title="${esc(description)}" ${g.available === false ? "disabled" : ""}><span class="ma-pair" aria-hidden="true">${columns}</span>${esc(shortLabel)}${departmentComparison ? `<small>${percentage(g.attendanceRate)}</small>` : ""}</button>`;
       })
       .join("");
-    return `<div class="ma-count-chart${departmentComparison ? "" : " ma-year-chart"}">${buttons}</div>${departmentComparison ? "<small>Light = registered · Dark = attended</small>" : ""}`;
+    return `<div class="ma-count-chart${departmentComparison ? "" : " ma-year-chart"}">${buttons}</div>${departmentComparison ? "<small>Light blue = registered · Medium blue = attended</small>" : ""}`;
   }
 
-  function progress(rate, color = "#2871c4") {
+  function progress(rate, color = CHART_COLORS.blue) {
     return `<span class="ma-progress"><i style="width:${rate ?? 0}%;background:${color}"></i></span>`;
   }
 
@@ -266,7 +259,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
     let start = 0;
     const entries = groups.map((group) => {
       const index = programKeys.indexOf(group.value);
-      const color = colors[index] || `hsl(${index * 137.508 % 360} 56% 46%)`;
+      const color = chartColor(group.label, index);
       const share = group.registered / total * 100;
       const end = start + share;
       const fill = chartScope.program && chartScope.program !== group.value

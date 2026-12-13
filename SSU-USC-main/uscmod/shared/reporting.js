@@ -1,3 +1,4 @@
+import { chartColor } from "./chart-colors.mjs";
 import { complaintRecords, complaintSummaryTable } from "../usc-admin/reports-analytics/report-dashboard.js?v=verified-complaint-departments";
 import { departmentStyle } from "./module-analytics-model.mjs";
 import { moduleLoaded } from "./module-loading.js";
@@ -203,23 +204,15 @@ function bars(title, rows, action = "group") {
     complaintChart ? 100 : Math.max(1, ...rows.map(graphValue));
   const axis = department ? '<div class="reports-axis" aria-hidden="true">' +
     [0, 1, 2, 3, 4].map(tick => '<span>' + tick * max / 4 + '</span>').join("") + '</div>' : "";
-  return `<section class="report-card"><h2>${esc(title)}</h2>${axis}<div class="report-breakdown-list">${rows.length ? rows.map((r, index) => `<button class="report-bar"${complaintChart ? ` style="--bar-color:${department ? departmentStyle(r.value).color : `hsl(${(210 + index * 137.5) % 360} 54% 41%)`}"` : ""} data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${complaintChart ? '<i class="report-chart-swatch" aria-hidden="true"></i>' : ""}${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, (graphValue(r) / max) * 100)}%"></span></span><strong>${department || r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
+  return `<section class="report-card"><h2>${esc(title)}</h2>${axis}<div class="report-breakdown-list">${rows.length ? rows.map((r, index) => `<button class="report-bar"${complaintChart ? ` style="--bar-color:${department ? departmentStyle(r.value).color : chartColor(r.label, index)}"` : ""} data-${action}="${esc(r.value ?? r.label)}" title="${esc(r.tooltip || `${r.count ?? 0} records; ${pct(r.percentage ?? null)}`)}"><span>${complaintChart ? '<i class="report-chart-swatch" aria-hidden="true"></i>' : ""}${esc(r.label)}</span><span class="report-bar-track"><span class="report-bar-fill" style="width:${Math.max(0, (graphValue(r) / max) * 100)}%"></span></span><strong>${department || r.percentage == null ? num(r.count) : pct(r.percentage)}</strong></button>`).join("") : "<p>No data in this scope.</p>"}</div></section>`;
 }
-const colors = [
-  "#245e96",
-  "#468ab4",
-  "#7bb6d4",
-  "#a9cada",
-  "#c49962",
-  "#b3656e",
-];
 function donut(title, counts, attribute) {
   const values = Object.entries(counts),
     total = values.reduce((n, [, v]) => n + v, 0);
   let start = 0;
   const color = (label, index) => tab === "complaints"
-    ? model.COMPLAINT_STATUS_COLORS[label]
-    : colors[index % colors.length];
+    ? model.COMPLAINT_STATUS_COLORS[label] ?? chartColor(label, index)
+    : chartColor(label, index);
   const stops = values.map(([label, count], i) => {
     const end = start + (total ? (count / total) * 100 : 0),
       stop = `${color(label, i)} ${start}% ${end}%`;
@@ -238,11 +231,11 @@ function trend(title, series) {
     125 - ((rows.find(row => row.label === label)?.count || 0) / max) * 105,
   ]));
   const chart = labels.length ? `<svg viewBox="0 0 400 150" class="report-line" role="img" aria-label="${esc(title)}">${points.map((line, index) =>
-    `<polyline fill="none" stroke="${colors[index]}" stroke-width="3" points="${line.map(point => point.join(",")).join(" ")}"/>
-     ${line.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${colors[index]}"><title>${esc(labels[i] + " · " + series[index].label + ": " + (series[index].rows.find(row => row.label === labels[i])?.count || 0))}</title></circle>`).join("")}`
+    `<polyline fill="none" stroke="${chartColor(series[index].label, index)}" stroke-width="3" points="${line.map(point => point.join(",")).join(" ")}"/>
+     ${line.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" fill="${chartColor(series[index].label, index)}"><title>${esc(labels[i] + " · " + series[index].label + ": " + (series[index].rows.find(row => row.label === labels[i])?.count || 0))}</title></circle>`).join("")}`
   ).join("")}</svg>` : "";
   const legend = labels.length && tab === "complaints" ? `<div class="report-trend-legend">${series.map(({ label }, index) =>
-    `<span><i class="report-chart-swatch" aria-hidden="true" style="--bar-color:${colors[index]}"></i>${esc(label)}</span>`
+    `<span><i class="report-chart-swatch" aria-hidden="true" style="--bar-color:${chartColor(series[index].label, index)}"></i>${esc(label)}</span>`
   ).join("")}</div>` : "";
   return `<section class="report-card"><h2>${esc(title)}</h2>${chart}${legend}${tab === "complaints" ? `<div class="report-trend-legend">${labels.map(label => `<span>${esc(label)}</span>`).join("")}</div>` : `<div class="report-trend-table">${table(
     ["Month", ...series.map((s) => s.label)],

@@ -1487,14 +1487,14 @@ const server = http.createServer(async (req, res) => {
     "PASS: reporting drill-down, student modal, real Excel download, complaint search/empty state, activity audit, responsive layouts. Synthetic database/Auth only.",
   );
   await officer.setViewportSize({width:1440,height:1000});
-  const departmentColors = [
-    ["College of Arts and Sciences","CAS","#142D5C"],
-    ["College of Nursing and Health Sciences","CONHS","#EC4899"],
-    ["College of Engineering","COENG","#DC2626"],
-    ["College of Education","COED","#3B82F6"],
-    ["College of Industrial Technology","CIT","#16A34A"],
+  const departments = [
+    ["College of Arts and Sciences","CAS"],
+    ["College of Nursing and Health Sciences","CONHS"],
+    ["College of Engineering","COENG"],
+    ["College of Education","COED"],
+    ["College of Industrial Technology","CIT"],
   ];
-  for (const [college, abbreviation] of departmentColors.slice(1)) f.records.set("events/assembly/registrations/chart-"+abbreviation, {
+  for (const [college, abbreviation] of departments.slice(1)) f.records.set("events/assembly/registrations/chart-"+abbreviation, {
     studentUid:"chart-"+abbreviation, fullName:"Synthetic "+abbreviation,studentId:"CHART-"+abbreviation,college,program:"Synthetic "+abbreviation,yearLevel:"Fourth Year",section:"4A",registeredAtMs:f.now-500,timeInAtMs:f.now-100,
   });
   const landscapeImage='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="450"><rect width="600" height="450" fill="#dceefa"/><text x="40" y="220" fill="#245b91" font-size="32">Synthetic event poster</text></svg>');
@@ -1638,10 +1638,13 @@ const server = http.createServer(async (req, res) => {
   assert.ok(Math.abs(analyticsBounds.y + analyticsBounds.height / 2 - 500) < 2);
   assert.equal(await phaseAnalytics.locator("[data-program]").count(), 0);
   assert.equal(await phaseAnalytics.locator("[data-section]").count(), 0);
-  for (const [college, abbreviation, color] of departmentColors) {
+  const { chartColor } = await import("../../shared/chart-colors.mjs");
+  for (const [college, abbreviation] of departments) {
     const group = phaseAnalytics.locator(`button[data-college="${college}"]`);
     assert.equal(await group.locator(".ma-pair > span").count(), 2);
-    assert.ok((await group.locator(".ma-pair > span").last().getAttribute("style")).includes(color));
+    for (const [index, label] of ["Registered", "Attended"].entries()) {
+      assert.ok((await group.locator(".ma-pair > span").nth(index).getAttribute("style")).includes(chartColor(label)));
+    }
     assert.ok((await group.textContent()).includes(abbreviation));
   }
   await phaseAnalytics.locator('[data-college="College of Arts and Sciences"]').click();
