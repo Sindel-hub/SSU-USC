@@ -333,13 +333,6 @@ export function renderParticipation(parent, p, analytics, { filters, selectAcade
     sortedYears.every(row => row.label.length <= 16) });
   comparisons.append(departments, programs, years);
 
-  if (filters.program && filters.yearLevel) {
-    const sections = panel("Section Analytics");
-    sections.classList.add("reports-academic-wide");
-    sections.append(selector("section", "Academic section", "All sections"));
-    bars(sections, academic.section, registrationSeries);
-    comparisons.append(sections);
-  }
   parent.append(comparisons);
   const records = panel("Activity participation summary");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));

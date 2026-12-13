@@ -370,8 +370,8 @@ async function run() {
     await busy();
     assert.equal(appliedFilters.program, program);
     await page.locator('select[name="yearLevel"]').selectOption("Third Year");
-    await page.getByRole("heading", { name: "Section Analytics" }).waitFor();
-    await page.getByLabel("Academic section").selectOption("A");
+    assert.equal(await page.getByRole("heading", { name: "Section Analytics" }).count(), 0);
+    await page.locator('select[name="section"]').selectOption("A");
     await busy();
     assert.equal(appliedFilters.section, "A");
     if (process.env.SSU_REPORTS_CAPTURE_DIR) await page.locator(".reports-academic-grid").screenshot({

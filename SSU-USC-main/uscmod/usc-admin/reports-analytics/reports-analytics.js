@@ -78,6 +78,7 @@ function initialize() {
     for (const group of form.querySelectorAll("[data-show]")) {
       group.hidden = !group.dataset.show.split(" ").includes(tab);
     }
+    $("reportSectionFilter").hidden = tab !== "participation" || !controls.program.value || !controls.yearLevel.value;
     $("reportCollegeLabel").textContent = tab === "complaints" ? "College Department" : "Department";
   }
 
@@ -118,7 +119,6 @@ function initialize() {
       .filter(control => !control.closest("[hidden]") && (control.type !== "radio" || control.checked)).map(control => [control.name, control.value])), type: tab };
     filters.period = tab === "general" ? "current-term" : tab === "council" ? councilPeriod.value : "overall";
     delete filters.councilPeriod;
-    if (tab === "participation" && controls.section.value) filters.section = controls.section.value;
     if (filters.activity) [filters.source, filters.activity] = filters.activity.split("/");
     return filters;
   }
