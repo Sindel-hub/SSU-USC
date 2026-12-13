@@ -223,6 +223,9 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     const scopedActivity = await call({ action: "preview", filters: { ...singleActivity, college: "CAS" }, dashboard: true });
     assert.deepEqual(scopedActivity.dashboard.participation.academicGroups.college,
       university.dashboard.participation.academicGroups.college);
+    assert.deepEqual(scopedActivity.dashboard.participation.overview, university.dashboard.participation.overview);
+    assert.deepEqual(scopedActivity.dashboard.participation.bySource, university.dashboard.participation.bySource);
+    assert.deepEqual(scopedActivity.dashboard.participation.byActivity, university.dashboard.participation.byActivity);
     for (const key of ["registered", "checkIns", "completed"]) {
       assert.equal(scopedActivity.report.participation.totals[key], department[key]);
     }

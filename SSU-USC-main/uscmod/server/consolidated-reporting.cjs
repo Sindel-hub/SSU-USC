@@ -271,14 +271,14 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
       const activityMetrics = dashboard ? [] : null;
-      const academicRows = dashboard && type === "participation" ? [] : null;
+      const academicRows = dashboard && type === "participation" && filter.period !== "activities" ? [] : null;
       const rows = [];
       for (const { row: event, date: association, recorded } of activities) {
         const basis = recorded ? "Recorded completion" : "Saved Completed status";
         const registrations = await bounded(db.collection(event.source).doc(event.id).collection("registrations"),
           ["uid", "studentUid", "academicSnapshot", "studentId", "fullName", "college", "department", "program", "yearLevel", "section",
             "registeredAtMs", "registeredAt", "timeInAtMs", "timeOutAtMs", "attendanceClosesAtMs", "schemaVersion"], 1600);
-        if (rows.length + registrations.length > 6500) fail("resource-exhausted", "Narrow the scope to at most 6,500 registration records.");
+        if ((academicRows || rows).length + registrations.length > 6500) fail("resource-exhausted", "Narrow the scope to at most 6,500 registration records.");
         const dated = registrations.filter(row => {
           const at = stamp(row.registeredAtMs || row.registeredAt);
           return at > 0 && at < observedEnd;
@@ -305,7 +305,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         const selected = normalized.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]));
         if (academicRows) academicRows.push(...normalized);
         rows.push(...selected);
-        if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(selected) });
+        if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(academicRows ? normalized : selected) });
       }
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
       const totals = { events: conducted("events", start, observedEnd), programs: conducted("programs", start, observedEnd), ...model.participationTotals(rows) };
@@ -320,9 +320,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (details.length < rows.length) limitation("Individual attendance is restricted for part or all of this scope.");
       // Additional aggregates are preview-only, separate from the archived dataset and signature.
       if (dashboard) dashboard.participation = {
-        bySource: sources.map(source => ({ source, ...model.participationTotals(rows.filter(row => row.source === source)) })),
+        bySource: sources.map(source => ({ source, ...model.participationTotals((academicRows || rows).filter(row => row.source === source)) })),
         byActivity: activityMetrics,
-        ...(academicRows ? { academicGroups: Object.fromEntries(model.ACADEMIC_LEVELS.map((field, index) => [
+        ...(academicRows ? { overview: { events: totals.events, programs: totals.programs, ...model.participationTotals(academicRows) }, academicGroups: Object.fromEntries(model.ACADEMIC_LEVELS.map((field, index) => [
           field, model.participationGroups(academicRows.filter(row => model.ACADEMIC_LEVELS.slice(0, index)
             .every(parent => !filter[parent] || row[parent] === filter[parent])), field),
         ])) } : {}),

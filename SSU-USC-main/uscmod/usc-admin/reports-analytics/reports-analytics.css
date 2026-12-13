@@ -473,3 +473,19 @@
   color: var(--reports-ink);
 }
 .reports-academic-grid .reports-bar-columns .reports-bar-group { max-width: calc(2.2rem * var(--series-count)); }
+
+.reports-participation-kpis .reports-metrics,
+.reports-academic-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.reports-academic-participation { margin-top: 16px; }
+.reports-academic-participation > h2 { font-size: 1.06rem; margin: 0 0 10px; }
+.reports-academic-filters > label { min-width: 0; max-width: none; }
+.reports-academic-filter select { width: 100%; min-width: 0; }
+#reportParticipationScope { padding-inline: 12px; }
+@media (max-width: 440px) {
+  .reports-academic-filters { grid-template-columns: minmax(0, 1fr); }
+  .reports-participation-kpis .reports-metric { padding-inline: 7px; }
+}

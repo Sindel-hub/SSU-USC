@@ -172,14 +172,14 @@
     <fieldset data-show="participation" class="reports-options" hidden>
       <legend>Activity type</legend>
       <label><input type="radio" name="source" value="" checked><span>All Activities</span></label>
-      <label><input type="radio" name="source" value="events"><span>Events Only</span></label>
-      <label><input type="radio" name="source" value="programs"><span>Programs Only</span></label>
+      <label><input type="radio" name="source" value="events"><span>Events</span></label>
+      <label><input type="radio" name="source" value="programs"><span>Programs</span></label>
     </fieldset>
     <label data-show="participation" hidden>Specific activity<select name="activity"><option value="">All activities</option></select></label>
-    <label data-show="participation complaints" hidden><span id="reportCollegeLabel">Department</span><select name="college"><option value="">All departments</option></select></label>
-    <label data-show="participation" hidden>Academic program<select name="program"><option value="">All programs</option></select></label>
-    <label data-show="participation" hidden>Year level<select name="yearLevel"><option value="">All years</option></select></label>
-    <label id="reportSectionFilter" hidden>Academic section<select name="section"><option value="">All sections</option></select></label>
+    <label data-show="complaints" hidden><span id="reportCollegeLabel">Department</span><select name="college"><option value="">All departments</option></select></label>
+    <label hidden>Academic program<select name="program"><option value="">All programs</option></select></label>
+    <label hidden>Year level<select name="yearLevel"><option value="">All years</option></select></label>
+    <label hidden>Academic section<select name="section"><option value="">All sections</option></select></label>
     <label data-show="complaints" hidden>Complaint status<select name="complaintStatus"><option value="">All statuses</option></select></label>
     <button type="submit" class="reports-primary">Apply filters</button>
     </div>
@@ -191,6 +191,7 @@
       <h2 id="report-generator-title">Generate report</h2>
       <form method="dialog"><button aria-label="Close report generator">Close</button></form>
     </header>
+    <p id="reportParticipationScope" class="reports-section-caption" hidden></p>
     <form id="reportOptions" class="reports-filters">
       <label id="reportGenerateMonth" hidden>Month<input name="month" type="month"></label>
       <fieldset id="reportActivitySelection" aria-describedby="reportActivityHelp" hidden>
