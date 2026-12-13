@@ -24,7 +24,7 @@ body.officer-reference-dashboard .overview-content-grid .bulletin-preview-card >
 .general-analytics,.overview-quick-access,.student-analytics-page { min-width:0; padding:20px; background:#fff; border:1px solid #d8e7f1; border-radius:20px; box-shadow:0 5px 18px rgba(20,73,115,.05); }
 .general-analytics > h2,.overview-quick-access > h2 { margin:0 0 18px; font-size:20px; color:#1754a6; }
 .general-analytics-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); }
-.general-analytics-item { display:flex; flex-direction:column; align-items:center; min-width:0; padding:14px; gap:12px; color:#23496d; text-decoration:none; border-right:1px solid #e3edf4; transition:background .15s; }
+.general-analytics-item,.general-analytics-grid .overview-activity-chart.engagement-chart-only .engagement-chart-panel { display:flex; flex-direction:column; align-items:center; min-width:0; padding:14px; gap:12px; color:#23496d; text-decoration:none; border-right:1px solid #e3edf4; transition:background .15s; }
 .general-analytics-item:last-child { border-right:0; }
 .general-analytics-item:hover { background:#f5fafe; border-radius:12px; }
 .general-analytics-item:focus-visible,.overview-quick-access a:focus-visible { outline:3px solid #4285c5; outline-offset:3px; border-radius:12px; }
@@ -38,6 +38,16 @@ body.officer-reference-dashboard .overview-content-grid .bulletin-preview-card >
 .overview-chart-legend span { overflow-wrap:anywhere; }
 .overview-chart-extra { font-size:12px; line-height:1.6; color:#60758b; text-align:center; }
 .overview-chart-link { font-size:12px; margin-top:auto; color:#245b91; text-align:center; }
+.general-analytics-grid .overview-activity-chart.engagement-chart-only .engagement-chart-panel { border:0; border-inline-end:1px solid #e3edf4; border-radius:0; gap:12px; }
+.overview-activity-chart .engagement-chart-panel .engagement-pie-button { padding:0; }
+.overview-activity-chart .engagement-chart-panel .engagement-pie { width:min(132px,100%); height:auto; aspect-ratio:1; box-shadow:0 5px 16px #193c5a12; }
+.overview-activity-chart .engagement-legend { display:grid; align-self:stretch; gap:7px; }
+.overview-activity-chart .engagement-chart-panel .engagement-legend button { grid-template-columns:8px minmax(0,1fr) auto 32px; gap:7px; padding:0; font:inherit; font-size:12px; line-height:inherit; }
+.overview-activity-chart .engagement-legend i { width:8px; height:8px; }
+.overview-activity-chart .engagement-chart-panel .engagement-chart-total { margin-top:auto; }
+.overview-activity-chart .engagement-chart-panel .engagement-open { margin:0; padding:0; font-size:12px; text-decoration:none; }
+@media(max-width:1100px) { .general-analytics-grid .overview-activity-chart.engagement-chart-only:nth-child(2) .engagement-chart-panel { border-inline-end:0; } }
+@media(max-width:420px) { .general-analytics-grid .overview-activity-chart.engagement-chart-only .engagement-chart-panel { border-inline-end:0; border-bottom:1px solid #e3edf4; padding:16px 8px; } }
 .overview-quick-access > div { display:flex; flex-wrap:wrap; gap:10px; }
 .overview-quick-access a { display:flex; align-items:center; gap:9px; min-height:44px; padding:10px 14px; background:#f1f7fc; border:1px solid #dce8f2; border-radius:10px; color:#285783; text-decoration:none; font-size:14px; }
 .student-analytics-page > header { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
