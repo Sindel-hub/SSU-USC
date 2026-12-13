@@ -9,7 +9,7 @@ const DEPARTMENT_STYLES = [
   },
   {
     abbreviation: "CONHS",
-    color: CHART_COLORS.violet,
+    color: CHART_COLORS.cyan,
     aliases: [
       "CONHS",
       "CON",

@@ -81,8 +81,17 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
   if (!values.length) { empty(node, emptyLabel); return; }
   const max = rate ? 100 : integer ? Math.max(4, maxScale(values)) : maxScale(values);
   if (series.length > 1) keyList(node, series);
-  const plot = element("div", null, "reports-bars");
-  plot.append(axisLabels(max, rate));
+  const vertical = rows.length * series.length <= 12 &&
+    rows.every(row => row.label.length <= 16 && !row.note);
+  const plot = element("div", null, vertical ? "reports-bars reports-bars-vertical" : "reports-bars");
+  const axis = axisLabels(max, rate);
+  const groups = vertical ? element("div", null, "reports-bar-columns") : plot;
+  plot.append(axis);
+  if (vertical) {
+    groups.style.setProperty("--groups", rows.length);
+    groups.style.setProperty("--series-count", series.length);
+    plot.append(groups);
+  }
   for (const row of rows) {
     const group = element("div", null, "reports-bar-group");
     const values = series.map(({ key, label }) => label + " " + printable(row[key], rate)).join(", ");
@@ -106,7 +115,9 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
       track.setAttribute("aria-hidden", "true");
       if (Number.isFinite(value)) {
         const bar = element("span", null, "reports-bar-fill");
-        bar.style.setProperty("--size", Math.max(0, value) / max * 100 + "%");
+        const size = Math.max(0, value) / max * 100 + "%";
+        bar.style.setProperty("--size", size);
+        if (vertical) line.style.setProperty("--size", size);
         bar.style.setProperty("--series", row.color || color || chartColor(label, index));
         bar.dataset.series = index;
         track.append(bar);
@@ -117,7 +128,7 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
       line.append(track, result);
       group.append(line);
     }
-    plot.append(group);
+    groups.append(group);
   }
   node.append(plot);
 }

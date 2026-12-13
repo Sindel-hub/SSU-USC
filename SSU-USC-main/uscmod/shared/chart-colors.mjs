@@ -1,35 +1,36 @@
 export const CHART_COLORS = Object.freeze({
-  blue: "#A4CEE7",
-  teal: "#67B9C3",
-  violet: "#B8A5E9",
-  amber: "#F0C46D",
-  red: "#E799AC",
+  blue: "#2382B8",
+  lightBlue: "#A5D5E8",
+  cyan: "#38BDF8",
+  teal: "#74C9C5",
+  amber: "#F4CA64",
+  red: "#EF8585",
   slate: "#A5B6CD",
-  green: "#ADDA97",
+  green: "#ADDC82",
   orange: "#EDAE81",
-  gray: "#C2CAD4",
+  gray: "#94A3B8",
 });
 
-const { blue, teal, violet, amber, red, slate, green, orange, gray } = CHART_COLORS;
+const { blue, lightBlue, cyan, teal, amber, red, slate, green, orange, gray } = CHART_COLORS;
 
-export const CHART_SERIES = Object.freeze([blue, teal, violet, amber, slate, "#4C91C0", "#D0A5D3"]);
+export const CHART_SERIES = Object.freeze([blue, teal, green, amber, slate, cyan, orange, red]);
 
 export const COMPLAINT_STATUS_COLORS = Object.freeze({
   Submitted: blue,
-  "Under Review": violet,
-  "In Progress": orange,
+  "Under Review": cyan,
+  "In Progress": amber,
   Resolved: green,
   Closed: gray,
   Other: slate,
 });
 
 const semanticColors = new Map(Object.entries({
-  registered: blue,
-  attended: teal,
-  "checked in": teal,
-  "checked-in": teal,
-  "time-in": teal,
-  completed: violet,
+  registered: lightBlue,
+  attended: blue,
+  "checked in": blue,
+  "checked-in": blue,
+  "time-in": blue,
+  completed: green,
   incomplete: amber,
   pending: amber,
   "awaiting attendance": amber,

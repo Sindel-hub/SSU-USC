@@ -302,12 +302,24 @@ async function run() {
 
 
     await open("Events/Programs & Participation", "Participation indicators");
+    const comparison = scoped("Participation by activity type").locator(".reports-bars-vertical");
+    assert.equal(await comparison.locator(".reports-axis span").count(), 5);
+    const barsBounds = await comparison.locator(".reports-bar-group").first()
+      .locator(".reports-bar-fill").evaluateAll(bars => bars.map(bar => bar.getBoundingClientRect().toJSON()));
+    assert.equal(barsBounds.length, 3);
+    assert(barsBounds.every((bar, index) => index === 0 ||
+      (bar.left >= barsBounds[index - 1].right && Math.abs(bar.bottom - barsBounds[0].bottom) < 1)));
     const series = await page.locator(".reports-bar-fill[data-series]").evaluateAll(bars =>
       bars.map(bar => [bar.dataset.series, getComputedStyle(bar).backgroundColor, getComputedStyle(bar).backgroundImage]));
     assert(series.some(([id]) => id === "2"));
     assert(series.every(([, , backgroundImage]) => backgroundImage === "none"));
     assert(new Set(series.map(([, color]) => color)).size >= 3);
     const { chartColor } = await import("../../shared/chart-colors.mjs");
+    for (const [label, hex] of Object.entries({
+      Registered: "#A5D5E8", Attended: "#2382B8", Completed: "#ADDC82",
+      Incomplete: "#F4CA64", Absent: "#EF8585", Submitted: "#2382B8",
+      "Under Review": "#38BDF8", "In Progress": "#F4CA64", Resolved: "#ADDC82", Closed: "#94A3B8",
+    })) assert.equal(chartColor(label), hex);
     for (const [index, label] of ["Registered", "Attended", "Completed"].entries()) {
       const swatch = page.locator(`.reports-legend .reports-swatch[data-series="${index}"]`).first();
       assert.equal(await swatch.evaluate(node => node.style.getPropertyValue("--series")), chartColor(label));

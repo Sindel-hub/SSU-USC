@@ -308,7 +308,7 @@ export function renderParticipation(parent, p, analytics, { filters, drill, brea
   if (index >= 0) {
     const [level] = levels[index];
     bars(groups, p.groups[level].map(row => ({
-      ...row, color: level === "college" ? departmentStyle(row.label.replace(/ \([^)]*\)$/, "")).color : undefined,
+      ...row,
       selectable: row.label !== "Not recorded",
     })), registrationSeries, { onSelect: row => drill(level, row.label) });
   } else {

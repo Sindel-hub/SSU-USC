@@ -245,7 +245,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
         return `<button type="button" data-${type}="${esc(g.value)}" aria-pressed="${selected === g.value}" aria-label="${esc(description)}" title="${esc(description)}" ${g.available === false ? "disabled" : ""}><span class="ma-pair" aria-hidden="true">${columns}</span>${esc(shortLabel)}${departmentComparison ? `<small>${percentage(g.attendanceRate)}</small>` : ""}</button>`;
       })
       .join("");
-    return `<div class="ma-count-chart${departmentComparison ? "" : " ma-year-chart"}">${buttons}</div>${departmentComparison ? "<small>Blue = registered · Teal = attended</small>" : ""}`;
+    return `<div class="ma-count-chart${departmentComparison ? "" : " ma-year-chart"}">${buttons}</div>${departmentComparison ? "<small>Light blue = registered · Medium blue = attended</small>" : ""}`;
   }
 
   function progress(rate, color = CHART_COLORS.blue) {
