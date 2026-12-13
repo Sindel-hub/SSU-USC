@@ -182,17 +182,11 @@
 .ma-stack i {
   background: #2b70d4;
 }
-.ma-absent {
-  background: #c98489;
+.ma-stack .ma-absent {
+  background: #ad5360;
 }
-.ma-pending {
-  background: repeating-linear-gradient(
-    45deg,
-    #cfdae7,
-    #cfdae7 4px,
-    #e9eef5 4px,
-    #e9eef5 8px
-  );
+.ma-stack .ma-pending {
+  background: #6e7f94;
 }
 .ma-note {
   font-size: 12px;

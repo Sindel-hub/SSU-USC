@@ -117,12 +117,6 @@
 .reports-legend, .reports-donut-legend { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0 0 7px; gap: 4px 12px; }
 .reports-legend li { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--reports-muted); }
 .reports-swatch { display: inline-block; flex: 0 0 10px; width: 10px; height: 10px; border-radius: 2px; background: var(--series); }
-.reports-swatch[data-series="1"], .reports-bar-fill[data-series="1"] {
-  background: repeating-linear-gradient(135deg, var(--series) 0 4px, color-mix(in srgb, var(--series) 65%, white) 4px 7px);
-}
-.reports-swatch[data-series="2"], .reports-bar-fill[data-series="2"] {
-  background: repeating-linear-gradient(90deg, var(--series) 0 4px, color-mix(in srgb, var(--series) 55%, white) 4px 6px);
-}
 .reports-bars { display: grid; gap: 6px; }
 .reports-axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--reports-muted); }
 .reports-bars > .reports-axis { margin-right: clamp(70px, 9vw, 95px); }
