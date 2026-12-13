@@ -238,6 +238,16 @@ async function run() {
     assert(await page.locator("[data-module-loader]").isHidden());
     assert.equal(await page.getByText("Preliminary report", { exact: true }).count(), 0);
     assert.equal(await page.locator(".reports-metric").count(), 8);
+    assert(await page.evaluate(async () => {
+      const inter = await document.fonts.load("500 16px Inter");
+      return inter.some(face => face.status === "loaded");
+    }));
+    const metricStyle = await page.locator(".reports-metric dd strong").first().evaluate(node => {
+      const style = getComputedStyle(node);
+      return { font: style.fontFamily.split(",")[0].trim(), weight: style.fontWeight };
+    });
+    assert.deepEqual(metricStyle, { font: "Inter", weight: "500" });
+    assert.equal(await page.locator(".reports-panel h2").first().evaluate(node => getComputedStyle(node).fontWeight), "600");
     assert.equal(await page.locator(".reports-donut").count(), 3);
     await page.getByText("100 of 120 registrations", { exact: true }).waitFor();
     const attendanceOutcomes = scoped("Student attendance outcomes");
@@ -292,6 +302,11 @@ async function run() {
 
 
     await open("Events/Programs & Participation", "Participation indicators");
+    const series = await page.locator(".reports-bar-fill[data-series]").evaluateAll(bars =>
+      bars.map(bar => [bar.dataset.series, getComputedStyle(bar).backgroundColor, getComputedStyle(bar).backgroundImage]));
+    assert(series.some(([id]) => id === "2"));
+    assert(series.every(([, , backgroundImage]) => backgroundImage === "none"));
+    assert(new Set(series.map(([, color]) => color)).size >= 3);
     await capture("participation");
     const controls = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
       [...row.querySelectorAll("fieldset label span, select, button")].filter(control => control.getClientRects().length)

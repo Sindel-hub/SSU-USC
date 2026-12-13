@@ -1,0 +1,96 @@
+/* inter-latin-ext-wght-normal */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(./fonts/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* A shared layer gives the UI defaults precedence over legacy module overrides. */
+@layer usc-ui {
+  :root {
+    --ui-font: Inter, system-ui, sans-serif;
+    --ui-navy: #183553;
+    --ui-muted: #536579;
+    --ui-line: #dce7f1;
+    --ui-radius: 12px;
+    --ui-shadow: 0 3px 14px rgb(39 104 151 / 8%);
+  }
+
+  :where(body, body *):not(:is(
+    i, code, kbd, pre, samp, pre *, svg, svg *, .fa, .fas, .far, .fab,
+    .fa-solid, .fa-regular, .fa-brands, [class^="bi-"], [class*=" bi-"]
+  )) {
+    font-family: var(--ui-font) !important;
+  }
+
+  .usc-portal-ui :is(body, td) {
+    font-weight: 400 !important;
+    line-height: 1.5;
+  }
+
+  .usc-portal-ui :is(h1, h2, h3, h4, h5, h6, [role="heading"]) {
+    font-weight: 600 !important;
+  }
+
+  .usc-portal-ui :is(h1.module-title, .reports-workspace h1),
+  .usc-portal-ui :is(.student-module-toolbar, .module-header, .module-title,
+    .hero-left, .card-head, .reports-panel-head, .gov-workspace)
+    :is(h1, h2, h3, h4) {
+    color: var(--ui-navy) !important;
+  }
+
+  .usc-portal-ui :is(button, [role="button"], [role="tab"], [role="columnheader"], label, th,
+    .nav-btn, .nav-btn > span, .nav-link, .student-nav-link, .sidebar a, .stat-label, .stat-value,
+    .metric-value, .overview-copy, .overview-copy *, .reports-metric dt,
+    .reports-metric strong, .reports-donut strong, .reports-legend *,
+    .reports-donut-legend *, .reports-bar-group > span, .reports-bar-row strong,
+    .gov-metric strong, .gov-metric span, .participation-stats strong, .ma-legend *,
+    .signin-analytics-metrics strong, td strong, td b):not(:is(i, .fa, .fas, .far, .fab, .fa-solid, .fa-regular, .fa-brands)) {
+    font-weight: 500 !important;
+  }
+
+  .usc-portal-ui :is(.stat-value, .metric-value, .reports-metric strong,
+    .reports-donut strong, .participation-stats strong, .signin-analytics-metrics strong) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usc-portal-ui :is(th, [role="columnheader"], th button) {
+    text-transform: none !important;
+    letter-spacing: normal !important;
+    line-height: 1.35;
+  }
+
+  .usc-portal-ui :is(th, [role="columnheader"]) {
+    color: var(--ui-navy) !important;
+    background-color: #f3f7fb !important;
+  }
+
+  .usc-portal-ui :is(.stat-label, .reports-section-caption, .reports-panel-head p,
+    .reports-metric small, .reports-legend li, .reports-axis, .reports-bar-note,
+    .ma-note, .stat-sub, .gov-muted, .gov-metric span, .track-card-head p, .card-head p, .student-module-toolbar small) {
+    color: var(--ui-muted) !important;
+    line-height: 1.45;
+  }
+
+  .usc-portal-ui :is(.reports-panel, .reports-metric, .track-card,
+    .signin-analytics-chart-card, .signin-analytics-table-card, .participation-card,
+    .participation-stats > div, .student-enrollment-summary, .stat-card, .access-card, .gov-card, .gov-metric),
+  .usc-portal-ui .officer-app-shell :is(.card, .panel, .table-card, .form-card, .side-panel) {
+    background: #fff !important;
+    border: 1px solid var(--ui-line) !important;
+    border-radius: var(--ui-radius) !important;
+    box-shadow: var(--ui-shadow) !important;
+  }
+}

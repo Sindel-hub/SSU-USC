@@ -37,8 +37,17 @@ globalThis.USC_MANAGEMENT_TRANSPORT = "hosted";
 
 // Shared across student, public and administrative pages, including dynamic dialogs.
 if (typeof document !== "undefined" && document.currentScript?.src) {
+  const scriptUrl = document.currentScript.src;
+  const typography = document.createElement("link");
+  typography.rel = "stylesheet";
+  typography.href = new URL("ui-typography.css", scriptUrl).href;
+  document.head.append(typography);
+  if (/\/(?:dashboard|complaint|usc-admin|survey|voting)\//.test(location.pathname)) {
+    document.documentElement.classList.add("usc-portal-ui");
+  }
+
   const floatingWindows = document.createElement("script");
   floatingWindows.type = "module";
-  floatingWindows.src = new URL("floating-window-close.js", document.currentScript.src).href;
+  floatingWindows.src = new URL("floating-window-close.js", scriptUrl).href;
   document.head.append(floatingWindows);
 }
