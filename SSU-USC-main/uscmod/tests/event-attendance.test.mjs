@@ -9,6 +9,9 @@ import {
   academicSnapshot,
   attendanceDuration,
 } from "../shared/event-participation-model.mjs";
+import { attendanceRows } from "../shared/reporting-model.mjs";
+import { participationTotals } from "../shared/consolidated-reporting-model.mjs";
+import { attendanceExportReady, attendanceSummary } from "../shared/module-analytics-model.mjs";
 const require = createRequire(import.meta.url),
   { participationFixture } = require("./helpers/participation-fixture.cjs");
 test("existing students get one stable opaque QR and updated profile information", async () => {
@@ -251,6 +254,54 @@ test("program registration and snapshot history use immutable UID", async () => 
     "Bachelor of Science in Information Technology",
   );
   assert.equal(second.rows.length, 0);
+});
+test("official completion classifies portal no-shows without a saved cutoff in both activity sources", async () => {
+  for (const [source, eventId] of [["events", "assembly"], ["programs", "service"]]) {
+    const f = participationFixture();
+    const activityPath = source + "/" + eventId;
+    const activity = f.records.get(activityPath);
+    for (const key of ["timeInClosesAtMs", "timeOutClosesAtMs"]) delete activity[key];
+    activity.completedAtMs = f.now + 6000;
+    const registered = { studentUid: "first", registeredAtMs: f.now };
+    const checked = { studentUid: "second", registeredAtMs: f.now, timeInAtMs: f.now + 1000 };
+    const registeredPath = activityPath + "/registrations/first";
+    f.records.set(registeredPath, registered);
+    f.records.set(activityPath + "/registrations/second", checked);
+    const roster = () => f.h.participationRoster(f.req("operator", { source, eventId }));
+    assert.equal((await roster()).rows.find(row => row.uid === "first").status, "Registered");
+    f.advance(6000);
+    const page = await roster();
+    assert.equal(page.rows.find(row => row.uid === "first").status, "Absent");
+    assert.equal(page.rows.find(row => row.uid === "second").status, "Incomplete");
+    assert.equal(page.totals.absent, 1);
+    assert.equal(page.totals.incomplete, 1);
+    assert.equal(page.totals.checkedIn, 0);
+    const rows = attendanceRows({ ...activity, id: eventId, source }, [], [registered, checked], f.now, false);
+    const report = participationTotals(rows);
+    assert.equal(report.absent, page.totals.absent);
+    assert.equal(report.incomplete, page.totals.incomplete);
+    assert.equal(report.pending, 0);
+    assert.equal(attendanceSummary(rows, activity, f.now).absent, 1);
+    assert.equal(attendanceExportReady(rows, activity, f.now), false);
+    assert.equal((await f.h.participationHistory(f.req("first"))).rows[0].status, "Absent");
+    assert.equal(f.records.get(registeredPath).timeInAtMs, undefined);
+  }
+});
+test("completion fallback respects portal scope, historical cutoffs and open attendance windows", () => {
+  const registration = { registeredAtMs: 1000 };
+  const activity = { status: "Published", registrationMode: "internal", completedAtMs: 2000 };
+  assert.equal(participationStatus(registration, activity, 1999), "Registered");
+  assert.equal(participationStatus(registration, { ...activity, timeInClosesAtMs: 2500 }, 2200), "Registered");
+  assert.equal(participationStatus({ ...registration, attendanceClosesAtMs: 2500 }, activity, 2200), "Registered");
+  assert.equal(participationStatus(registration, { ...activity, registrationMode: "external" }, 2200), "Registered");
+  assert.equal(participationStatus(registration, { ...activity, status: "Cancelled" }, 2200), "Registered");
+  assert.equal(participationStatus({ registeredAtMs: 2200 }, activity, 2300), "Registered");
+  const scheduled = { eventDate: "2026-11-29", endTime: "15:00", registrationMode: "internal" };
+  const scheduledEnd = Date.parse("2026-11-29T15:00:00+08:00");
+  const legacy = { registeredAtMs: scheduledEnd - 1000 };
+  assert.equal(participationStatus(legacy, { ...scheduled, status: "Completed" }, scheduledEnd - 1), "Registered");
+  assert.equal(participationStatus(legacy, { ...scheduled, status: "Completed" }, scheduledEnd), "Absent");
+  assert.equal(participationStatus(legacy, { ...scheduled, status: "Published" }, scheduledEnd), "Registered");
 });
 test("roster counters distinguish registration from attendance and unregistered students are derived", async () => {
   const f = participationFixture();
