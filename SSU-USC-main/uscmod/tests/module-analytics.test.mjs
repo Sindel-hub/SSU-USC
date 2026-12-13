@@ -175,11 +175,11 @@ test("department colors normalize saved names and identifiers with a neutral fal
   const { departmentStyle } =
     await import("../shared/module-analytics-model.mjs");
   for (const [name, abbreviation, color] of [
-    ["College of Arts and Sciences", "CAS", "#2566CB"],
-    ["College of Nursing and Health Sciences", "CONHS", "#7654C8"],
-    ["College of Engineering", "COENG", "#C66326"],
-    ["College of Education", "COED", "#0C879C"],
-    ["College of Industrial Technology", "CIT", "#627D9D"],
+    ["College of Arts and Sciences", "CAS", "#A4CEE7"],
+    ["College of Nursing and Health Sciences", "CONHS", "#B8A5E9"],
+    ["College of Engineering", "COENG", "#EDAE81"],
+    ["College of Education", "COED", "#67B9C3"],
+    ["College of Industrial Technology", "CIT", "#A5B6CD"],
   ]) {
     for (const value of [
       name,
@@ -191,7 +191,7 @@ test("department colors normalize saved names and identifiers with a neutral fal
       assert.equal(departmentStyle(value).name, name);
     }
   }
-  assert.equal(departmentStyle("Unknown Campus").color, "#66717F");
+  assert.equal(departmentStyle("Unknown Campus").color, "#C2CAD4");
 });
 
 test("standalone report navigation is retired while module reports keep shared dependencies", async () => {

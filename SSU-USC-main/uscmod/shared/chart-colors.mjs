@@ -1,18 +1,18 @@
 export const CHART_COLORS = Object.freeze({
-  blue: "#2566CB",
-  teal: "#0C879C",
-  violet: "#7654C8",
-  amber: "#B47716",
-  red: "#C44F68",
-  slate: "#627D9D",
-  green: "#168566",
-  orange: "#C66326",
-  gray: "#66717F",
+  blue: "#A4CEE7",
+  teal: "#67B9C3",
+  violet: "#B8A5E9",
+  amber: "#F0C46D",
+  red: "#E799AC",
+  slate: "#A5B6CD",
+  green: "#ADDA97",
+  orange: "#EDAE81",
+  gray: "#C2CAD4",
 });
 
 const { blue, teal, violet, amber, red, slate, green, orange, gray } = CHART_COLORS;
 
-export const CHART_SERIES = Object.freeze([blue, teal, violet, amber, slate, "#326C9D", "#9C629D"]);
+export const CHART_SERIES = Object.freeze([blue, teal, violet, amber, slate, "#4C91C0", "#D0A5D3"]);
 
 export const COMPLAINT_STATUS_COLORS = Object.freeze({
   Submitted: blue,

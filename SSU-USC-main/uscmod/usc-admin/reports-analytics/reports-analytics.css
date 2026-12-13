@@ -130,6 +130,7 @@
   background: repeating-linear-gradient(90deg, #e1ebf5 0 1px, transparent 1px 25%), #f5f8fb;
 }
 .reports-bar-fill { display: block; height: 100%; width: var(--size); background: var(--series); border-radius: 0 2px 2px 0; }
+.reports-bar-fill, .reports-swatch { box-shadow: inset 0 0 0 1px #4e657e; }
 .reports-bar-row strong { font-size: 12px; font-variant-numeric: tabular-nums; }
 .reports-bar-note { color: var(--reports-muted); }
 .reports-workspace button.reports-chart-link {
@@ -373,6 +374,7 @@
 .reports-donut-slices circle {
   cursor: pointer;
   pointer-events: visiblePainted;
+  filter: drop-shadow(0 0 .55px #4e657e);
   transition: translate 180ms ease-out, opacity 180ms ease-out;
 }
 .reports-donut-slices .is-selected { translate: var(--slice-offset); }
