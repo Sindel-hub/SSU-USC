@@ -1,4 +1,5 @@
 import { SSU_PROGRAMS, formatSsuProgram } from "../usc-admin/student-registration/js/ssu-programs.js";
+import { activityScheduleEnd, classifyEngagement } from "./engagement-report-model.mjs";
 
 export const PARTICIPATION_STATUSES = Object.freeze([
   "Not Registered",
@@ -42,6 +43,13 @@ export function eligibleForEvent(event, profile) {
     (key) => !target[key]?.length || target[key].includes(academic[key]),
   );
 }
+export function completedPortalAttendanceCutoff(event, now) {
+  if (event.registrationMode !== "internal" || classifyEngagement(event, now) !== "Completed") return 0;
+  const completedAt = milliseconds(event.completedAtMs || event.completedAt) || activityScheduleEnd(event);
+  if (!(completedAt > 0) || completedAt > now) return 0;
+  return Math.max(completedAt, milliseconds(event.registrationClosesAtMs) || 0,
+    milliseconds(event.timeInClosesAtMs) || 0, milliseconds(event.timeOutClosesAtMs) || 0);
+}
 export function participationStatus(record, event, now = Date.now()) {
   if (!record) return "Not Registered";
   if (record.timeOutAtMs != null) return "Completed";
@@ -57,6 +65,11 @@ export function participationStatus(record, event, now = Date.now()) {
       opens > 0 && registeredAt >= opens && registeredAt < closes;
     if (record.schemaVersion === 1 || hasMonitoredRegistration)
       closing = milliseconds(event.timeOutClosesAtMs);
+    // Official completion provides a cutoff for older portal registrations.
+    if (!closing && registeredAt > 0) {
+      const completedCutoff = completedPortalAttendanceCutoff(event, now);
+      if (registeredAt < completedCutoff) closing = completedCutoff;
+    }
   }
   const closed = closing > 0 && now >= closing;
   if (record.timeInAtMs != null) return closed ? "Incomplete" : "Checked In";

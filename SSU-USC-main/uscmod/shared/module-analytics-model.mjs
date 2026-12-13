@@ -1,4 +1,5 @@
 import { classifyEngagement } from "./engagement-report-model.mjs";
+import { completedPortalAttendanceCutoff } from "./event-participation-model.mjs";
 import { ratio } from "./reporting-model.mjs";
 export const YEAR_LABELS = [
   "First Year",
@@ -69,6 +70,7 @@ export function attendanceSummary(rows, event, now) {
     closed =
       Number(event.timeOutClosesAtMs) > 0 && now >= event.timeOutClosesAtMs,
     absent = registered.filter((r) => r.status === "Absent").length,
+    completionCutoff = absent > 0 ? completedPortalAttendanceCutoff(event, now) : 0,
     finalized =
       closed &&
       registered.every((r) =>
@@ -77,7 +79,7 @@ export function attendanceSummary(rows, event, now) {
   return {
     registered: registered.length,
     attended,
-    absent: closed && (finalized || absent > 0) ? absent : null,
+    absent: finalized || (absent > 0 && (closed || (completionCutoff > 0 && now >= completionCutoff))) ? absent : null,
     incomplete: registered.filter((r) => r.status === "Incomplete").length,
     checkedIn: registered.filter((r) => r.status === "Checked In").length,
     awaiting: registered.filter((r) => r.status === "Registered").length,

@@ -616,6 +616,7 @@ const server = http.createServer(async (req, res) => {
       const registration = (uid) => f.records.get(source + "/" + eventId + "/registrations/" + uid);
       delete registration("first").schemaVersion;
       delete registration("first").attendanceClosesAtMs;
+      if (source === "programs") registration("first").registeredAtMs = f.schedule.registrationOpensAtMs - 1;
       registration("second").timeInAtMs = f.now;
       Object.assign(registration("other"), { timeInAtMs: f.now - 500, timeOutAtMs: f.now });
 
@@ -632,6 +633,7 @@ const server = http.createServer(async (req, res) => {
       views.push({ source, eventId, page, panel, count });
     }
     f.advance(900000);
+    f.records.get("programs/service").completedAtMs = f.now;
     for (const { source, eventId, page, panel, count } of views) {
       await page.bringToFront();
       await page.evaluate(({ source, eventId }) => {
@@ -650,7 +652,7 @@ const server = http.createServer(async (req, res) => {
       await page.close();
     }
     assert.deepEqual(errors, []);
-    console.log("PASS: Events and Programs list registered no-shows by name under Absent as the window closes.");
+    console.log("PASS: Events and Programs list registered no-shows under Absent after window closure or official completion.");
     return;
   }
   if (process.argv.includes("--complaint-feedback")) {

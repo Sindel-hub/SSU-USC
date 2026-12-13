@@ -687,12 +687,15 @@ function createEventParticipationHandlers({
         finished = completed.data().count;
       const closed =
         Boolean(event.timeOutClosesAtMs) && nowMs >= event.timeOutClosesAtMs;
+      const completedCutoff = m.completedPortalAttendanceCutoff(event, nowMs);
+      const completionClosed = completedCutoff > 0 && nowMs >= completedCutoff;
       let absent = 0;
-      if (closed) {
-        if (monitored.data().count === registered) {
+      let incomplete = closed ? everChecked - finished : 0;
+      if (closed || completionClosed) {
+        if (closed && monitored.data().count === registered) {
           absent = Math.max(0, registered - everChecked);
         } else {
-          // Mixed historical rosters need the same cutoff check as their individual rows.
+          // Historical rosters may have different cutoffs across individual registrations.
           const records = await regs.select(
             "schemaVersion",
             "registeredAtMs",
@@ -701,9 +704,9 @@ function createEventParticipationHandlers({
             "timeInAtMs",
             "timeOutAtMs",
           ).get();
-          absent = records.docs.filter((doc) =>
-            m.participationStatus(doc.data(), event, nowMs) === "Absent",
-          ).length;
+          const statuses = records.docs.map(doc => m.participationStatus(doc.data(), event, nowMs));
+          absent = statuses.filter(status => status === "Absent").length;
+          incomplete = statuses.filter(status => status === "Incomplete").length;
         }
       }
       const recent = (
@@ -727,10 +730,10 @@ function createEventParticipationHandlers({
         totals: {
           registered,
           attended: everChecked,
-          checkedIn: closed ? 0 : everChecked - finished,
+          checkedIn: everChecked - finished - incomplete,
           checkedOut: finished,
           completed: finished,
-          incomplete: closed ? everChecked - finished : 0,
+          incomplete,
           absent,
         },
         nowMs,
