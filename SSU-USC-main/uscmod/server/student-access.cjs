@@ -196,7 +196,7 @@ function createStudentAccessHandlers({ db, adminAuth, passwordIdentity, requireA
         tx.create(profileRef, {
           ...details, uid, email, authEmail: email, institutionalEmail: null, role: 'student',
           accountStatus: 'approved', isActive: true, studentStanding: 'active', selfRegistered: true, schoolProvisioned: false,
-          isVerifiedStudent: false, createdAt: now, updatedAt: now
+          requiresEnrollmentForPortal: true, isVerifiedStudent: false, createdAt: now, updatedAt: now
         });
         if (draft.exists) tx.delete(draft.ref);
         return { registered: true };

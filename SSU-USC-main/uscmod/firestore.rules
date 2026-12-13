@@ -110,14 +110,16 @@ service cloud.firestore {
         && term.expiresAtMs > request.time.toMillis()
         && record.termId == term.id && record.status == "verified";
     }
+    function requiresEnrollmentForPortal() {
+      return ownProfile().get("requiresEnrollmentForPortal", false) == true;
+    }
     function portalStudent() {
-      return schoolStudent() || (signedInStudent() && currentEnrollmentVerified());
+      return signedInStudent() && (!requiresEnrollmentForPortal() || currentEnrollmentVerified());
     }
     function signedInWithModuleAccess() {
       return signedIn() && (
         !exists(/databases/$(database)/documents/users/$(uid()))
-        || ownProfile().get("selfRegistered", false) != true
-        || ownProfile().get("schoolProvisioned", false) == true
+        || !requiresEnrollmentForPortal()
         || portalStudent());
     }
     function validActivityEligibility() {
@@ -331,7 +333,7 @@ service cloud.firestore {
         || (isAdmin()
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
               "officerAssignmentId", "role", "officePosition", "officerPermissions", "officerPermissionSource", "roleEffectiveDate",
-              "yearLevel", "academicYear", "studentRecordId", "academicRevision", "selfRegistered",
+              "yearLevel", "academicYear", "studentRecordId", "academicRevision", "selfRegistered", "requiresEnrollmentForPortal",
               "graduationImportId", "droppedImportId", "importRestrictionId", "standingManagedDisabled",
               "graduatedAtMs", "droppedAtMs", "accessRestoreImportId"
             ])

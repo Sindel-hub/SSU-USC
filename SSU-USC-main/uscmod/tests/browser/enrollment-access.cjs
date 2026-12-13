@@ -15,7 +15,7 @@ async function run() {
   const browser = await chromium.launch({ executablePath: "/usr/bin/chromium", args: ["--no-sandbox"] });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 800 } });
-    let status = "unverified", schoolProvisioned = false, unavailable = false;
+    let status = "unverified", schoolProvisioned = false, requiresEnrollmentForPortal = true, unavailable = false;
     let requests = 0;
     await page.route("**/*", async route => {
       const url = new URL(route.request().url()), pathname = url.pathname;
@@ -28,7 +28,7 @@ async function run() {
       if (url.hostname === "www.gstatic.com" && pathname.endsWith("/firebase-firestore.js")) {
         return js(`const profile = {
           role: "student", studentId: "001234", accountStatus: "approved", isActive: true,
-          studentStanding: "active", schoolProvisioned: ${schoolProvisioned}, selfRegistered: ${!schoolProvisioned}
+          studentStanding: "active", schoolProvisioned: ${schoolProvisioned}, selfRegistered: ${!schoolProvisioned}, requiresEnrollmentForPortal: ${requiresEnrollmentForPortal}
         };
         export const doc = (db, ...parts) => parts[0];
         export const getDoc = async name => ({ exists: () => name === "users", data: () => profile });
@@ -43,12 +43,13 @@ async function run() {
       if (pathname === "/api/management") {
         const { action } = route.request().postDataJSON();
         if (action === "participationHistory") return route.fulfill({ json: { data: { rows: [], next: null } } });
+        if (action === "participationQR") return route.fulfill({ json: { data: { payload: "ssu-qr:" + "t".repeat(43) } } });
         assert.ok(["enrollmentStatus", "enrollmentEvidenceSubmit"].includes(action), action);
         requests++;
         if (unavailable) return route.fulfill({ status: 503, json: {} });
         if (action === "enrollmentEvidenceSubmit") status = "pending";
         return route.fulfill({ json: { data: {
-          status, portalAccess: status === "verified" || schoolProvisioned,
+          status, portalAccess: status === "verified" || !requiresEnrollmentForPortal,
           term: { academicYear: "2026-2027", semester: "1", endDate: "2027-01-31" }
         } } });
       }
@@ -90,14 +91,22 @@ async function run() {
     await page.getByText("Status unavailable", { exact: true }).waitFor();
     assert.equal(await page.locator("#enrollmentAttendance").isVisible(), false);
 
-    schoolProvisioned = true;
+    requiresEnrollmentForPortal = false;
+    status = "unverified";
     const countBefore = requests;
+    await page.goto(origin + "/dashboard/tracklist.html");
+    await page.waitForFunction(() => Boolean(globalThis.USC_AUTH_READY));
+    assert.equal(await page.evaluate(() => globalThis.USC_AUTH_READY), true);
+    assert.equal(page.url(), origin + "/dashboard/tracklist.html");
+    assert.equal(requests, countBefore);
+
+    schoolProvisioned = true;
     await page.goto(origin + "/dashboard/events.html");
     await page.waitForFunction(() => Boolean(globalThis.USC_AUTH_READY));
     assert.equal(await page.evaluate(() => globalThis.USC_AUTH_READY), true);
     assert.equal(page.url(), origin + "/dashboard/events.html");
     assert.equal(requests, countBefore);
-    console.log("Passed: direct student routes, enrollment submission and review, verified access, outage and school accounts.");
+    console.log("Passed: direct student routes, enrollment submission and review, verified access, outage, existing registrations and school accounts.");
   } finally {
     await browser.close();
   }

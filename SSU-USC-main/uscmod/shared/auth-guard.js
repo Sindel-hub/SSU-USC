@@ -195,7 +195,7 @@ async function verifyProtectedPage() {
             resolve(await fail("This student account is not ready for portal access. Contact the system administrator.")); return;
           }
           const enrollmentPage = location.pathname === ENROLLMENT_URL.pathname;
-          if (!enrollmentPage && profile.schoolProvisioned !== true && profile.selfRegistered === true) {
+          if (!enrollmentPage && profile.requiresEnrollmentForPortal === true) {
             const allowed = await import("./hosted-management-client.js")
               .then(({ hostedManagementCall }) => hostedManagementCall("enrollmentStatus"))
               .then(result => result.status === "verified")

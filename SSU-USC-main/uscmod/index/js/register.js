@@ -68,11 +68,17 @@ async function renderAccount() {
   const canFinish = verified && !profile;
   refresh.hidden = resend.hidden = verified || Boolean(profile);
   const enrollmentReady = verified && profile?.selfRegistered === true && profile.role === 'student';
-  byId('continueRegistration').hidden = !enrollmentReady;
+  const continueLink = byId('continueRegistration');
+  continueLink.hidden = !enrollmentReady;
+  if (enrollmentReady) {
+    const needsEnrollment = profile.requiresEnrollmentForPortal === true;
+    continueLink.href = needsEnrollment ? '../dashboard/student-access.html' : '../dashboard/dashboard.html';
+    continueLink.textContent = needsEnrollment ? 'Continue to enrollment verification' : 'Open student dashboard';
+  }
   byId('registrationEmail').textContent = user.email || '';
   byId('registrationStep').textContent = profile
     ? 'Account already set up' : canFinish ? 'Email confirmed' : 'Confirm your email';
-  message(enrollmentReady ? 'Your account is set up. Continue to check your enrollment verification.' : profile ? 'Use your usual portal sign-in for an existing school account.' : canFinish ? 'Finishing registration…' : 'Open the confirmation link in your inbox.');
+  message(enrollmentReady ? 'Your account is set up.' : profile ? 'Use your usual portal sign-in for an existing school account.' : canFinish ? 'Finishing registration…' : 'Open the confirmation link in your inbox.');
   if (!canFinish) return;
   const showDetails = () => {
     details.querySelector('h2').after(registrationFields);

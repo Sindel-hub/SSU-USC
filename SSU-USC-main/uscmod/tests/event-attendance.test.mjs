@@ -77,10 +77,10 @@ test("lookup only previews identity and confirmation records server time", async
   assert.equal(completed.status, "Completed");
   assert.equal(completed.durationMs, 3000);
 });
-test("self-registered students need current enrollment to register or use attendance", async () => {
+test("new self-registered students need current enrollment to register or use attendance", async () => {
   const f = participationFixture();
   Object.assign(f.records.get("users/first"), {
-    schoolProvisioned: false, selfRegistered: true,
+    schoolProvisioned: false, selfRegistered: true, requiresEnrollmentForPortal: true,
   });
   f.records.set("enrollment_settings/current", { id: "current", expiresAtMs: f.now + 9000 });
   const evidence = { termId: "current", status: "pending" };
@@ -103,6 +103,21 @@ test("self-registered students need current enrollment to register or use attend
   assert.equal(ticket.student.studentId, "990001");
   await f.confirm(ticket);
   assert.equal(f.records.get("events/assembly/registrations/first").timeInAtMs, f.now);
+});
+
+test("existing self-registered students retain access to ordinary participation", async () => {
+  const f = participationFixture();
+  Object.assign(f.records.get("users/first"), { schoolProvisioned: false, selfRegistered: true });
+  await f.register("first");
+  await f.h.participationQR(f.req("first"));
+
+  f.records.set("events/restricted", {
+    ...f.records.get("events/assembly"), requiresEnrollmentVerification: true,
+  });
+  await assert.rejects(
+    f.h.participationRegister(f.req("first", { eventId: "restricted" })),
+    /Verify your enrollment/,
+  );
 });
 
 test("two officers scanning simultaneously cannot duplicate or overwrite time-in", async () => {

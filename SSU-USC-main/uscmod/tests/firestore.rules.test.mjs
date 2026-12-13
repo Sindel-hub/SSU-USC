@@ -163,7 +163,7 @@ test("self-registered students need current enrollment for private module data",
   await env.clearFirestore();
   await seed("users/self", {
     role: "student", accountStatus: "approved", isActive: true,
-    selfRegistered: true, schoolProvisioned: false
+    selfRegistered: true, schoolProvisioned: false, requiresEnrollmentForPortal: true
   });
   await seed("complaints/own", { studentUid: "self", status: "Submitted" });
   await seed("events/test/registrations/self", { studentUid: "self" });
@@ -175,6 +175,7 @@ test("self-registered students need current enrollment for private module data",
   });
   const privateRecords = ["complaints/own", "events/test/registrations/self", "election_config/current"];
   await assertSucceeds(getDocFromServer(doc(db, "users/self")));
+  await assertFails(updateDoc(doc(db, "users/self"), { requiresEnrollmentForPortal: false }));
   for (const evidence of [
     null,
     { termId: "current", status: "pending" },
@@ -191,4 +192,15 @@ test("self-registered students need current enrollment for private module data",
 
   await seed("enrollment_settings/current", { id: "current", expiresAtMs: 1 });
   for (const record of privateRecords) await assertFails(getDocFromServer(doc(db, record)));
+
+  await seed("users/existing", {
+    role: "student", accountStatus: "approved", isActive: true,
+    selfRegistered: true, schoolProvisioned: false
+  });
+  await seed("complaints/existing", { studentUid: "existing", status: "Submitted" });
+  await seed("events/test/registrations/existing", { studentUid: "existing" });
+  const existing = env.authenticatedContext("existing", { email_verified: true }).firestore();
+  for (const record of ["complaints/existing", "events/test/registrations/existing", "election_config/current"]) {
+    await assertSucceeds(getDocFromServer(doc(existing, record)));
+  }
 });

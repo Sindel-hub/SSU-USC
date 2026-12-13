@@ -5,7 +5,7 @@ const TERM_PATH = "enrollment_settings/current";
 const statusPath = uid => "enrollment_status/" + uid;
 
 function requiresPortalEnrollment(profile) {
-  return profile.selfRegistered === true && profile.schoolProvisioned !== true;
+  return profile.requiresEnrollmentForPortal === true;
 }
 
 function enrollmentStatus(record, term, now) {
