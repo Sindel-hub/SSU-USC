@@ -316,9 +316,9 @@ async function run() {
     assert(new Set(series.map(([, color]) => color)).size >= 3);
     const { chartColor } = await import("../../shared/chart-colors.mjs");
     for (const [label, hex] of Object.entries({
-      Registered: "#A5D5E8", Attended: "#2382B8", Completed: "#ADDC82",
+      Registered: "#A5D5E8", Attended: "#2382B8", Completed: "#8BC464",
       Incomplete: "#F4CA64", Absent: "#EF8585", Submitted: "#2382B8",
-      "Under Review": "#38BDF8", "In Progress": "#F4CA64", Resolved: "#ADDC82", Closed: "#94A3B8",
+      "Under Review": "#38BDF8", "In Progress": "#F4CA64", Resolved: "#8BC464", Closed: "#94A3B8",
     })) assert.equal(chartColor(label), hex);
     for (const [index, label] of ["Registered", "Attended", "Completed"].entries()) {
       const swatch = page.locator(`.reports-legend .reports-swatch[data-series="${index}"]`).first();

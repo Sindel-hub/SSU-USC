@@ -1,12 +1,4 @@
 import { chartColor } from "../../../shared/chart-colors.mjs";
-import { classifyEngagement, STATUS_DEFINITIONS } from '../../../shared/engagement-report-model.mjs';
-
-export function statusBreakdown(records, now = Date.now()) {
-  const counts = Object.fromEntries(STATUS_DEFINITIONS.map(status => [status.name, 0]));
-  records.forEach(record => { counts[classifyEngagement(record, now)] += 1; });
-  return Object.entries(counts);
-}
-
 export function pieGradient(rows) {
   const total = rows.reduce((sum, row) => sum + row.value, 0);
   if (!total) return '#e8f0f4';

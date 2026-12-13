@@ -9,10 +9,9 @@ const css = fs.readFileSync(new URL("../usc-admin/overview/css/overview.css", im
 test("dashboard shows independent Events and Programs participation analytics", () => {
   assert.match(html, /data-summary="event"/);
   assert.match(html, /data-summary="program"/);
-  assert.match(html, /events.html\?analytics=all/);
-  assert.match(html, /programs.html\?analytics=all/);
-  assert.match(js, /statusBreakdown\(state.events\)/);
-  assert.match(js, /statusBreakdown\(state.programs\)/);
+  assert.match(js, /\["event", "events"\], \["program", "programs"\]/);
+  assert.match(js, /chartOnly: true, reportOnly: true/);
+  assert.match(js, /report.update\(state\[kind\], registrations\)/);
 });
 
 test("registration analytics partitions event and program registrations", () => {
@@ -21,7 +20,7 @@ test("registration analytics partitions event and program registrations", () => 
   assert.match(js, /clean\(data\.programId\)/);
   assert.match(js, /clean\(data\.eventId\)/);
   assert.match(js, /renderProgramParticipationAnalytics/);
-  assert.match(js, /programRegistrationCounts/);
+  assert.match(js, /registrationCounts\("programs"\)/);
 });
 
 test("dashboard includes an upcoming Programs preview separate from Events", () => {

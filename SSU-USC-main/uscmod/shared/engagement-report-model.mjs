@@ -8,6 +8,10 @@ export const STATUS_DEFINITIONS = Object.freeze([
   { name: 'Cancelled', color: chartColor('Cancelled'), icon: 'fa-solid fa-ban' },
   { name: 'Unscheduled', color: chartColor('Unscheduled'), icon: 'fa-regular fa-circle-question' }
 ]);
+export const CHART_STATUS_DEFINITIONS = Object.freeze(STATUS_DEFINITIONS.filter(status => status.name !== "Unscheduled"));
+export const isLiveActivity = record => record.officerArchived !== true &&
+  String(record.status || "").trim().toLowerCase() !== "archived";
+
 export function timestampMillis(value) {
   if (value == null || value === '') return null;
   const ms = typeof value.toMillis === 'function' ? value.toMillis() : typeof value.toDate === 'function' ? value.toDate().getTime() : typeof value === 'number' ? value : new Date(value).getTime();
@@ -50,7 +54,7 @@ export function escapeReportHtml(value = '') {
   return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 export function buildEngagementReport(records, registrations, { kind = 'events', recordId = '', status = 'all', now = Date.now() } = {}) {
-  const selected = records.filter(r=>(!recordId || r.id===recordId) && (status==='all' || classifyEngagement(r,now)===status));
+  const selected = records.filter(r=>isLiveActivity(r) && (!recordId || r.id===recordId) && (status==='all' || classifyEngagement(r,now)===status));
   const breakdown = Object.fromEntries(STATUS_DEFINITIONS.map(s=>[s.name,0]));
   const items = selected.map(record=>{
     const currentStatus = classifyEngagement(record,now);

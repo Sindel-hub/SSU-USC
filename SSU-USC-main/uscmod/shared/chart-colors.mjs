@@ -6,7 +6,7 @@ export const CHART_COLORS = Object.freeze({
   amber: "#F4CA64",
   red: "#EF8585",
   slate: "#A5B6CD",
-  green: "#ADDC82",
+  green: "#8BC464",
   orange: "#EDAE81",
   gray: "#94A3B8",
 });

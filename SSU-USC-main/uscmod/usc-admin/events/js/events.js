@@ -1,3 +1,4 @@
+import { mountArchivedActivities } from "../../../shared/archived-activities.js";
 import { revealActivityComposer } from "../../shared/js/activity-composer.js";
 import { manilaTime } from "../../../shared/event-participation-model.mjs";
 import { openActivityAnalytics } from "../../../shared/module-analytics.js?v=completed-exports";
@@ -5,7 +6,7 @@ import { prepareEventEligibility } from '../../../shared/reporting-capture.js';
 import {bindParticipationForm} from "../../../shared/participation-form.js?v=activity-form-2";
 import {mountParticipationOfficer} from "../../../shared/participation-officer.js?v=monitoring-roster";
 import { trackedOfficerAction, completeActivityFromCard, activityAttributionText } from '../../../shared/officer-activity-client.js';
-import { classifyEngagement, activityCompletionOpens, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
+import { classifyEngagement, isLiveActivity, activityCompletionOpens, STATUS_DEFINITIONS } from "../../../shared/engagement-report-model.mjs";
 import { mountEngagementAnalytics } from "../../../shared/engagement-analytics.js?v=combined-activities-1";
 import { hasOfficerPermission, canConfirmActivity } from "../../shared/js/officer-rbac.js?v=combined-activities-1";
 import { db, auth } from "../../../firebase/firebase-config.js";
@@ -28,6 +29,7 @@ import {
 export function mountActivityWorkspace(root, portal) {
   const byId = (id) => root.querySelector("#" + id) || portal.querySelector("#" + id);
   const engagementAnalytics = mountEngagementAnalytics(byId("engagementAnalytics"), { kind: "events", canGenerate: () => hasOfficerPermission("reports.generate"), portal });
+  mountArchivedActivities(root.querySelector(".event-workspace-header"), portal, "events", hasOfficerPermission);
   const reportRegistrations = new Map();
   let eventsFeedReady = false;
 
@@ -406,7 +408,7 @@ export function mountActivityWorkspace(root, portal) {
       (snapshot) => {
         if (version !== feedVersion) return;
         eventsFeedReady = true;
-        lastEvents = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })).filter(row => !row.officerArchived);
+        lastEvents = snapshot.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() })).filter(isLiveActivity);
         bindRegistrationCountListeners(lastEvents);
         updateStats(lastEvents);
         renderEvents(lastEvents);

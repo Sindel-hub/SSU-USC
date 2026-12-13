@@ -371,3 +371,35 @@ test('published events and programs retain expired registration deadlines when u
     await assert.rejects(f.h.officerModuleAction(f.req('first', { module, action: 'publish', operationId: 'bad-new-' + module, input })), { code: 'invalid-argument' });
   }
 });
+
+test('authorized officers permanently delete only archived events and programs', async () => {
+  const f = historyFixture();
+  await f.assign('first', 'President');
+  await f.assign('second', 'Treasurer');
+
+  for (const module of ['events', 'programs']) {
+    const parent = module + '/archive-test';
+    f.records.set(parent, { title: 'Synthetic archived activity', eventDate: '2026-11-20', status: 'Published' });
+    f.records.set(parent + '/registrations/first', { studentUid: 'first' });
+    f.records.set(parent + '/attendance_audit/scan', { recordedAtMs: f.now });
+    const action = { module, action: 'permanent-delete', recordId: 'archive-test', operationId: 'purge-' + module };
+
+    await assert.rejects(f.h.officerModuleAction(f.req('first', action)), { code: 'failed-precondition' });
+    await f.h.officerModuleAction(f.req('first', { ...action, action: 'delete', operationId: 'archive-' + module }));
+    await assert.rejects(f.h.officerModuleAction(f.req('second', action)), { code: 'permission-denied' });
+    assert(f.records.has(parent));
+    assert.deepEqual(await f.h.officerModuleAction(f.req('first', action)), { id: 'archive-test' });
+    assert.deepEqual(await f.h.officerModuleAction(f.req('first', action)), { id: 'archive-test' });
+    assert(![...f.records.keys()].some(path => path === parent || path.startsWith(parent + '/')));
+  }
+  assert.equal(f.reports().filter(row => row.action === 'Permanently deleted archived activity').length, 2);
+
+  const large = "events/large-archive";
+  f.records.set(large, { officerArchived: true, status: "Archived" });
+  for (let index = 0; index < 451; index++) f.records.set(large + "/registrations/" + index, {});
+  await assert.rejects(f.h.officerModuleAction(f.req("first", {
+    module: "events", action: "permanent-delete", recordId: "large-archive", operationId: "large-archive-purge",
+  })), { code: "failed-precondition" });
+  assert(f.records.has(large));
+  assert.equal([...f.records.keys()].filter(path => path.startsWith(large + "/registrations/")).length, 451);
+});
