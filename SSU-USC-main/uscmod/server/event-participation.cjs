@@ -2,6 +2,7 @@
 const { randomBytes, createHash } = require("node:crypto");
 const { personalQr } = require("./qr-identity.cjs");
 const { ServiceError } = require("./settings.cjs");
+const { hasVerifiedEnrollment, requirePortalEnrollment } = require("./enrollment-access.cjs");
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const fail = (code, message) => {
   throw new ServiceError(code, message);
@@ -48,23 +49,23 @@ function createEventParticipationHandlers({
         "The student account is inactive, suspended or removed.",
       );
   }
-  async function student(request) {
-    if (!request.auth?.uid)
-      fail("unauthenticated", "Sign in with your student account.");
-    const profile = (await db.doc(`users/${request.auth.uid}`).get()).data();
+  function studentUid(request) {
+    if (!request.auth?.uid) fail("unauthenticated", "Sign in with your student account.");
+    if (request.auth.token?.role && request.auth.token.role !== "student")
+      fail("permission-denied", "Student access is required.");
+    return request.auth.uid;
+  }
+  async function requireStudentAccess(request, profile, read) {
     activeStudent(profile);
     if (profile.selfRegistered === true && request.auth.token?.email_verified !== true)
       fail("permission-denied", "Confirm your account email to continue.");
-    if (request.auth.token?.role && request.auth.token.role !== "student")
-      fail("permission-denied", "Student access is required.");
-    return profile;
+    await requirePortalEnrollment(profile, read, request.auth.uid, clock);
   }
-  async function enrollmentVerified(reader, uid) {
-    const [settings, evidence] = await Promise.all([
-      reader("enrollment_settings/current"), reader("enrollment_status/" + uid)
-    ]);
-    const term = settings.data(), record = evidence.data();
-    return Boolean(term && term.expiresAtMs > clock() && record?.termId === term.id && record.status === "verified");
+  async function student(request) {
+    const uid = studentUid(request);
+    const read = path => db.doc(path).get();
+    const profile = (await read(`users/${uid}`)).data();
+    await requireStudentAccess(request, profile, read);
   }
   function published(event) {
     if (!event || event.status !== "Published" || event.officerArchived)
@@ -87,6 +88,7 @@ function createEventParticipationHandlers({
       registration = registrationSnap.data();
     published(event);
     activeStudent(student);
+    await requirePortalEnrollment(student, path => tx.get(db.doc(path)), uid, clock);
     const m = await model();
     const now = clock();
     if (
@@ -245,7 +247,7 @@ function createEventParticipationHandlers({
           return { state: "Not Eligible", nowMs: clock() };
         }
         if (event.requiresEnrollmentVerification === true &&
-            !await enrollmentVerified(path => db.doc(path).get(), uid)) {
+            !await hasVerifiedEnrollment(path => db.doc(path).get(), uid, clock)) {
           return { state: "Enrollment verification required", nowMs: clock() };
         }
         let academic = profile;
@@ -344,19 +346,16 @@ function createEventParticipationHandlers({
       return { rows, next: page.docs.length > 100 ? page.docs[99].id : null };
     },
     async participationQR(request) {
-      await student(request);
-      const uid = request.auth.uid;
+      const uid = studentUid(request);
       return db.runTransaction(async (tx) => {
         const profile = (await tx.get(db.doc(`users/${uid}`))).data();
-        activeStudent(profile);
+        await requireStudentAccess(request, profile, path => tx.get(db.doc(path)));
         const payload = await personalQr(tx, db, uid, clock, randomToken);
         return { payload, student: (await model()).academicSnapshot(profile) };
       });
     },
     async participationRegister(request) {
-      await student(request);
-      const r = refs(request),
-        uid = request.auth.uid;
+      const uid = studentUid(request), r = refs(request);
       const registrationRef = r.event.collection("registrations").doc(uid);
       let result;
       await db.runTransaction(async (tx) => {
@@ -367,7 +366,7 @@ function createEventParticipationHandlers({
         ]);
         const profile = p.data(),
           event = e.data();
-        activeStudent(profile);
+        await requireStudentAccess(request, profile, path => tx.get(db.doc(path)));
         published(event);
         const m = await model();
         if (
@@ -390,7 +389,7 @@ function createEventParticipationHandlers({
           fail("permission-denied", "Your department or program is outside this activity’s registration audience.");
         }
         if (event.requiresEnrollmentVerification === true &&
-            !await enrollmentVerified(path => tx.get(db.doc(path)), uid)) {
+            !await hasVerifiedEnrollment(path => tx.get(db.doc(path)), uid, clock)) {
           fail("failed-precondition", "Verify your enrollment for the current semester before registering.");
         }
         if (event.registrationMode !== "internal")

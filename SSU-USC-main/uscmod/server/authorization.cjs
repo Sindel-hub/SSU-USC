@@ -1,8 +1,9 @@
 "use strict";
 const { active } = require("./officer-term.cjs");
 const { ServiceError } = require("./settings.cjs");
+const { requirePortalEnrollment } = require("./enrollment-access.cjs");
 function createAuthorization({ db, clock = Date.now }) {
-  async function requireActiveRole(request, roles, { useOfficerProfile = false } = {}) {
+  async function requireActiveRole(request, roles, { useOfficerProfile = false, allowUnverifiedEnrollment = false } = {}) {
     const auth = request.auth;
     if (!auth?.uid) throw new ServiceError("unauthenticated", "Please sign in first.");
     let role = String(auth.token.role || "").toLowerCase();
@@ -24,6 +25,9 @@ function createAuthorization({ db, clock = Date.now }) {
     if (profile.role !== role || profile.accountStatus !== "approved" || profile.isActive === false || profile.accountRemoved === true || profile.accountRemovalPending === true || (role !== "admin" && profile.studentStanding && profile.studentStanding !== "active")) throw new ServiceError("permission-denied", "This account is inactive, unapproved, or its role has changed.");
     if (role === "student" && profile.selfRegistered === true && auth.token.email_verified !== true) {
       throw new ServiceError("permission-denied", "Confirm your account email to continue.");
+    }
+    if (role === "student" && !allowUnverifiedEnrollment) {
+      await requirePortalEnrollment(profile, path => db.doc(path).get(), auth.uid, clock);
     }
     if (role === "officer" && profile.officerAssignmentId) {
       const a = (await db.doc(`officer_assignments/${profile.officerAssignmentId}`).get()).data();

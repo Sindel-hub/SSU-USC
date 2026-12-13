@@ -77,10 +77,10 @@ test("lookup only previews identity and confirmation records server time", async
   assert.equal(completed.status, "Completed");
   assert.equal(completed.durationMs, 3000);
 });
-test("self-registered students can check in while enrollment is pending", async () => {
+test("new self-registered students need current enrollment to register or use attendance", async () => {
   const f = participationFixture();
   Object.assign(f.records.get("users/first"), {
-    schoolProvisioned: false, selfRegistered: true,
+    schoolProvisioned: false, selfRegistered: true, requiresEnrollmentForPortal: true,
   });
   f.records.set("enrollment_settings/current", { id: "current", expiresAtMs: f.now + 9000 });
   const evidence = { termId: "current", status: "pending" };
@@ -89,24 +89,35 @@ test("self-registered students can check in while enrollment is pending", async 
   const unsignedEmail = f.req("first");
   unsignedEmail.auth.token.email_verified = false;
   await assert.rejects(f.h.participationRegister(unsignedEmail), /Confirm your account email/);
+  await assert.rejects(f.h.participationQR(f.req("first")), /Verify your enrollment/);
+  await assert.rejects(f.register("first"), /Verify your enrollment/);
+
+  evidence.status = "verified";
   await f.register("first");
-
-  const restricted = {
-    ...f.records.get("events/assembly"), requiresEnrollmentVerification: true,
-  };
-  f.records.set("events/restricted", restricted);
-  const request = f.req("first", { eventId: "restricted" });
-  await assert.rejects(f.h.participationRegister(request), /Verify your enrollment/);
-
   const { payload } = await f.h.participationQR(f.req("first"));
+  evidence.termId = "previous";
+  await assert.rejects(f.lookup(payload), /Verify your enrollment/);
+
+  evidence.termId = "current";
   const ticket = await f.lookup(payload);
   assert.equal(ticket.student.studentId, "990001");
   await f.confirm(ticket);
   assert.equal(f.records.get("events/assembly/registrations/first").timeInAtMs, f.now);
+});
 
-  evidence.status = "verified";
-  await f.h.participationRegister(request);
-  assert.equal(f.records.get("events/restricted/registrations/first").status, "Registered");
+test("existing self-registered students retain access to ordinary participation", async () => {
+  const f = participationFixture();
+  Object.assign(f.records.get("users/first"), { schoolProvisioned: false, selfRegistered: true });
+  await f.register("first");
+  await f.h.participationQR(f.req("first"));
+
+  f.records.set("events/restricted", {
+    ...f.records.get("events/assembly"), requiresEnrollmentVerification: true,
+  });
+  await assert.rejects(
+    f.h.participationRegister(f.req("first", { eventId: "restricted" })),
+    /Verify your enrollment/,
+  );
 });
 
 test("two officers scanning simultaneously cannot duplicate or overwrite time-in", async () => {
