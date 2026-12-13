@@ -307,6 +307,17 @@ async function run() {
     assert(series.some(([id]) => id === "2"));
     assert(series.every(([, , backgroundImage]) => backgroundImage === "none"));
     assert(new Set(series.map(([, color]) => color)).size >= 3);
+    const { chartColor } = await import("../../shared/chart-colors.mjs");
+    for (const [index, label] of ["Registered", "Attended", "Completed"].entries()) {
+      const swatch = page.locator(`.reports-legend .reports-swatch[data-series="${index}"]`).first();
+      assert.equal(await swatch.evaluate(node => node.style.getPropertyValue("--series")), chartColor(label));
+    }
+    const outcomes = scoped("Student attendance outcomes");
+    for (const label of ["Completed", "Incomplete", "Absent"]) {
+      const row = outcomes.locator(".reports-donut-legend li").filter({ hasText: label });
+      assert.equal(await row.locator(".reports-swatch").evaluate(node =>
+        node.style.getPropertyValue("--series")), chartColor(label));
+    }
     await capture("participation");
     const controls = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
       [...row.querySelectorAll("fieldset label span, select, button")].filter(control => control.getClientRects().length)
@@ -364,6 +375,11 @@ async function run() {
     assert.equal(await activityTable.locator("th[aria-sort]").getAttribute("aria-sort"), "ascending");
 
     await open("Complaints & Feedback", "Complaint indicators");
+    for (const label of ["Submitted", "Under Review", "In Progress", "Resolved", "Closed"]) {
+      const swatch = scoped("Current complaint status").getByText(label, { exact: true })
+        .locator("..").locator(".reports-swatch");
+      assert.equal(await swatch.evaluate(node => node.style.getPropertyValue("--series")), chartColor(label));
+    }
     const complaint = await scoped("Current complaint status").boundingBox();
     assert.equal(await page.getByRole("heading", { name: "Unresolved complaint reconciliation" }).count(), 0);
     const donut = await scoped("Current complaint status").locator(".reports-donut").boundingBox();

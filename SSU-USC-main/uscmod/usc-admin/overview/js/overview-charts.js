@@ -1,3 +1,4 @@
+import { chartColor } from "../../../shared/chart-colors.mjs";
 import { classifyEngagement, STATUS_DEFINITIONS } from '../../../shared/engagement-report-model.mjs';
 
 export function statusBreakdown(records, now = Date.now()) {
@@ -15,11 +16,10 @@ export function pieGradient(rows) {
     return `${row.color} ${start}% ${cursor}%`;
   }).join(',')})`;
 }
-const palette = ['#3478b7','#269471','#8879b9','#cb7182','#8c9eaf'];
 export function renderOverviewChart(key, entries, { ready = false, error = false, extra = '', colors = {} } = {}) {
   const root = document.querySelector(`[data-summary="${key}"]`);
   if (!root) return;
-  const rows = entries.map(([label, value], i) => ({ label, value: Math.max(0, Number(value) || 0), color: colors[label] || palette[i % palette.length] }));
+  const rows = entries.map(([label, value], i) => ({ label, value: Math.max(0, Number(value) || 0), color: colors[label] || chartColor(label, i) }));
   const pie = root.querySelector('.overview-pie');
   const status = root.querySelector('.overview-chart-state');
   const legend = root.querySelector('.overview-chart-legend');

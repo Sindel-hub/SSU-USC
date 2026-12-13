@@ -1,10 +1,6 @@
+import { CHART_SERIES } from "../../../shared/chart-colors.mjs";
 const clean = (value, fallback = '') => String(value ?? fallback).trim();
 const toDate = value => { if (!value) return null; const date = value?.toDate ? value.toDate() : new Date(value); return Number.isNaN(date.getTime()) ? null : date; };
-const SIGNIN_ANALYTICS_COLORS = [
-  "#c36ee8", "#df83ed", "#ee9bed", "#ad3fc9", "#7d2aaa",
-  "#5a73d9", "#3ca4d9", "#52b8a5", "#e2ad49", "#dc707e"
-];
-
 function sameLocalDay(value, reference = new Date()) {
   const date = toDate(value);
   return Boolean(date)
@@ -54,7 +50,7 @@ export function summarizeStudentSignIns(records) {
     || left.department.localeCompare(right.department)
   );
   departments.forEach((item, index) => {
-    item.color = SIGNIN_ANALYTICS_COLORS[index % SIGNIN_ANALYTICS_COLORS.length];
+    item.color = CHART_SERIES[index % CHART_SERIES.length];
     item.share = uniqueStudents ? item.uniqueStudents / uniqueStudents * 100 : 0;
   });
 

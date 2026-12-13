@@ -1,13 +1,15 @@
+import { CHART_COLORS } from "./chart-colors.mjs";
+
 // Match the stored college names, abbreviations and equivalent slug identifiers.
 const DEPARTMENT_STYLES = [
   {
     abbreviation: "CAS",
-    color: "#142D5C",
+    color: CHART_COLORS.blue,
     aliases: ["CAS", "College of Arts and Sciences", "Arts and Sciences"],
   },
   {
     abbreviation: "CONHS",
-    color: "#EC4899",
+    color: CHART_COLORS.violet,
     aliases: [
       "CONHS",
       "CON",
@@ -17,17 +19,17 @@ const DEPARTMENT_STYLES = [
   },
   {
     abbreviation: "COENG",
-    color: "#DC2626",
+    color: CHART_COLORS.orange,
     aliases: ["COENG", "COE", "ENG", "College of Engineering", "Engineering"],
   },
   {
     abbreviation: "COED",
-    color: "#3B82F6",
+    color: CHART_COLORS.teal,
     aliases: ["COED", "College of Education", "Education"],
   },
   {
     abbreviation: "CIT",
-    color: "#16A34A",
+    color: CHART_COLORS.slate,
     aliases: [
       "CIT",
       "College of Industrial Technology",
@@ -55,6 +57,6 @@ export function departmentStyle(value) {
           value === "__missing__" ? "Not recorded" : String(value || "Other"),
         name:
           value === "__missing__" ? "Not recorded" : String(value || "Other"),
-        color: "#7A8797",
+        color: CHART_COLORS.gray,
       };
 }
