@@ -78,6 +78,7 @@ function initialize() {
     for (const group of form.querySelectorAll("[data-show]")) {
       group.hidden = !group.dataset.show.split(" ").includes(tab);
     }
+    apply.hidden = tab === "participation";
     $("reportCollegeLabel").textContent = tab === "complaints" ? "College Department" : "Department";
   }
 
@@ -118,7 +119,7 @@ function initialize() {
       .filter(control => !control.closest("[hidden]") && (control.type !== "radio" || control.checked)).map(control => [control.name, control.value])), type: tab };
     filters.period = tab === "general" ? "current-term" : tab === "council" ? councilPeriod.value : "overall";
     delete filters.councilPeriod;
-    if (tab === "participation" && controls.section.value) filters.section = controls.section.value;
+    if (tab === "participation") for (const field of ACADEMIC_LEVELS) filters[field] = controls[field].value;
     if (filters.activity) [filters.source, filters.activity] = filters.activity.split("/");
     return filters;
   }
@@ -146,7 +147,7 @@ function initialize() {
     apply.disabled = value;
   }
 
-  async function refresh({ quiet = false } = {}) {
+  async function refresh({ quiet = false, academicOnly = false } = {}) {
     if (!form.reportValidity()) return;
     const filters = selection();
     const key = JSON.stringify([tab, filters]);
@@ -161,9 +162,11 @@ function initialize() {
     try {
       const result = await call({ action: "preview", filters, dashboard: true });
       if (request !== ticket) return;
-      const unchanged = quiet && result.signature === analytics?.signature;
+      const unchanged = quiet && result.signature === analytics?.signature &&
+        JSON.stringify(result.dashboard?.participation?.academicGroups) ===
+        JSON.stringify(analytics?.dashboard?.participation?.academicGroups);
       analytics = result;
-      if (!unchanged) display(result, filters);
+      if (!unchanged) display(result, filters, false, academicOnly);
       moduleLoaded("reports");
       message("");
     } catch (error) {
@@ -186,24 +189,14 @@ function initialize() {
     }
   }
 
-  function breadcrumb(filters) {
-    const nav = element("nav", null, "reports-breadcrumb");
-    nav.setAttribute("aria-label", "Academic breakdown");
-    const clear = index => {
-      for (const key of ACADEMIC_LEVELS.slice(index)) controls[key].value = "";
-      void refresh();
-    };
-    const trail = [["University-wide", 0], ...ACADEMIC_LEVELS.flatMap((key, i) => filters[key] ? [[filters[key], i + 1]] : [])];
-    for (const [name, level] of trail.slice(0, -1)) nav.append(button(name, () => clear(level), "reports-chart-link"));
-    const current = element("span", trail.at(-1)[0]);
-    current.setAttribute("aria-current", "location");
-    nav.append(current);
-    return nav;
-  }
-
-  function display(result, filters, isPreview = false) {
+  function display(result, filters, isPreview = false, academicOnly = false) {
     const target = isPreview ? previewContent : content;
-    target.replaceChildren();
+    const focusedField = target.contains(document.activeElement) && document.activeElement.dataset.academicField;
+    const activityKey = JSON.stringify([filters.source, filters.activity]);
+    academicOnly = academicOnly && !isPreview && target.dataset.activityKey === activityKey &&
+      Boolean(target.querySelector(".reports-academic-participation")) && Boolean(result.report.participation);
+    if (!academicOnly) target.replaceChildren();
+    if (!isPreview) target.dataset.activityKey = activityKey;
     const { report, dashboard } = result;
     const { participation: p, complaints: c, council: g } = report;
     if (!p && !c && !g) {
@@ -215,17 +208,18 @@ function initialize() {
       return;
     }
     if (p) {
-      for (const field of ACADEMIC_LEVELS) {
-        // The selected level and its ancestors already have their broader choice list.
-        if (!isPreview && !filters[field]) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
+      if (!isPreview) {
+        const groups = dashboard?.participation?.academicGroups || p.groups;
+        for (const field of ACADEMIC_LEVELS) {
+          fill(controls[field], groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
+        }
       }
-      const drill = (level, name) => {
-        const index = ACADEMIC_LEVELS.indexOf(level);
-        for (const key of ACADEMIC_LEVELS.slice(index + 1)) controls[key].value = "";
-        controls[level].value = name;
-        void refresh();
+      const selectAcademic = (field, value) => {
+        controls[field].value = value;
+        controls[field].dispatchEvent(new Event("change", { bubbles: true }));
       };
-      renderParticipation(target, p, dashboard?.participation, { filters, drill, breadcrumbs: isPreview ? null : breadcrumb(filters), preview: isPreview });
+      renderParticipation(target, p, dashboard?.participation, { filters, selectAcademic, preview: isPreview, academicOnly });
+      if (focusedField) target.querySelector(`[data-academic-field="${focusedField}"]`)?.focus({ preventScroll: true });
     }
     if (c) {
       if (!isPreview && !filters.college) fill(controls.college, COMPLAINT_DEPARTMENTS.filter(code => c.departments.some(row => row.department === code)));
@@ -269,6 +263,16 @@ function initialize() {
     } catch (error) { if (request === historyTicket && archive.open) historyTarget.textContent = error.message; }
   }
 
+  function syncParticipationScope() {
+    const scope = $("reportParticipationScope");
+    const selected = new Set(selectedActivities().map(check => check.value));
+    const names = activities.filter(row => selected.has(row.source + "/" + row.id)).map(row => row.title);
+    const academic = ACADEMIC_LEVELS.map(field => controls[field].value).filter(Boolean);
+    scope.hidden = tab !== "participation";
+    scope.textContent = "Activity scope: " + (names.length ? names.join(", ") : "Select completed activities") +
+      ". Academic scope: " + (academic.length ? academic.join(" · ") : "University-wide") + ".";
+  }
+
   function resetPreview() {
     previewTicket++;
     preview = appliedFilters = null;
@@ -296,6 +300,9 @@ function initialize() {
         return;
       }
       filters.activities = selected.map(option => option.value).join(",");
+      for (const field of ACADEMIC_LEVELS) {
+        if (controls[field].value) filters[field] = controls[field].value;
+      }
     }
     resetPreview();
     const request = previewTicket;
@@ -331,6 +338,7 @@ function initialize() {
         return;
       }
       updateActivityCount();
+      syncParticipationScope();
     }
     resetPreview();
   };
@@ -354,7 +362,17 @@ function initialize() {
       ? controls.month.value : previous.toISOString().slice(0, 7);
     resetPreview();
     generator.showModal();
-    if (tab === "participation") void loadActivityCatalog();
+    syncParticipationScope();
+    if (tab === "participation") void loadActivityCatalog().then(() => {
+      if (!generator.open) return;
+      const specific = controls.activity.value;
+      if (specific && !selectedActivities().length) {
+        const match = [...activityList.querySelectorAll("input")].find(check => check.value === specific);
+        if (match) match.checked = true;
+      }
+      updateActivityCount();
+      syncParticipationScope();
+    });
   };
   $("openReportHistory").onclick = () => {
     $("report-history-title").textContent = "Report history · " + REPORT_LABELS[tab];
@@ -395,17 +413,28 @@ function initialize() {
   form.onsubmit = event => { event.preventDefault(); void refresh(); };
   form.onchange = event => {
     if (!event.target.name && event.target !== councilPeriod) return;
+    const analyticsAtChange = analytics || content.querySelector(".reports-academic-participation");
+    if (tab === "participation" && ["source", "activity"].includes(event.target.name)) {
+      for (const field of ACADEMIC_LEVELS) {
+        controls[field].value = "";
+        fill(controls[field], []);
+      }
+    }
     if (event.target.name === "source") {
       controls.activity.value = "";
       fillActivities();
     }
     const index = ACADEMIC_LEVELS.indexOf(event.target.name);
-    if (index >= 0) for (const field of ACADEMIC_LEVELS.slice(index + 1)) controls[field].value = "";
+    if (index >= 0) for (const field of ACADEMIC_LEVELS.slice(index + 1)) {
+      controls[field].value = "";
+      if (tab === "participation") fill(controls[field], []);
+    }
     visibility();
     ticket++;
     analytics = pending = null;
     busy(false);
-    message("Apply filters to update the displayed figures.");
+    if (tab === "participation") void refresh({ academicOnly: index >= 0 && Boolean(analyticsAtChange) });
+    else message("Apply filters to update the displayed figures.");
   };
 
   function selectTab(node, focus) {

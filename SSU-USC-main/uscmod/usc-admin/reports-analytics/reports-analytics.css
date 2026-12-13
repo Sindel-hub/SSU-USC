@@ -238,10 +238,7 @@
 .reports-trend-months .reports-chart-link[aria-pressed="true"] { background: #e4eef8; }
 .reports-trend-values { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 4px 0 0; color: var(--reports-muted); font-size: 12px; }
 .reports-trend-values strong { color: var(--reports-ink); }
-.reports-breadcrumb, .reports-drill-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.reports-breadcrumb { margin-bottom: 8px; }
-.reports-breadcrumb button::after { content: " /"; color: var(--reports-muted); }
-.reports-breadcrumb span { padding: 0 5px; font-weight: 500; }
+.reports-drill-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .reports-table-tools { align-items: center; margin: 0 0 8px; }
 .reports-table-tools > p { margin: 0; font-weight: 600; }
 .reports-workspace .reports-table-tools > label:not([hidden]) { flex-basis: 190px; }
@@ -454,4 +451,41 @@
 .reports-donut-slices .is-faded { opacity: .28; }
 @media (prefers-reduced-motion: reduce) {
   .reports-donut-slices circle { transition: none; }
+}
+
+.reports-academic-grid { margin-bottom: 12px; }
+.reports-academic-wide { grid-column: 1 / -1; }
+.reports-academic-empty { margin: 3rem auto; text-align: center; }
+.reports-academic-filter {
+  display: grid;
+  gap: 5px;
+  max-width: 24rem;
+  margin-bottom: 12px;
+  font-size: .83rem;
+  color: var(--reports-ink);
+}
+.reports-academic-filter select {
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--reports-line);
+  border-radius: 10px;
+  background: #f8fbfe;
+  color: var(--reports-ink);
+}
+.reports-academic-grid .reports-bar-columns .reports-bar-group { max-width: calc(2.2rem * var(--series-count)); }
+
+.reports-participation-kpis .reports-metrics,
+.reports-academic-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.reports-academic-participation { margin-top: 16px; }
+.reports-academic-participation > h2 { font-size: 1.06rem; margin: 0 0 10px; }
+.reports-academic-filters > label { min-width: 0; max-width: none; }
+.reports-academic-filter select { width: 100%; min-width: 0; }
+#reportParticipationScope { padding-inline: 12px; }
+@media (max-width: 440px) {
+  .reports-academic-filters { grid-template-columns: minmax(0, 1fr); }
+  .reports-participation-kpis .reports-metric { padding-inline: 7px; }
 }

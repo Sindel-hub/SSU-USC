@@ -9,7 +9,7 @@ let origin;
 const reports = [];
 let failureHistory = false;
 let appliedFilters, saved, revision = false, failure = false, extraAnnouncement = 0;
-let archive = [];
+let archive = [], unresolvedAttendance = false;
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
 const cas = "College of Arts and Sciences", ed = "College of Education";
 const program = "Bachelor of Information Technology";
@@ -49,6 +49,10 @@ function payload(filters) {
     const filtered = samples.filter(row => (!filters.activities || filters.activities.split(",").includes(row.source + "/" + row.id)) && (!filters.source || row.source === filters.source) && (!filters.activity || row.id === filters.activity));
     const totals = attendance(...["registered", "checkIns", "completed", "absent", "incomplete"]
       .map(key => filtered.reduce((sum, item) => sum + item[key], 0)));
+    if (unresolvedAttendance) {
+      totals.absent--;
+      totals.pending++;
+    }
     totals.events = filtered.filter(row => row.source === "events").length;
     totals.programs = filtered.filter(row => row.source === "programs").length;
     totals.uniqueRegistered = totals.registered === 120 ? 103 : totals.registered;
@@ -61,11 +65,14 @@ function payload(filters) {
         { month: "2026-11", ...attendance(49, 45, 41, 4, 4), events: 0, programs: 0 },
       ] : [{ month: "2026-11", ...totals }],
       groups: {
-        program: [{ label: program, registered: 68, completed: 55 }],
-        yearLevel: [{ label: "Third Year", registered: 68, completed: 55 }],
-        section: [{ label: "A", registered: 68, completed: 55 }],
-        college: [{ label: cas, registered: 68, completed: 55 }, { label: ed, registered: 35, completed: 31 },
-          { label: "College of Engineering", registered: 17, completed: 14 }],
+        program: [{ label: program, registered: 68, checkIns: 60, completed: 55 }],
+        yearLevel: [
+          { label: "Third Year", registered: 68, checkIns: 60, completed: 55 },
+          ...(!filters.college ? [{ label: "Fourth Year", registered: 52, checkIns: 48, completed: 45 }] : []),
+        ],
+        section: [{ label: "A", registered: 68, checkIns: 60, completed: 55 }],
+        college: [{ label: cas, registered: 68, checkIns: 60, completed: 55 }, { label: ed, registered: 35, checkIns: 34, completed: 31 },
+          { label: "College of Engineering", registered: 17, checkIns: 14, completed: 14 }],
       },
       details: filters.type === "general" ? [] : [{
         studentId: "TEST-01", name: "Sample Student", college: cas, program, yearLevel: "Third Year", section: "A",
@@ -301,7 +308,7 @@ async function run() {
     assert(reports.length > requestCount);
 
 
-    await open("Events/Programs & Participation", "Participation indicators");
+    await open("Events/Programs & Participation", "Participation Overview");
     const comparison = scoped("Participation by activity type").locator(".reports-bars-vertical");
     assert.equal(await comparison.locator(".reports-axis span").count(), 5);
     const barsBounds = await comparison.locator(".reports-bar-group").first()
@@ -322,13 +329,13 @@ async function run() {
     })) assert.equal(chartColor(label), hex);
     for (const [index, label] of ["Registered", "Attended", "Completed"].entries()) {
       const swatch = page.locator(`.reports-legend .reports-swatch[data-series="${index}"]`).first();
-      assert.equal(await swatch.evaluate(node => node.style.getPropertyValue("--series")), chartColor(label));
+      assert.equal(await swatch.evaluate(node => node.style.getPropertyValue("--series")), label === "Completed" ? "#ADDC82" : chartColor(label));
     }
     const outcomes = scoped("Student attendance outcomes");
     for (const label of ["Completed", "Incomplete", "Absent"]) {
       const row = outcomes.locator(".reports-donut-legend li").filter({ hasText: label });
       assert.equal(await row.locator(".reports-swatch").evaluate(node =>
-        node.style.getPropertyValue("--series")), chartColor(label));
+        node.style.getPropertyValue("--series")), label === "Completed" ? "#ADDC82" : chartColor(label));
     }
     await capture("participation");
     const controls = await page.locator("#reportFilters > .reports-filters").evaluate(row =>
@@ -342,44 +349,60 @@ async function run() {
       assert(Math.max(...positions) - Math.min(...positions) <= 2,
         "Participation controls must align on desktop: " + JSON.stringify(controls));
     }
-    const tableControls = await scoped("Activity participation summary").locator(".reports-table-tools")
-      .evaluate(row => [...row.querySelectorAll("input, select, button")].map(control => {
-        const { top, bottom } = control.getBoundingClientRect();
-        return { top, bottom };
-      }));
-    assert.equal(tableControls.length, 3);
-    assert(tableControls.every(({ top, bottom }) =>
-      Math.abs(top - tableControls[0].top) <= 2 && Math.abs(bottom - tableControls[0].bottom) <= 2),
-    "Attendance action must align with the table filters: " + JSON.stringify(tableControls));
+    assert.equal(await page.getByRole("button", { name: "Apply filters" }).isVisible(), false);
+    assert.equal(await page.locator(".reports-participation-kpis .reports-metric").count(), 6);
+    await page.locator(".reports-participation-kpis").evaluate(node => node.dataset.scopeTest = "unchanged");
     assert.equal(appliedFilters.period, "overall");
-    await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();
-    await page.getByRole("heading", { name: "Academic program participation" }).waitFor();
+    const department = page.getByLabel("Academic department");
+    await department.waitFor();
+    await scoped("Program Analytics").getByText("Select a department to display program participation.").waitFor();
+    await page.getByRole("heading", { name: "Year Level Analytics" }).waitFor();
+    assert(await scoped("Department Analytics").locator(".reports-bars-vertical").isVisible());
+    await scoped("Year Level Analytics").getByText("Fourth Year", { exact: true }).waitFor();
+    await department.selectOption(cas);
+    await scoped("Program Analytics").getByText(program, { exact: true }).waitFor();
     assert.equal(appliedFilters.college, cas);
-    await scoped("Academic program participation").getByRole("button", { name: /Bachelor of Information Technology/ }).click();
-    await page.getByRole("heading", { name: "Year-level participation" }).waitFor();
-    await scoped("Year-level participation").getByRole("button", { name: /Third Year/ }).click();
-    await page.getByRole("heading", { name: "Section participation" }).waitFor();
-    await scoped("Section participation").getByRole("button", { name: /^A ·/ }).click();
-    await page.getByRole("heading", { name: "Selected section" }).waitFor();
-    await page.getByRole("button", { name: "University-wide" }).click();
-    await page.getByRole("heading", { name: "Department participation" }).waitFor();
-    await page.getByText("Programs Only", { exact: true }).click();
-    await page.getByRole("button", { name: "Apply filters" }).click();
+    assert.equal(await scoped("Year Level Analytics").getByText("Fourth Year", { exact: true }).count(), 0);
+    assert.equal(await department.inputValue(), cas);
+    await page.locator('[data-academic-field=program]').selectOption(program);
+    await busy();
+    assert.equal(appliedFilters.program, program);
+    await page.locator('[data-academic-field=yearLevel]').selectOption("Third Year");
+    await page.getByRole("heading", { name: "Section Analytics & Student Records" }).waitFor();
+    await scoped("Section Analytics & Student Records").getByText("Sample Student", { exact: true }).waitFor();
+    assert.equal(await page.locator(".reports-participation-kpis").getAttribute("data-scope-test"), "unchanged");
+    await page.locator('[data-academic-field=section]').selectOption("A");
+    await busy();
+    assert.equal(appliedFilters.section, "A");
+    await page.getByRole("button", { name: "Generate Report" }).click();
+    const academicGenerator = page.getByRole("dialog", { name: /Generate report/ });
+    await academicGenerator.getByText(/Academic scope: College of Arts and Sciences/).waitFor();
+    await academicGenerator.getByRole("checkbox", { name: /Student wellness seminar/ }).check();
+    await academicGenerator.getByRole("button", { name: "Preview report" }).click();
+    await academicGenerator.getByRole("heading", { name: "Report preview" }).waitFor();
+    assert.equal(appliedFilters.college, cas);
+    assert.equal(appliedFilters.section, "A");
+    await page.keyboard.press("Escape");
+
+    if (process.env.SSU_REPORTS_CAPTURE_DIR) await page.locator(".reports-academic-grid").screenshot({
+      path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR, "academic-breakdown.png"),
+    });
+    await department.selectOption("");
+    await scoped("Program Analytics").getByText("Select a department to display program participation.").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Section Analytics & Student Records" }).count(), 0);
+    await page.locator("#reportFilters").getByText("Programs", { exact: true }).click();
     await busy();
     assert.equal(appliedFilters.source, "programs");
     await scoped("Participation by activity type").getByLabel("Registered 40", { exact: true }).waitFor();
     assert.equal(await page.getByLabel("Specific activity").locator("option").filter({ hasText:"Upcoming workshop" }).count(), 0);
+    unresolvedAttendance = true;
     await page.getByLabel("Specific activity").selectOption("programs/synthetic-program");
-    await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();
     assert.equal(appliedFilters.activity, "synthetic-program");
+    await scoped("Student attendance outcomes").getByText(/1 unresolved registrations/).waitFor();
+    assert.equal(await scoped("Student attendance outcomes").locator(".reports-donut-slices").count(), 0);
+    unresolvedAttendance = false;
     const activityTable = scoped("Activity participation summary");
-    await activityTable.getByRole("button", {name:"Individual Student Attendance"}).click();
-    const attendanceDialog = page.getByRole("dialog", {name:"Individual Student Attendance"});
-    await attendanceDialog.getByText("Sample Student", {exact:true}).waitFor();
-    await capture("attendance-dialog");
-    await page.keyboard.press("Escape");
-    await attendanceDialog.waitFor({state:"detached"});
     await activityTable.getByRole("searchbox", { name: "Search records" }).fill("non-matching");
     await activityTable.getByText("No matching records").waitFor();
     await activityTable.getByRole("searchbox", { name: "Search records" }).clear();
@@ -446,7 +469,7 @@ async function run() {
     assert.equal(appliedFilters.type, "council");
     assert.equal(appliedFilters.period, "monthly");
     await closeGenerator();
-    await open("Events/Programs & Participation", "Participation indicators");
+    await open("Events/Programs & Participation", "Participation Overview");
     await launch();
     assert(!await month.isVisible());
     const checklist = generator.getByRole("group", { name: "Completed activities" });

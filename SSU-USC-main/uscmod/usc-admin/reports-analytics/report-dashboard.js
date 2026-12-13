@@ -1,7 +1,7 @@
 import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs?v=verified-complaint-departments";
-import { departmentStyle } from "../../shared/module-analytics-model.mjs";
+import { departmentStyle, yearKey } from "../../shared/module-analytics-model.mjs";
 import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=integrated-reports";
 
 export function table(parent, headings, rows, { search = false, sort = false, filters, searchColumns, action, pagination = true, emptyLabel = "No records for this scope." } = {}) {
@@ -97,6 +97,9 @@ const date = value => value == null ? "—" : manilaDate(value);
 const time = value => value == null ? "—" : new Date(value).toLocaleString("en-PH", { timeZone: "Asia/Manila" });
 const series = (key, label) => ({ key, label });
 const registrationSeries = [series("registered", "Registered"), series("checkIns", "Attended"), series("completed", "Completed")];
+const participationSeries = registrationSeries.map(item => item.key === "completed"
+  ? { ...item, color: "#ADDC82" } : item);
+
 const activityNames = {
   meetings: "Finalized council meetings",
   council: "Council accomplishments",
@@ -110,18 +113,13 @@ const rateMetric = (label, value, icon, part, total, qualifier) => ({
   caption: Number.isFinite(part) && Number.isFinite(total) && total > 0 ? count(part) + " of " + count(total) + " " + qualifier : "",
 });
 
-function participationMetrics(p, detailed) {
+function participationMetrics(p) {
   const t = p.totals;
   const common = [
     metric("Events conducted", t.events, "fa-calendar-days"),
     metric("Programs conducted", t.programs, "fa-globe"),
     metric("Registration records", t.registered, "fa-users"),
   ];
-  if (detailed) common.push(
-    metric("Registered students", t.uniqueRegistered, "fa-user-plus"),
-    metric("Attending students", t.uniqueAttending, "fa-user-check"),
-    rateMetric("Check-in attendance rate", t.checkInRate, "fa-arrow-right-to-bracket", t.checkIns, t.registered, "registrations"),
-  );
   common.push(rateMetric("Completed attendance rate", t.rate, "fa-circle-check", t.completed, t.registered, "registrations"));
   return common;
 }
@@ -171,10 +169,10 @@ function suite(parent) {
   return grid;
 }
 
-function sourceChart(parent, p, aggregates, filteredSource) {
+function sourceChart(parent, p, aggregates, filteredSource, chartSeries = registrationSeries) {
   const node = panel("Participation by activity type", "Attended means at least one check-in. Completed requires a check-in and check-out.");
   const groups = aggregates?.bySource || (filteredSource ? [{ source: filteredSource, ...p.totals }] : []);
-  bars(node, groups.map(row => ({ ...row, label: sourceName[row.source] })), registrationSeries, {
+  bars(node, groups.map(row => ({ ...row, label: sourceName[row.source] })), chartSeries, {
     emptyLabel: "Separate event and program totals are unavailable for this preview.",
   });
   parent.append(node);
@@ -195,7 +193,7 @@ function statusChart(parent, c, onSelect) {
   parent.append(node);
 }
 
-function studentAttendance(parent, p) {
+function studentAttendance(parent, p, finalizedCategories = false) {
   const node = panel("Student attendance outcomes", "Each registration appears in one outcome only.");
   const t = p.totals;
   const outcomes = [
@@ -207,10 +205,16 @@ function studentAttendance(parent, p) {
   // A partial status set must never be shown as if it represents the full registration cohort.
   const balanced = outcomes.every(([, value]) => Number.isFinite(value) && value >= 0)
     && outcomes.reduce((sum, [, value]) => sum + value, 0) === t.registered;
-  const entries = balanced ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
-    .map(([label, value]) => ({ label, value })) : [];
+  const unresolved = outcomes[3][1];
+  const ready = balanced && (!finalizedCategories || unresolved === 0);
+  const entries = ready ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
+    .map(([label, value]) => ({ label, value,
+      ...(finalizedCategories && label === "Completed" ? { color: "#ADDC82" } : {}),
+    })) : [];
   donut(node, entries, { center: "Registrations",
-    emptyLabel: balanced ? "No registrations for this selection." : "Complete outcome totals are unavailable for this selection." });
+    emptyLabel: ready ? "No registrations for this selection." : finalizedCategories && unresolved > 0
+      ? "Attendance outcomes are unavailable until " + count(unresolved) + " unresolved registrations are finalized."
+      : "Complete outcome totals are unavailable for this selection." });
   parent.append(node);
 }
 
@@ -238,7 +242,7 @@ function councilBreakdown(parent, g) {
 export function renderGeneral(parent, report, metadata, { preview = false, navigate } = {}) {
   const { participation: p, complaints: c, council: g } = report;
   const metrics = [
-    ...(p ? participationMetrics(p, false) : []),
+    ...(p ? participationMetrics(p) : []),
     ...(c && !preview ? complaintMetrics(c, metadata?.complaints, false) : []),
     ...(g ? councilMetrics(g, false) : []),
   ];
@@ -294,40 +298,84 @@ export function recordDialog(dialogHost, title, headings, rows, { buttonLabel = 
   return trigger;
 }
 
-export function renderParticipation(parent, p, analytics, { filters, drill, breadcrumbs, preview = false }) {
-  metricGrid(parent, preview ? "Report preview" : "Participation indicators", participationMetrics(p, true));
-  const grid = suite(parent);
-  sourceChart(grid, p, analytics, filters.source);
-  studentAttendance(grid, p);
-  if (preview) return;
-  const levels = [["college", "Department participation"], ["program", "Academic program participation"],
-    ["yearLevel", "Year-level participation"], ["section", "Section participation"]];
-  const index = levels.findIndex(([key]) => !filters[key]);
-  const groups = panel(index === -1 ? "Selected section" : levels[index][1], "Registration and attendance by academic classification.");
-  groups.append(breadcrumbs);
-  if (index >= 0) {
-    const [level] = levels[index];
-    bars(groups, p.groups[level].map(row => ({
-      ...row,
-      selectable: row.label !== "Not recorded",
-    })), registrationSeries, { onSelect: row => drill(level, row.label) });
-  } else {
-    bars(groups, [{ ...p.totals, label: filters.section }], registrationSeries);
+export function renderParticipation(parent, p, analytics, { filters, selectAcademic, preview = false, academicOnly = false }) {
+  if (!academicOnly) {
+    const totals = !preview && analytics?.overview ? analytics.overview : p.totals;
+    metricGrid(parent, preview ? "Report preview" : "Participation Overview", [
+      metric("Events conducted", totals.events),
+      metric("Programs conducted", totals.programs),
+      metric("Total registrations", totals.registered),
+      metric("Total attendances", totals.checkIns),
+      metric("Completed attendances", totals.completed),
+      metric("Absent", totals.absent),
+    ]);
+    parent.lastElementChild.classList.add("reports-participation-kpis");
+    const grid = suite(parent);
+    sourceChart(grid, { totals }, analytics, filters.source, participationSeries);
+    studentAttendance(grid, { totals }, true);
   }
-  parent.append(groups);
+  if (preview) return;
+  const academicPanel = parent.querySelector(".reports-academic-participation") ||
+    element("section", null, "reports-academic-participation");
+  academicPanel.replaceChildren(element("h2", "Academic Participation"));
+  const academic = analytics?.academicGroups || p.groups;
+  const comparisons = element("div", null, "reports-chart-grid reports-academic-grid");
+  const selector = (field, label, all) => {
+    const wrapper = element("label", label, "reports-academic-filter");
+    const select = element("select");
+    select.dataset.academicField = field;
+    const choices = academic[field].filter(row => row.label !== "Not recorded");
+    select.append(new Option(all, ""), ...choices.map(row => new Option(row.label, row.label)));
+    select.value = filters[field] || "";
+    select.disabled = field === "program" && !filters.college;
+    select.onchange = () => selectAcademic(field, select.value);
+    wrapper.append(select);
+    return wrapper;
+  };
+
+  const departments = panel("Department Analytics");
+  const filtersRow = element("div", null, "reports-academic-filters");
+  filtersRow.append(selector("college", "Academic department", "All departments"),
+    selector("program", "Academic program", "All programs"), selector("yearLevel", "Year level", "All years"));
+  academicPanel.append(filtersRow);
+  bars(departments, academic.college.map(row => ({
+    ...row, label: row.label === "Not recorded" ? row.label : departmentStyle(row.label).abbreviation,
+  })), participationSeries, { columns: academic.college.length <= 6 &&
+    academic.college.every(row => row.label === "Not recorded" || departmentStyle(row.label).abbreviation.length <= 8) });
+
+  const programs = panel("Program Analytics", filters.college || "Select a department to view its programs.");
+  if (filters.college) bars(programs, academic.program, participationSeries);
+  else programs.append(element("p", "Select a department to display program participation.", "reports-chart-empty reports-academic-empty"));
+
+  const years = panel("Year Level Analytics", "Registered, attended, and completed by year level");
+  years.classList.add("reports-academic-wide");
+  const sortedYears = [...academic.yearLevel].sort((a, b) =>
+    (Number(yearKey(a.label)) || Infinity) - (Number(yearKey(b.label)) || Infinity) || a.label.localeCompare(b.label));
+  bars(years, sortedYears, participationSeries, { columns: sortedYears.length <= 6 &&
+    sortedYears.every(row => row.label.length <= 16) });
+  comparisons.append(departments, programs, years);
+
+  academicPanel.append(comparisons);
+  if (filters.program && filters.yearLevel) {
+    const sections = panel("Section Analytics & Student Records");
+    sections.append(selector("section", "Academic section", "All sections"));
+    bars(sections, academic.section, participationSeries);
+    table(sections, ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
+      p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
+        time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true, emptyLabel: "No student records are available in this scope." });
+    academicPanel.append(sections);
+  }
+  if (academicOnly) return;
+  parent.append(academicPanel);
   const records = panel("Activity participation summary");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));
   const formatRate = value => Number.isFinite(value) ? percent(value) : "Unavailable";
-  const action = p.details.length ? recordDialog(records, "Individual Student Attendance",
-    ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
-    p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
-      time(row.timeIn), time(row.timeOut), row.status])) : null;
   table(records, ["Activity", "Type", "Activity date", "Status", "Status basis", "Registered", "Attended", "Completed", "Incomplete", "Absent", "Check-in rate", "Completion rate"],
     p.catalog.map(row => {
       const stats = totals.get(row.source + "/" + row.id);
       return [row.title, sourceName[row.source], date(row.date), row.status, row.basis || "—", stats?.registered, stats?.checkIns,
         stats?.completed, stats?.incomplete, stats?.absent, formatRate(stats?.checkInRate), formatRate(stats?.rate)];
-    }), { search: true, sort: true, action, filters: { label: "Activity type", column: 1, options: [...new Set(p.catalog.map(row => sourceName[row.source]))] } });
+    }), { search: true, sort: true, filters: { label: "Activity type", column: 1, options: [...new Set(p.catalog.map(row => sourceName[row.source]))] } });
   parent.append(records);
 }
 
