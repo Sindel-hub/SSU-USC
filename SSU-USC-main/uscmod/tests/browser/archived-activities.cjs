@@ -43,7 +43,8 @@ async function run() {
       if (url.pathname === "/shared/module-analytics.js") return script("export function openActivityAnalytics() {}");
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: `
         <link rel="stylesheet" href="/shared/engagement-analytics.css">
-        <header></header><main></main>
+        <link rel="stylesheet" href="/usc-admin/overview/css/overview-unified.css">
+        <header></header><div class="general-analytics-grid"><main class="overview-activity-chart"></main></div>
         <script type="module">
           import { mountArchivedActivities } from "/shared/archived-activities.js";
           import { mountEngagementAnalytics } from "/shared/engagement-analytics.js";
@@ -63,6 +64,8 @@ async function run() {
       await page.getByRole("button", { name: /Completed 1 100%/ }).waitFor();
       assert.equal(await page.locator(".engagement-legend [data-status='Unscheduled']").count(), 0);
       assert.equal(await page.locator("main [data-total]").count(), 0);
+      assert.equal(await page.locator(".engagement-chart-panel").evaluate(node => getComputedStyle(node).display), "flex");
+      assert.equal(await page.locator(".engagement-chart-panel h3").evaluate(node => getComputedStyle(node).fontSize), "15px");
       assert.equal(await page.locator(".engagement-feed-state").isHidden(), true);
       assert.equal(await page.locator(".engagement-feed-state").textContent(), "");
       await page.getByRole("button", { name: "View Detailed Analytics" }).click();
