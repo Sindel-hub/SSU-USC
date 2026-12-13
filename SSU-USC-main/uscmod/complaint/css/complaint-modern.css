@@ -40,8 +40,8 @@
 .complaint-student-shell .upload-zone-visual .upload-placeholder-icon { font-size: 28px; color: #426f9e; }
 .complaint-student-shell .selected-file-name { background: #e8eef7; color: #365a81; overflow-wrap: anywhere; }
 .complaint-student-shell .form-actions { margin: 0; padding-top: 18px; border-top: 1px solid #edf1f5; }
-.complaint-student-shell .submit-green { min-height: 48px; padding: 12px 24px; border-radius: 10px; background: #285c96; color: #fff; font-weight: 600; font-size: 16px; letter-spacing: 0; box-shadow: 0 4px 10px rgba(40,92,150,.15); }
-.complaint-student-shell .submit-green:hover:not(:disabled) { background: #204d80; }
+.complaint-student-shell .submit-green { min-height: 48px; padding: 12px 24px; border-radius: 10px; background: #217744; color: #fff; font-weight: 600; font-size: 16px; letter-spacing: 0; box-shadow: 0 4px 10px rgba(33,119,68,.16); }
+.complaint-student-shell .submit-green:hover:not(:disabled) { background: #195e35; }
 .complaint-student-shell :is(.submit-green, .complaint-track-link):focus-visible { outline: 3px solid #3474b9; outline-offset: 3px; }
 .complaint-student-shell .complaint-side-stack { display: grid; gap: 16px; order: 0; }
 .complaint-student-shell :is(.side-info-card, .side-classification-card, .side-status-card) { background: #fff; border: 0; padding: 20px; border-radius: 16px; box-shadow: var(--student-card-shadow); }
@@ -63,4 +63,28 @@
   .complaint-student-shell .complaint-form.redesigned { padding: 20px; gap: 18px; }
   .complaint-student-shell .form-row.two-col, .complaint-student-shell .complaint-side-stack { grid-template-columns: 1fr; }
   .complaint-student-shell .submit-green { width: 100%; }
+}
+
+
+@media (min-width: 821px) {
+  body.complaint-student-shell .complaint-module-main { padding-bottom: 0; }
+  .complaint-student-shell .complaint-module-shell {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+    box-sizing: border-box;
+    padding-bottom: 0;
+  }
+  .complaint-student-shell .complaint-layout-grid { flex: 1; }
+  .complaint-student-shell .complaint-main-card {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+  }
+  .complaint-student-shell .complaint-form.redesigned {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .complaint-student-shell .complaint-form > .form-actions { margin-top: auto; }
 }
