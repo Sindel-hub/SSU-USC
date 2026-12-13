@@ -19,6 +19,7 @@ a { color: var(--access-blue); }
   background: #142f4d;
   color: white;
 }
+.access-header-links { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; }
 .access-header a { color: white; }
 .access-brand { display: flex; align-items: center; gap: .75rem; font-weight: 700; }
 .access-brand img { width: 38px; height: 38px; object-fit: contain; }

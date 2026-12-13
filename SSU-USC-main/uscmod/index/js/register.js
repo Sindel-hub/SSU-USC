@@ -49,7 +49,7 @@ function studentDetails(formData) {
 async function finishRegistration(input) {
   await auth.currentUser.getIdToken(true);
   await hostedManagementCall('selfRegisterStudent', input);
-  location.assign('../dashboard/dashboard.html');
+  location.assign('../dashboard/student-access.html');
 }
 
 async function renderAccount() {
@@ -72,7 +72,7 @@ async function renderAccount() {
   byId('registrationEmail').textContent = user.email || '';
   byId('registrationStep').textContent = profile
     ? 'Account already set up' : canFinish ? 'Email confirmed' : 'Confirm your email';
-  message(enrollmentReady ? 'Your student account is ready.' : profile ? 'Use your usual portal sign-in for an existing school account.' : canFinish ? 'Finishing registration…' : 'Open the confirmation link in your inbox.');
+  message(enrollmentReady ? 'Your account is set up. Continue to check your enrollment verification.' : profile ? 'Use your usual portal sign-in for an existing school account.' : canFinish ? 'Finishing registration…' : 'Open the confirmation link in your inbox.');
   if (!canFinish) return;
   const showDetails = () => {
     details.querySelector('h2').after(registrationFields);

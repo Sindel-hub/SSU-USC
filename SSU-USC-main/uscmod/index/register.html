@@ -20,7 +20,7 @@
     <div class="portal-access-photo" aria-hidden="true"></div>
     <section class="portal-access-panel">
       <h1 id="registrationTitle">Student registration</h1>
-      <p id="registrationIntro" class="portal-access-intro">Create an account to use USC services. You can verify your enrollment from your dashboard when you need it.</p>
+      <p id="registrationIntro" class="portal-access-intro">Create an account, confirm your email, and verify your current enrollment to access student modules.</p>
       <p id="registrationStatus" class="portal-notice" role="status" aria-live="polite">Checking your session…</p>
       <form id="registrationAccount" hidden>
         <div id="registrationFields" class="portal-details">
@@ -47,7 +47,7 @@
         <p id="registrationEmail" class="portal-session-email"></p>
         <div class="portal-session-actions">
           <button class="portal-action" type="button" id="checkRegistrationEmail">I've confirmed my email</button>
-          <a class="portal-action" href="../dashboard/dashboard.html" id="continueRegistration" hidden>Open student dashboard</a>
+          <a class="portal-action" href="../dashboard/student-access.html" id="continueRegistration" hidden>Continue to enrollment verification</a>
           <button class="portal-link-button" type="button" id="resendRegistrationEmail">Resend email</button>
           <button class="portal-link-button" type="button" id="leaveRegistration">Switch account</button>
         </div>
@@ -58,6 +58,6 @@
       </form>
     </section>
   </main>
-  <script type="module" src="js/register.js?v=4"></script>
+  <script type="module" src="js/register.js?v=5"></script>
 </body>
 </html>

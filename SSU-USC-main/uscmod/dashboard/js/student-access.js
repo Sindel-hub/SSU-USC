@@ -1,11 +1,13 @@
-
+import { auth } from '../../firebase/firebase-config.js';
+import { signOut } from 'https://www.gstatic.com/firebasejs/12.12.0/firebase-auth.js';
 import { hostedManagementCall } from '../../shared/hosted-management-client.js';
 import { canUploadEnrollment, enrollmentStatusLabel } from '../../shared/enrollment-status.js';
 
 const id = name => document.getElementById(name);
 const upload = id('enrollmentUpload'), badge = id('enrollmentBadge'), showCode = id('showAttendanceCode');
 const enrollmentMessage = id('studentEnrollmentMessage'), attendanceMessage = id('studentAttendanceMessage');
-const refresh = id('refreshEnrollmentStatus');
+const refresh = id('refreshEnrollmentStatus'), signOutButton = id('enrollmentSignOut');
+const dashboard = id('enrollmentDashboardLink'), attendance = id('enrollmentAttendance');
 
 function showMessage(element, message, error = false) {
   element.textContent = message;
@@ -21,14 +23,19 @@ async function refreshStatus() {
     ? term.academicYear + ' · ' + (term.semester === 'summer' ? 'Summer' : 'Semester ' + term.semester) + ' · Ends ' + term.endDate
     : 'Uploads are closed until the USC opens enrollment verification for the current semester.';
   upload.hidden = !canUploadEnrollment(result);
-  refresh.hidden = result.status !== 'pending';
+  const canAccessPortal = result.portalAccess === true;
+  dashboard.hidden = attendance.hidden = !canAccessPortal;
+  if (!canAccessPortal) id('attendanceCode').replaceChildren();
+  showCode.hidden = false;
+  refresh.hidden = canAccessPortal && result.status !== 'pending';
   const descriptions = {
-    pending: 'Your form is in the Enrollment Review queue for USC staff. You can still use general USC services.',
+    pending: 'Your form is in the Enrollment Review queue for USC staff.',
     verified: 'Your enrollment has been verified for the current semester.',
     rejected: 'Your form was rejected for the current semester.'
   };
   const description = descriptions[result.status] || '';
-  showMessage(enrollmentMessage, [description, result.note].filter(Boolean).join(' '));
+  const accessMessage = canAccessPortal ? '' : 'Student modules unlock once your current enrollment is verified.';
+  showMessage(enrollmentMessage, [description, result.note, accessMessage].filter(Boolean).join(' '));
 }
 
 function readDataURL(blob) {
@@ -64,6 +71,20 @@ async function prepareEvidence(file) {
   }
   throw new Error('This image is still too large. Crop the form or choose a smaller, clear image.');
 }
+
+signOutButton.addEventListener('click', async () => {
+  signOutButton.disabled = true;
+  try {
+    await signOut(auth);
+    for (const key of ['activeSession', 'studentProfile', 'sessionExpiresAt', 'lastActivityAt']) {
+      sessionStorage.removeItem(key);
+    }
+    location.replace('../index/index.html');
+  } catch (error) {
+    showMessage(enrollmentMessage, error.message, true);
+    signOutButton.disabled = false;
+  }
+});
 
 refresh.addEventListener('click', async () => {
   refresh.disabled = true;
@@ -117,9 +138,11 @@ showCode.addEventListener('click', async () => {
 });
 
 if (await globalThis.USC_AUTH_READY) {
+  signOutButton.hidden = false;
   try { await refreshStatus(); }
   catch (error) {
     badge.textContent = 'Status unavailable';
+    refresh.hidden = false;
     showMessage(enrollmentMessage, error.message, true);
   }
 }

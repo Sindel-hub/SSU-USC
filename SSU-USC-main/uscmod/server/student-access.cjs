@@ -5,7 +5,7 @@ const { academicYear, canonicalDepartment, canonicalProgram } = require('../func
 const { ServiceError } = require('./settings.cjs');
 const { inspectEnrollmentImage } = require('./enrollment-ocr.cjs');
 
-const TERM_PATH = 'enrollment_settings/current';
+const { TERM_PATH, statusPath, requiresPortalEnrollment, enrollmentStatus: currentStatus } = require('./enrollment-access.cjs');
 const MAX_EVIDENCE_BYTES = 650 * 1024;
 const EVIDENCE_LIFETIME_MS = 30 * 86400000;
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -45,13 +45,6 @@ function academicTerm(input, now) {
     ...(typeof input.autoAccept === 'boolean' ? { autoAccept: input.autoAccept } : {}) };
 }
 
-function currentStatus(record, term, now) {
-  if (!record) return 'unverified';
-  if (record.termId !== term?.id || term?.expiresAtMs <= now) return 'expired';
-  if (record.status === 'pending' && now >= record.reviewByMs) return 'resubmit';
-  return record.status;
-}
-
 function imageDimensions(bytes, mime) {
   if (mime === 'image/png') {
     if (bytes.length < 33 || bytes.readUInt32BE(8) !== 13 || bytes.toString('ascii', 12, 16) !== 'IHDR') return [];
@@ -89,11 +82,11 @@ function evidenceImage(input) {
 
 function createStudentAccessHandlers({ db, adminAuth, passwordIdentity, requireActiveRole, requireRecentAuth, requireOfficerPermission, clock = Date.now, inspectImage = inspectEnrollmentImage }) {
   const termRef = db.doc(TERM_PATH);
-  const statusRef = uid => db.doc('enrollment_status/' + uid);
+  const statusRef = uid => db.doc(statusPath(uid));
   const fileRef = uid => db.doc('enrollment_evidence_files/' + uid);
   const draftRef = uid => db.doc('student_registration_drafts/' + uid);
   const uidPattern = /^[A-Za-z0-9_-]{1,128}$/;
-  const getStudent = request => requireActiveRole(request, ['student']);
+  const getStudent = request => requireActiveRole(request, ['student'], { allowUnverifiedEnrollment: true });
   const reviewAccess = request => requireOfficerPermission(request, 'enrollment.review');
 
   function audit(tx, request, action, data) {
@@ -211,11 +204,13 @@ function createStudentAccessHandlers({ db, adminAuth, passwordIdentity, requireA
     },
 
     async enrollmentStatus(request) {
-      await getStudent(request);
+      const profile = await getStudent(request);
       const [saved, semester] = await Promise.all([statusRef(request.auth.uid).get(), termRef.get()]);
       const record = saved.data(), term = semester.data(), now = clock();
+      const status = currentStatus(record, term, now);
       return {
-        status: currentStatus(record, term, now),
+        status,
+        portalAccess: !requiresPortalEnrollment(profile) || status === 'verified',
         term: term && term.expiresAtMs > now ? term : null,
         note: record?.termId === term?.id && term?.expiresAtMs > now ? record?.note || '' : ''
       };

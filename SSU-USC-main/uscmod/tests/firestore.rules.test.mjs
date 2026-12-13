@@ -2,7 +2,7 @@ import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, getDoc, setDoc, updateDoc } from "firebase/firestore";
+import { doc, getDoc, getDocFromServer, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 
 let env;
 before(async () => {
@@ -157,4 +157,38 @@ test("officer self-profile name editing remains permitted", async () => {
   await seed("users/name-officer",{uid:"name-officer",role:"officer",fullName:"Officer Name",accountStatus:"approved",isActive:true});
   const db=env.authenticatedContext("name-officer").firestore();
   await assertSucceeds(updateDoc(doc(db,"users/name-officer"),{fullName:"Updated Officer"}));
+});
+
+test("self-registered students need current enrollment for private module data", async () => {
+  await env.clearFirestore();
+  await seed("users/self", {
+    role: "student", accountStatus: "approved", isActive: true,
+    selfRegistered: true, schoolProvisioned: false
+  });
+  await seed("complaints/own", { studentUid: "self", status: "Submitted" });
+  await seed("events/test/registrations/self", { studentUid: "self" });
+  await seed("election_config/current", { electionId: "usc-test" });
+  await seed("enrollment_settings/current", { id: "current", expiresAtMs: Date.now() + 86400000 });
+  const db = env.authenticatedContext("self", { email_verified: true }).firestore();
+  const recordComplaintAttempt = () => setDoc(doc(db, "complaint_rate_limits/self"), {
+    studentUid: "self", lastSubmittedAt: serverTimestamp()
+  });
+  const privateRecords = ["complaints/own", "events/test/registrations/self", "election_config/current"];
+  await assertSucceeds(getDocFromServer(doc(db, "users/self")));
+  for (const evidence of [
+    null,
+    { termId: "current", status: "pending" },
+    { termId: "previous", status: "verified" }
+  ]) {
+    if (evidence) await seed("enrollment_status/self", evidence);
+    for (const record of privateRecords) await assertFails(getDocFromServer(doc(db, record)));
+  }
+
+  await assertFails(recordComplaintAttempt());
+  await seed("enrollment_status/self", { termId: "current", status: "verified" });
+  await assertSucceeds(recordComplaintAttempt());
+  for (const record of privateRecords) await assertSucceeds(getDocFromServer(doc(db, record)));
+
+  await seed("enrollment_settings/current", { id: "current", expiresAtMs: 1 });
+  for (const record of privateRecords) await assertFails(getDocFromServer(doc(db, record)));
 });

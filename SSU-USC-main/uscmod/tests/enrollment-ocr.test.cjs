@@ -42,11 +42,12 @@ test('outdated or unreadable forms call for resubmission', () => {
   assert.equal(compareEnrollment([], identity, term).outcome, 'unreadable');
 });
 
+const blank = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABeSURBVGhD7c+xDQAwCMAw/n+63XnAQorHbJl33OxwTQNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgPaB8pT0sJ143N+AAAAAElFTkSuQmCC',
+  'base64'
+);
+
 test('packaged OCR opens a valid PNG and recognizes a blank form as unreadable', async () => {
-  const blank = Buffer.from(
-    'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAABeSURBVGhD7c+xDQAwCMAw/n+63XnAQorHbJl33OxwTQNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgNaA1oDWgPaB8pT0sJ143N+AAAAAElFTkSuQmCC',
-    'base64'
-  );
   assert.equal((await inspectEnrollmentImage(blank, identity, term)).outcome, 'unreadable');
 });
 
@@ -101,4 +102,41 @@ test('a slow OCR failure preserves a successful concurrent comparison', async ()
   completeSlow.resolve();
   assert.deepEqual(await slow, fast);
   assert.deepEqual(f.records.get('enrollment_status/first').comparison, fast.comparison);
+});
+
+test('self-registered students retain enrollment access while protected services require current verification', async () => {
+  const f = historyFixture();
+  const profile = f.records.get('users/first');
+  Object.assign(profile, { selfRegistered: true, schoolProvisioned: false });
+  const handlers = createStudentAccessHandlers({
+    db: f.db, ...f.authorization, clock: () => f.now,
+    inspectImage: async () => ({ outcome: 'match', fields: {} })
+  });
+  const status = () => handlers.enrollmentStatus(f.req('first'));
+  const protectedAccess = () => f.authorization.requireActiveRole(f.req('first'), ['student']);
+  assert.equal((await status()).portalAccess, false);
+  await assert.rejects(protectedAccess(), { code: 'failed-precondition' });
+
+  const term = { id: 'current', expiresAtMs: f.now + 60000 };
+  f.records.set('enrollment_settings/current', term);
+  assert.deepEqual(await handlers.enrollmentEvidenceSubmit(f.req('first', { image: blank.toString('base64') })), { status: 'pending' });
+  assert.equal((await status()).portalAccess, false);
+  for (const [record, allowed] of [
+    [{ termId: 'current', status: 'pending', reviewByMs: f.now + 5000 }, false],
+    [{ termId: 'current', status: 'rejected' }, false],
+    [{ termId: 'previous', status: 'verified' }, false],
+    [{ termId: 'current', status: 'verified' }, true]
+  ]) {
+    f.records.set('enrollment_status/first', record);
+    assert.equal((await status()).portalAccess, allowed);
+    if (allowed) await protectedAccess();
+    else await assert.rejects(protectedAccess(), { code: 'failed-precondition' });
+  }
+  term.expiresAtMs = f.now;
+  assert.equal((await status()).status, 'expired');
+  await assert.rejects(protectedAccess(), { code: 'failed-precondition' });
+
+  profile.schoolProvisioned = true;
+  assert.equal((await status()).portalAccess, true);
+  await protectedAccess();
 });

@@ -8,6 +8,7 @@ import { effectiveOfficerPermissions } from "./officer-permissions.js";
 
 const SESSION_MS = 15 * 60 * 1000;
 const LOGIN_URL = new URL("../index/index.html", import.meta.url).href;
+const ENROLLMENT_URL = new URL("../dashboard/student-access.html", import.meta.url);
 const ELECTION_URL = new URL("../dashboard/election.html", import.meta.url).href;
 let lastTouch = 0;
 let settled = false;
@@ -193,7 +194,20 @@ async function verifyProtectedPage() {
           if (status !== "approved" || (profile.schoolProvisioned !== true && !emailConfirmedRegistration)) {
             resolve(await fail("This student account is not ready for portal access. Contact the system administrator.")); return;
           }
-          const electionEligibility = await currentElectionEligibility(profile);
+          const enrollmentPage = location.pathname === ENROLLMENT_URL.pathname;
+          if (!enrollmentPage && profile.schoolProvisioned !== true && profile.selfRegistered === true) {
+            const allowed = await import("./hosted-management-client.js")
+              .then(({ hostedManagementCall }) => hostedManagementCall("enrollmentStatus"))
+              .then(result => result.status === "verified")
+              .catch(() => false);
+            if (!allowed) {
+              settle(false);
+              location.replace(ENROLLMENT_URL.href);
+              resolve(false);
+              return;
+            }
+          }
+          const electionEligibility = enrollmentPage ? null : await currentElectionEligibility(profile);
           if (isElectionProtectedPath() && electionEligibility.unavailable) {
             resolve(redirectToElection("Election services are temporarily unavailable. Please try again."));
             return;

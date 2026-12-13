@@ -96,12 +96,29 @@ service cloud.firestore {
         && ownProfile().accountStatus == "approved"
         && ownProfile().schoolProvisioned == true;
     }
-    function portalStudent() {
+    function signedInStudent() {
       return schoolStudent() || (activeProfileRole("student")
         && ownProfile().get("selfRegistered", false) == true
         && ownProfile().get("accountRemoved", false) == false
         && ownProfile().get("accountRemovalPending", false) == false
         && request.auth.token.get("email_verified", false) == true);
+    }
+    function currentEnrollmentVerified() {
+      let term = get(/databases/$(database)/documents/enrollment_settings/current).data;
+      let record = get(/databases/$(database)/documents/enrollment_status/$(uid())).data;
+      return term.id is string && term.id != ""
+        && term.expiresAtMs > request.time.toMillis()
+        && record.termId == term.id && record.status == "verified";
+    }
+    function portalStudent() {
+      return schoolStudent() || (signedInStudent() && currentEnrollmentVerified());
+    }
+    function signedInWithModuleAccess() {
+      return signedIn() && (
+        !exists(/databases/$(database)/documents/users/$(uid()))
+        || ownProfile().get("selfRegistered", false) != true
+        || ownProfile().get("schoolProvisioned", false) == true
+        || portalStudent());
     }
     function validActivityEligibility() {
       let required = request.resource.data.get("requiresEnrollmentVerification", false);
@@ -350,7 +367,7 @@ service cloud.firestore {
       allow list: if isOfficerOrAdmin();
 
       // Normal student login: create the first real tracked sign-in.
-      allow create: if (portalStudent()
+      allow create: if (signedInStudent()
         && uid() == studentUid
         && request.resource.data.keys().hasOnly([
           "studentUid", "department", "program", "signInCount", "firstSignInAt", "lastSignInAt"
@@ -391,7 +408,7 @@ service cloud.firestore {
                 && request.resource.data.firstSignInAt is timestamp
                 && request.resource.data.lastSignInAt is timestamp)));
 
-      allow update: if portalStudent()
+      allow update: if signedInStudent()
         && uid() == studentUid
         && resource.data.studentUid == uid()
         && request.resource.data.studentUid == uid()
@@ -438,12 +455,9 @@ service cloud.firestore {
       // Exact GETs may probe a not-yet-created random ID so transaction retries can
       // safely determine whether an earlier attempt already committed. Existing
       // complaints remain readable only to their owner or authorized staff.
-      allow get: if signedIn() && (
-        !exists(/databases/$(database)/documents/complaints/$(complaintId))
-        || resource.data.studentUid == uid()
-        || isOfficerOrAdmin()
-      );
-      allow list: if signedIn() && (resource.data.studentUid == uid() || isOfficerOrAdmin());
+      allow get: if isOfficerOrAdmin() || (signedInWithModuleAccess() && (
+        !exists(/databases/$(database)/documents/complaints/$(complaintId)) || resource.data.studentUid == uid()));
+      allow list: if isOfficerOrAdmin() || (signedInWithModuleAccess() && resource.data.studentUid == uid());
       allow create: if portalStudent()
         && validComplaintIdentity(request.resource.data)
         && request.resource.data.studentUid == uid()
@@ -499,7 +513,7 @@ service cloud.firestore {
       match /feedbackPhotos/{photoId} {
         allow get: if signedIn()
           && exists(/databases/$(database)/documents/complaints/$(complaintId))
-          && ((activeProfileRole("student")
+          && ((activeProfileRole("student") && signedInWithModuleAccess()
             && get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid())
           || officerHasPermission("complaints.view")
           || officerHasPermission("complaints.feedback"));
@@ -510,11 +524,9 @@ service cloud.firestore {
 
       // Student attachments are stored as bounded chunks under the same case.
       match /attachmentChunks/{chunkId} {
-        allow read: if signedIn() && (
-          get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid()
-          || isOfficerOrAdmin()
-        );
-        allow create: if signedIn()
+        allow read: if isOfficerOrAdmin() || (signedInWithModuleAccess()
+          && get(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid());
+        allow create: if signedInWithModuleAccess()
           && getAfter(/databases/$(database)/documents/complaints/$(complaintId)).data.studentUid == uid()
           && request.resource.data.studentUid == uid()
           && request.resource.data.index is int
@@ -562,7 +574,7 @@ service cloud.firestore {
     // the current server request time. The complaint create rule requires this write
     // in the same transaction, so the cooldown cannot be skipped by the browser.
     match /complaint_rate_limits/{userId} {
-      allow get: if signedIn() && userId == uid();
+      allow get: if signedInWithModuleAccess() && userId == uid();
       allow list: if false;
       allow create: if portalStudent()
         && userId == uid()
@@ -582,7 +594,7 @@ service cloud.firestore {
     // Browser-managed capstone election workflow. Firestore Rules remain the final
     // authorization/time gate so the UI does not need a Cloud Function for normal use.
     match /election_config/{docId} {
-      allow read: if signedIn();
+      allow read: if signedInWithModuleAccess();
       allow create, update: if officerHasPermission("elections.view")
         && docId == "current"
         && request.resource.data.electionId is string
@@ -598,7 +610,7 @@ service cloud.firestore {
         && request.resource.data.scheduleDeletedByUid == uid()
         && request.resource.data.updatedAt == request.time;
 
-      allow read: if signedIn();
+      allow read: if signedInWithModuleAccess();
       allow create: if officerHasPermission("elections.view")
         && request.resource.data.title is string
         && request.resource.data.registrationStart is timestamp
@@ -694,7 +706,7 @@ service cloud.firestore {
       // Participation status contains no candidate selections. The browser transaction
       // must create this record together with the anonymous ballot during the voting window.
       match /voterStatus/{userId} {
-        allow read: if ownUser(userId) || isAdmin();
+        allow read: if (ownUser(userId) && signedInWithModuleAccess()) || isAdmin();
         allow create: if schoolStudent()
           && userId == uid()
           && votingOpenByServer(electionId)
@@ -706,7 +718,7 @@ service cloud.firestore {
       }
 
       match /applications/{applicantUid} {
-        allow read: if ownUser(applicantUid) || isOfficerOrAdmin();
+        allow read: if isOfficerOrAdmin() || (ownUser(applicantUid) && signedInWithModuleAccess());
         // Trusted email service validates current verified contact + election and
         // commits the application and notification event together. No direct bypass.
         allow create: if false;
@@ -756,7 +768,7 @@ service cloud.firestore {
 
   allow read: if isOfficerOrAdmin()
     || (
-      signedIn()
+      signedInWithModuleAccess()
       && (
         candidatePublishedByServer(electionId)
         || votingOpenByServer(electionId)
@@ -838,7 +850,7 @@ service cloud.firestore {
       }
 
       match /turnout/{docId} {
-        allow read: if signedIn();
+        allow read: if signedInWithModuleAccess();
         allow create: if officerHasPermission("elections.roster") || officerHasPermission("elections.results");
         allow update: if officerHasPermission("elections.roster") || officerHasPermission("elections.results")
           || (schoolStudent()
