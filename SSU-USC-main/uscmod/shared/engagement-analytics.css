@@ -176,3 +176,30 @@ body.officer-app-shell:is(.event-management-page,.program-management-page) .hero
 .engagement-record[open] > summary { background: #f0f6ff; }
 
 .engagement-report-footer[hidden] { display:none !important; }
+
+.engagement-analytics.engagement-chart-only {
+  display: block;
+  min-width: 0;
+  margin: 0;
+}
+.engagement-analytics.engagement-chart-only .engagement-chart-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 14px;
+  height: 100%;
+}
+.engagement-chart-only .engagement-pie-button { justify-self: center; }
+.engagement-chart-only .engagement-chart-total { flex-wrap: wrap; }
+
+.archived-activities-trigger { margin-inline-start: auto; }
+.archived-activities-dialog ul { list-style: none; margin: 0; padding: 0; }
+.archived-activities-dialog li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid #e5edf5;
+}

@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {statusBreakdown,pieGradient} from '../usc-admin/overview/js/overview-charts.js';
+import {pieGradient} from '../usc-admin/overview/js/overview-charts.js';
+
+import {buildEngagementReport} from '../shared/engagement-report-model.mjs';
 
 test('overview status totals match module schedules and saved cancellations without dropping undated records',()=>{
  const now=new Date(2026,9,19,12).getTime();
- const counts=Object.fromEntries(statusBreakdown([{eventDate:'2026-10-19'},{eventDate:'2099-01-01'},{eventDate:'2000-01-01'},{status:'Cancelled'},{}],now));
- assert.deepEqual(counts,{Active:1,Upcoming:1,Completed:1,Cancelled:1,Unscheduled:1});
+ const {breakdown:counts}=buildEngagementReport([{eventDate:'2026-10-19'},{eventDate:'2099-01-01'},{eventDate:'2000-01-01'},{status:'Cancelled'},{}],new Map(),{now});
+ assert.deepEqual(counts,{Active:1,Upcoming:1,'Awaiting completion':1,Completed:0,Cancelled:1,Unscheduled:1});
 });
 test('pie uses actual proportions and remains empty for zero records',()=>{
  assert.equal(pieGradient([]),'#e8f0f4');

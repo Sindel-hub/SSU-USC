@@ -243,6 +243,31 @@ function createOfficerModuleHandlers({ db, history, requireActiveRole, Timestamp
           tx.delete(ref);
           history.append(tx, a, { module: "Bulletin Board", action, status: "completed", recordId: documentId, recordTitle: post.title || null });
           result = { id: documentId };
+        } else if (["events", "programs"].includes(module) && action === "permanent-delete") {
+          if (!recordId) fail("Select an archived activity to delete.");
+          const ref = db.doc(`${module}/${documentId}`);
+          const snap = await tx.get(ref);
+          if (!snap.exists) throw new ServiceError("not-found", "Archived activity not found.");
+          const activity = snap.data();
+          if (activity.officerArchived !== true || activity.status !== "Archived") {
+            throw new ServiceError("failed-precondition", "Only archived activities can be permanently deleted.");
+          }
+
+          // Do not leave orphaned registration or attendance data if the deletion cannot commit.
+          const children = await Promise.all(["registrations", "attendance_audit"]
+            .map(collection => tx.get(ref.collection(collection).limit(451))));
+          const records = children.flatMap(child => child.docs);
+          if (records.length > 450) {
+            throw new ServiceError("failed-precondition", "This archive has too many participation records to delete in one operation.");
+          }
+          for (const child of records) tx.delete(child.ref);
+          tx.delete(ref);
+          history.append(tx, a, {
+            module: module === "events" ? "Events" : "Programs",
+            action: "Permanently deleted archived activity", status: "deleted",
+            recordId: documentId, recordTitle: activity.title || null,
+          });
+          result = { id: documentId };
         } else if (["events", "programs"].includes(module) && action === "delete") {
           const ref = db.doc(`${module}/${documentId}`), snap = await tx.get(ref);
           if (!snap.exists) throw new ServiceError("not-found", "Record not found.");

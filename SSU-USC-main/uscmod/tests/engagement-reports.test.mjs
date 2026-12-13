@@ -61,3 +61,18 @@ test('generated HTML preserves real records, completion caveats and timestamp wh
  assert.match(report.generatedAt,/2026-10-19/);
  assert.equal(report.items[0].updatedAt,null);
 });
+
+test('live chart statuses exclude unscheduled and reports ignore archived records', async () => {
+  const { CHART_STATUS_DEFINITIONS } = await import('../shared/engagement-report-model.mjs');
+  const report = buildEngagementReport([
+    { id: 'archived', officerArchived: true, status: 'Archived' },
+    { id: 'legacy-archive', status: 'Archived' },
+    { id: 'completed', status: 'Completed' },
+    { id: 'missing-date' },
+  ], new Map());
+  assert.deepEqual(report.items.map(item => item.id), ['completed', 'missing-date']);
+  assert.equal(report.breakdown.Unscheduled, 1);
+  assert.deepEqual(CHART_STATUS_DEFINITIONS.map(({ name }) => name),
+    ['Active', 'Upcoming', 'Awaiting completion', 'Completed', 'Cancelled']);
+  assert.equal(CHART_STATUS_DEFINITIONS.reduce((total, status) => total + report.breakdown[status.name], 0), 1);
+});

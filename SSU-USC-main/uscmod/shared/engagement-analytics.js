@@ -1,21 +1,24 @@
 import {openActivityAnalytics} from './module-analytics.js?v=completed-exports';
-import { STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
+import { CHART_STATUS_DEFINITIONS, STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
-export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false, portal = document.body }) {
+export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false, chartOnly = false, portal = document.body }) {
   let analyticsOpen = false;
   const noun = kind==='programs'?'program':'event';
   const plural = kind==='programs'?'Programs':'Events';
   let records=[], registrations=new Map(), ready=false, error='', signature='';
   const date=ms=>ms==null?'Not recorded':new Date(ms).toLocaleString();
+  const headingId = `engagementChartTitle-${kind}`;
   root.classList.add('engagement-analytics');
+  if (chartOnly) root.classList.add('engagement-chart-only');
   root.innerHTML = `<section class="engagement-status-panel" aria-labelledby="engagementStatusTitle">
     <h2 id="engagementStatusTitle" class="engagement-sr-only">Status Report</h2><div class="engagement-status-grid">${STATUS_DEFINITIONS.slice(0,4).map(s=>`<button type="button" class="engagement-status-card" data-status="${s.name}"><span>${s.name}</span><span class="engagement-count-row"><i class="${s.icon}" aria-hidden="true" style="color:${s.color}"></i><strong ${s.name==='Upcoming'?'id="upcomingEventCount"':''} data-count="${s.name}">—</strong></span></button>`).join('')}</div>
     <button type="button" class="engagement-unscheduled" data-status="Unscheduled" hidden></button>
     <section class="engagement-summary" aria-labelledby="engagementSummaryTitle"><h2 id="engagementSummaryTitle">Overview</h2><div class="engagement-metrics"><article class="engagement-metric"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><span>Published</span><strong id="publishedEventCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-bell" aria-hidden="true"></i><div><span>Reminders</span><strong id="reminderEnabledCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-user-group" aria-hidden="true"></i><div><span>Portal registrations</span><strong id="confirmedAttendanceCount">—</strong><small data-registration-note></small></div></article></div></section>
-  </section><section class="engagement-chart-panel" aria-labelledby="engagementChartTitle">
-    <h2 id="engagementChartTitle">Active ${plural}</h2><button class="engagement-pie-button" type="button" aria-label="Open detailed status report"><span class="engagement-pie empty"></span></button>
+  </section><section class="engagement-chart-panel" aria-labelledby="${headingId}">
+    <h2 id="${headingId}">Active ${plural}</h2><button class="engagement-pie-button" type="button" aria-label="Open detailed status report"><span class="engagement-pie empty"></span></button>
     <div class="engagement-legend"></div><div class="engagement-chart-total"><strong data-total>—</strong><span>${noun}s</span><button class="engagement-open" type="button">View Detailed Analytics</button></div>
   </section><p class="engagement-feed-state" role="status">Loading ${noun}s…</p>`;
+  if (chartOnly) root.querySelector('.engagement-status-panel').remove();
   const dialog=document.createElement('dialog');
   dialog.className='engagement-report-dialog';
   dialog.setAttribute('aria-labelledby',`engagementReportTitle-${kind}`);
@@ -77,19 +80,23 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
   }
   function refresh() {
     const report=buildEngagementReport(records,registrations,{kind});
-    const total=report.total;
+    const total = report.total - report.breakdown.Unscheduled;
     root.querySelectorAll('[data-count]').forEach(el=>el.textContent=ready?String(report.breakdown[el.dataset.count]):'—');
-    const unknown=root.querySelector('.engagement-unscheduled');unknown.hidden=!report.breakdown.Unscheduled;unknown.textContent=`${report.breakdown.Unscheduled} unscheduled — review date/time`;
+    const unknown = root.querySelector('.engagement-unscheduled');
+    if (unknown) {
+      unknown.hidden = !report.breakdown.Unscheduled;
+      unknown.textContent = `${report.breakdown.Unscheduled} unscheduled — review date/time`;
+      root.querySelector('#publishedEventCount').textContent=ready?String(report.total):'—';
+      root.querySelector('#reminderEnabledCount').textContent=ready?String(records.filter(r=>r.reminderEnabled===true).length):'—';
+      root.querySelector('#confirmedAttendanceCount').textContent=ready?String(report.knownPortalRegistrations):'—';
+      root.querySelector('[data-registration-note]').textContent=ready&&report.pendingOrUnavailable?`${report.pendingOrUnavailable} pending/unavailable`:'';
+    }
     root.querySelector('[data-total]').textContent=ready?String(total):'—';
-    root.querySelector('#publishedEventCount').textContent=ready?String(total):'—';
-    root.querySelector('#reminderEnabledCount').textContent=ready?String(records.filter(r=>r.reminderEnabled===true).length):'—';
-    root.querySelector('#confirmedAttendanceCount').textContent=ready?String(report.knownPortalRegistrations):'—';
-    root.querySelector('[data-registration-note]').textContent=ready&&report.pendingOrUnavailable?`${report.pendingOrUnavailable} pending/unavailable`:'';
     let angle=0;const stops=[];
-    for(const s of STATUS_DEFINITIONS) {const end=angle+(total?report.breakdown[s.name]/total*100:0);if(end>angle)stops.push(`${s.color} ${angle}% ${end}%`);angle=end;}
+    for(const s of CHART_STATUS_DEFINITIONS) {const end=angle+(total?report.breakdown[s.name]/total*100:0);if(end>angle)stops.push(`${s.color} ${angle}% ${end}%`);angle=end;}
     const pie=root.querySelector('.engagement-pie');pie.classList.toggle('empty',!total);pie.style.background=total?`conic-gradient(${stops.join(',')})`:'';
-    root.querySelector('.engagement-pie-button').setAttribute('aria-label',`${ready?`${total} ${noun}s. ${STATUS_DEFINITIONS.map(s=>`${s.name}: ${report.breakdown[s.name]}`).join('. ')}`:'Data loading'}. Open detailed status report`);
-    root.querySelector('.engagement-legend').innerHTML=STATUS_DEFINITIONS.filter(s=>s.name!=='Unscheduled'||report.breakdown.Unscheduled).map(s=>`<button type="button" data-status="${s.name}"><i aria-hidden="true" style="background:${s.color}"></i><span>${s.name}</span><strong>${ready?report.breakdown[s.name]:'—'}</strong><small>${ready?`${total?Math.round(report.breakdown[s.name]/total*100):0}%`:'—'}</small></button>`).join('');
+    root.querySelector('.engagement-pie-button').setAttribute('aria-label',`${ready?`${total} ${noun}s. ${CHART_STATUS_DEFINITIONS.map(s=>`${s.name}: ${report.breakdown[s.name]}`).join('. ')}`:'Data loading'}. Open detailed status report`);
+    root.querySelector('.engagement-legend').innerHTML=CHART_STATUS_DEFINITIONS.map(s=>`<button type="button" data-status="${s.name}"><i aria-hidden="true" style="background:${s.color}"></i><span>${s.name}</span><strong>${ready?report.breakdown[s.name]:'—'}</strong><small>${ready?`${total?Math.round(report.breakdown[s.name]/total*100):0}%`:'—'}</small></button>`).join('');
     root.querySelector('.engagement-feed-state').textContent=error || (ready?`Live records · Status updated ${new Date().toLocaleTimeString()}`:`Loading ${noun}s…`);
     if(dialog.open && !analyticsOpen)renderReport();
   }
@@ -102,8 +109,10 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
     const x=event.clientX-(bounds.left+bounds.width/2), y=event.clientY-(bounds.top+bounds.height/2);
     if(Math.hypot(x,y)>bounds.width/2){open();return;}
     const pct=((Math.atan2(x,-y)+2*Math.PI)%(2*Math.PI))/(2*Math.PI)*100;
-    const report=buildEngagementReport(records,registrations,{kind});let end=0;
-    for(const s of STATUS_DEFINITIONS){end+=report.total?report.breakdown[s.name]/report.total*100:0;if(pct<end){open(s.name);return;}}open();
+    const report=buildEngagementReport(records,registrations,{kind});
+    const total = report.total - report.breakdown.Unscheduled;
+    let end=0;
+    for(const s of CHART_STATUS_DEFINITIONS){end+=total?report.breakdown[s.name]/total*100:0;if(pct<end){open(s.name);return;}}open();
   });
   dialog.querySelector('.engagement-close').addEventListener('click',close);
   dialog.addEventListener('close',()=>{if(returnFocus?.isConnected)returnFocus.focus();else root.querySelector('.engagement-open').focus();});
