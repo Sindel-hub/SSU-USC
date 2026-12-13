@@ -62,6 +62,12 @@ async function run() {
       await page.goto(origin);
       await page.getByRole("button", { name: /Completed 1 100%/ }).waitFor();
       assert.equal(await page.locator(".engagement-legend [data-status='Unscheduled']").count(), 0);
+      assert.equal(await page.locator("main [data-total]").count(), 0);
+      assert.equal(await page.locator(".engagement-feed-state").isHidden(), true);
+      assert.equal(await page.locator(".engagement-feed-state").textContent(), "");
+      await page.getByRole("button", { name: "View Detailed Analytics" }).click();
+      await page.getByRole("dialog").locator("[data-report-items]").getByText("Synthetic completed", { exact: true }).waitFor();
+      await page.keyboard.press("Escape");
       await page.getByRole("button", { name: /Completed 1 100%/ }).click();
       await page.getByRole("dialog").locator("[data-report-items]").getByText("Synthetic completed", { exact: true }).waitFor();
       await page.keyboard.press("Escape");

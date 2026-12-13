@@ -16,9 +16,11 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
     <section class="engagement-summary" aria-labelledby="engagementSummaryTitle"><h2 id="engagementSummaryTitle">Overview</h2><div class="engagement-metrics"><article class="engagement-metric"><i class="fa-solid fa-circle-check" aria-hidden="true"></i><div><span>Published</span><strong id="publishedEventCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-bell" aria-hidden="true"></i><div><span>Reminders</span><strong id="reminderEnabledCount">—</strong></div></article><article class="engagement-metric"><i class="fa-solid fa-user-group" aria-hidden="true"></i><div><span>Portal registrations</span><strong id="confirmedAttendanceCount">—</strong><small data-registration-note></small></div></article></div></section>
   </section><section class="engagement-chart-panel" aria-labelledby="${headingId}">
     <h2 id="${headingId}">Active ${plural}</h2><button class="engagement-pie-button" type="button" aria-label="Open detailed status report"><span class="engagement-pie empty"></span></button>
-    <div class="engagement-legend"></div><div class="engagement-chart-total"><strong data-total>—</strong><span>${noun}s</span><button class="engagement-open" type="button">View Detailed Analytics</button></div>
+    <div class="engagement-legend"></div><div class="engagement-chart-total">${chartOnly ? '' : `<strong data-total>—</strong><span>${noun}s</span>`}<button class="engagement-open" type="button">View Detailed Analytics</button></div>
   </section><p class="engagement-feed-state" role="status">Loading ${noun}s…</p>`;
   if (chartOnly) root.querySelector('.engagement-status-panel').remove();
+  const chartTotal = root.querySelector('[data-total]');
+  const feedState = root.querySelector('.engagement-feed-state');
   const dialog=document.createElement('dialog');
   dialog.className='engagement-report-dialog';
   dialog.setAttribute('aria-labelledby',`engagementReportTitle-${kind}`);
@@ -91,13 +93,15 @@ export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly =
       root.querySelector('#confirmedAttendanceCount').textContent=ready?String(report.knownPortalRegistrations):'—';
       root.querySelector('[data-registration-note]').textContent=ready&&report.pendingOrUnavailable?`${report.pendingOrUnavailable} pending/unavailable`:'';
     }
-    root.querySelector('[data-total]').textContent=ready?String(total):'—';
+    if (chartTotal) chartTotal.textContent = ready ? String(total) : '—';
     let angle=0;const stops=[];
     for(const s of CHART_STATUS_DEFINITIONS) {const end=angle+(total?report.breakdown[s.name]/total*100:0);if(end>angle)stops.push(`${s.color} ${angle}% ${end}%`);angle=end;}
     const pie=root.querySelector('.engagement-pie');pie.classList.toggle('empty',!total);pie.style.background=total?`conic-gradient(${stops.join(',')})`:'';
     root.querySelector('.engagement-pie-button').setAttribute('aria-label',`${ready?`${total} ${noun}s. ${CHART_STATUS_DEFINITIONS.map(s=>`${s.name}: ${report.breakdown[s.name]}`).join('. ')}`:'Data loading'}. Open detailed status report`);
     root.querySelector('.engagement-legend').innerHTML=CHART_STATUS_DEFINITIONS.map(s=>`<button type="button" data-status="${s.name}"><i aria-hidden="true" style="background:${s.color}"></i><span>${s.name}</span><strong>${ready?report.breakdown[s.name]:'—'}</strong><small>${ready?`${total?Math.round(report.breakdown[s.name]/total*100):0}%`:'—'}</small></button>`).join('');
-    root.querySelector('.engagement-feed-state').textContent=error || (ready?`Live records · Status updated ${new Date().toLocaleTimeString()}`:`Loading ${noun}s…`);
+    feedState.textContent = error || (!ready ? `Loading ${noun}s…`
+      : chartOnly ? '' : `Live records · Status updated ${new Date().toLocaleTimeString()}`);
+    feedState.hidden = !feedState.textContent;
     if(dialog.open && !analyticsOpen)renderReport();
   }
   root.addEventListener('click',event=>{
