@@ -194,7 +194,6 @@ function statusChart(parent, c, onSelect) {
 }
 
 function studentAttendance(parent, p, finalizedCategories = false) {
-  const node = panel("Student attendance outcomes", "Each registration appears in one outcome only.");
   const t = p.totals;
   const outcomes = [
     ["Completed", t.completed],
@@ -202,19 +201,24 @@ function studentAttendance(parent, p, finalizedCategories = false) {
     ["Absent", t.absent],
     ["Provisional", Number.isFinite(t.checkedIn) && Number.isFinite(t.pending) ? t.checkedIn + t.pending : null],
   ];
-  // A partial status set must never be shown as if it represents the full registration cohort.
+  // Reconcile the full cohort before charting any subset of its outcomes.
   const balanced = outcomes.every(([, value]) => Number.isFinite(value) && value >= 0)
     && outcomes.reduce((sum, [, value]) => sum + value, 0) === t.registered;
   const unresolved = outcomes[3][1];
-  const ready = balanced && (!finalizedCategories || unresolved === 0);
-  const entries = ready ? outcomes.filter(([name, value]) => name !== "Provisional" || value > 0)
+  const partial = balanced && finalizedCategories && unresolved > 0;
+  const unresolvedNote = count(unresolved) + (unresolved === 1
+    ? " registration has unresolved attendance." : " registrations have unresolved attendance.");
+  const node = panel("Student attendance outcomes", partial
+    ? count(t.registered - unresolved) + " of " + count(t.registered) + " registrations have known outcomes. " + unresolvedNote
+    : "Each registration appears in one outcome only.");
+  const entries = balanced && (!partial || unresolved < t.registered)
+    ? outcomes.filter(([name, value]) => name !== "Provisional" || (!finalizedCategories && value > 0))
     .map(([label, value]) => ({ label, value,
       ...(finalizedCategories && label === "Completed" ? { color: "#ADDC82" } : {}),
     })) : [];
-  donut(node, entries, { center: "Registrations",
-    emptyLabel: ready ? "No registrations for this selection." : finalizedCategories && unresolved > 0
-      ? "Attendance outcomes are unavailable until " + count(unresolved) + " unresolved registrations are finalized."
-      : "Complete outcome totals are unavailable for this selection." });
+  donut(node, entries, { center: partial ? "Known outcomes" : "Registrations",
+    emptyLabel: !balanced ? "Complete outcome totals are unavailable for this selection."
+      : partial ? "No known attendance outcomes for this selection." : "No registrations for this selection." });
   parent.append(node);
 }
 

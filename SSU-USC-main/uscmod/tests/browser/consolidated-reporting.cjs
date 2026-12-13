@@ -46,13 +46,14 @@ function payload(filters) {
     result.start = Date.parse("2026-10-01T00:00:00+08:00");
   }
   if (["general", "participation"].includes(filters.type)) {
-    const filtered = samples.filter(row => (!filters.activities || filters.activities.split(",").includes(row.source + "/" + row.id)) && (!filters.source || row.source === filters.source) && (!filters.activity || row.id === filters.activity));
+    const activities = unresolvedAttendance ? [
+      { ...samples[0], ...attendance(14, 13, 11, 1, 2) },
+      { ...samples[1], ...attendance(1, 0, 0, 0, 0), pending: 1 },
+    ] : samples;
+    const filtered = activities.filter(row => (!filters.activities || filters.activities.split(",").includes(row.source + "/" + row.id)) && (!filters.source || row.source === filters.source) && (!filters.activity || row.id === filters.activity));
     const totals = attendance(...["registered", "checkIns", "completed", "absent", "incomplete"]
       .map(key => filtered.reduce((sum, item) => sum + item[key], 0)));
-    if (unresolvedAttendance) {
-      totals.absent--;
-      totals.pending++;
-    }
+    totals.pending = filtered.reduce((sum, item) => sum + item.pending, 0);
     totals.events = filtered.filter(row => row.source === "events").length;
     totals.programs = filtered.filter(row => row.source === "programs").length;
     totals.uniqueRegistered = totals.registered === 120 ? 103 : totals.registered;
@@ -396,11 +397,30 @@ async function run() {
     await scoped("Participation by activity type").getByLabel("Registered 40", { exact: true }).waitFor();
     assert.equal(await page.getByLabel("Specific activity").locator("option").filter({ hasText:"Upcoming workshop" }).count(), 0);
     unresolvedAttendance = true;
+    await page.locator("#reportFilters").getByText("All Activities", { exact: true }).click();
+    await busy();
+    await outcomes.getByText("14 of 15 registrations have known outcomes. 1 registration has unresolved attendance.", { exact: true }).waitFor();
+    assert.equal(await outcomes.locator(".reports-donut strong").innerText(), "14");
+    assert.equal(await outcomes.locator(".reports-donut span").innerText(), "Known outcomes");
+    for (const [label, value] of [["Completed", "11"], ["Incomplete", "2"], ["Absent", "1"]]) {
+      const row = outcomes.locator(".reports-donut-legend li").filter({ hasText: label });
+      assert.equal(await row.locator("strong").innerText(), value);
+    }
+    assert.equal(await outcomes.locator(".reports-donut-slices circle").count(), 3);
+    assert.equal(await outcomes.getByText("Provisional", { exact: true }).count(), 0);
+    await capture("participation-known-outcomes");
+    await page.locator("#reportFilters").getByText("Events", { exact: true }).click();
+    await busy();
+    await outcomes.locator(".reports-donut").getByText("Registrations", { exact: true }).waitFor();
+    assert.equal(await outcomes.getByText(/unresolved attendance/).count(), 0);
+    await page.locator("#reportFilters").getByText("Programs", { exact: true }).click();
+    await busy();
     await page.getByLabel("Specific activity").selectOption("programs/synthetic-program");
     await busy();
     assert.equal(appliedFilters.activity, "synthetic-program");
-    await scoped("Student attendance outcomes").getByText(/1 unresolved registrations/).waitFor();
-    assert.equal(await scoped("Student attendance outcomes").locator(".reports-donut-slices").count(), 0);
+    await outcomes.getByText("0 of 1 registrations have known outcomes. 1 registration has unresolved attendance.", { exact: true }).waitFor();
+    await outcomes.getByText("No known attendance outcomes for this selection.", { exact: true }).waitFor();
+    assert.equal(await outcomes.locator(".reports-donut-slices").count(), 0);
     unresolvedAttendance = false;
     const activityTable = scoped("Activity participation summary");
     await activityTable.getByRole("searchbox", { name: "Search records" }).fill("non-matching");
