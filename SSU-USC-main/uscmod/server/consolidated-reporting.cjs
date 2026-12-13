@@ -271,6 +271,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
       const activityMetrics = dashboard ? [] : null;
+      const academicRows = dashboard && type === "participation" ? [] : null;
       const rows = [];
       for (const { row: event, date: association, recorded } of activities) {
         const basis = recorded ? "Recorded completion" : "Saved Completed status";
@@ -298,8 +299,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           limitation("Some completed activities still have provisional attendance records.", true);
         }
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
-        const selected = sourceRows.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]))
-          .map(row => ({ ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status }));
+        const normalized = sourceRows.map(row => ({
+          ...row, date: association, status: row.status === "Completed" && row.timeInAtMs == null ? "Incomplete" : row.status,
+        }));
+        const selected = normalized.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]));
+        if (academicRows) academicRows.push(...normalized);
         rows.push(...selected);
         if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(selected) });
       }
@@ -318,6 +322,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (dashboard) dashboard.participation = {
         bySource: sources.map(source => ({ source, ...model.participationTotals(rows.filter(row => row.source === source)) })),
         byActivity: activityMetrics,
+        ...(academicRows ? { academicGroups: Object.fromEntries(model.ACADEMIC_LEVELS.map((field, index) => [
+          field, model.participationGroups(academicRows.filter(row => model.ACADEMIC_LEVELS.slice(0, index)
+            .every(parent => !filter[parent] || row[parent] === filter[parent])), field),
+        ])) } : {}),
       };
       return { totals, groups, details, catalog, trend: trend.map(({ month, start: from, end: until }) => ({
         month, events: conducted("events", from, until), programs: conducted("programs", from, until),

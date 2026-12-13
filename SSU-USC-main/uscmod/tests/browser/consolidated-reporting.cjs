@@ -61,11 +61,14 @@ function payload(filters) {
         { month: "2026-11", ...attendance(49, 45, 41, 4, 4), events: 0, programs: 0 },
       ] : [{ month: "2026-11", ...totals }],
       groups: {
-        program: [{ label: program, registered: 68, completed: 55 }],
-        yearLevel: [{ label: "Third Year", registered: 68, completed: 55 }],
-        section: [{ label: "A", registered: 68, completed: 55 }],
-        college: [{ label: cas, registered: 68, completed: 55 }, { label: ed, registered: 35, completed: 31 },
-          { label: "College of Engineering", registered: 17, completed: 14 }],
+        program: [{ label: program, registered: 68, checkIns: 60, completed: 55 }],
+        yearLevel: [
+          { label: "Third Year", registered: 68, checkIns: 60, completed: 55 },
+          ...(!filters.college ? [{ label: "Fourth Year", registered: 52, checkIns: 48, completed: 45 }] : []),
+        ],
+        section: [{ label: "A", registered: 68, checkIns: 60, completed: 55 }],
+        college: [{ label: cas, registered: 68, checkIns: 60, completed: 55 }, { label: ed, registered: 35, checkIns: 34, completed: 31 },
+          { label: "College of Engineering", registered: 17, checkIns: 14, completed: 14 }],
       },
       details: filters.type === "general" ? [] : [{
         studentId: "TEST-01", name: "Sample Student", college: cas, program, yearLevel: "Third Year", section: "A",
@@ -352,17 +355,31 @@ async function run() {
       Math.abs(top - tableControls[0].top) <= 2 && Math.abs(bottom - tableControls[0].bottom) <= 2),
     "Attendance action must align with the table filters: " + JSON.stringify(tableControls));
     assert.equal(appliedFilters.period, "overall");
-    await scoped("Department participation").getByRole("button", { name: /College of Arts and Sciences/ }).click();
-    await page.getByRole("heading", { name: "Academic program participation" }).waitFor();
+    const department = page.getByLabel("Academic department");
+    await department.waitFor();
+    await scoped("Program Analytics").getByText("Select a department to display program participation.").waitFor();
+    await page.getByRole("heading", { name: "Year Level Analytics" }).waitFor();
+    assert(await scoped("Department Analytics").locator(".reports-bars-vertical").isVisible());
+    await scoped("Year Level Analytics").getByText("Fourth Year", { exact: true }).waitFor();
+    await department.selectOption(cas);
+    await scoped("Program Analytics").getByText(program, { exact: true }).waitFor();
     assert.equal(appliedFilters.college, cas);
-    await scoped("Academic program participation").getByRole("button", { name: /Bachelor of Information Technology/ }).click();
-    await page.getByRole("heading", { name: "Year-level participation" }).waitFor();
-    await scoped("Year-level participation").getByRole("button", { name: /Third Year/ }).click();
-    await page.getByRole("heading", { name: "Section participation" }).waitFor();
-    await scoped("Section participation").getByRole("button", { name: /^A ·/ }).click();
-    await page.getByRole("heading", { name: "Selected section" }).waitFor();
-    await page.getByRole("button", { name: "University-wide" }).click();
-    await page.getByRole("heading", { name: "Department participation" }).waitFor();
+    assert.equal(await scoped("Year Level Analytics").getByText("Fourth Year", { exact: true }).count(), 0);
+    assert.equal(await department.inputValue(), cas);
+    await page.locator('select[name="program"]').selectOption(program);
+    await busy();
+    assert.equal(appliedFilters.program, program);
+    await page.locator('select[name="yearLevel"]').selectOption("Third Year");
+    await page.getByRole("heading", { name: "Section Analytics" }).waitFor();
+    await page.getByLabel("Academic section").selectOption("A");
+    await busy();
+    assert.equal(appliedFilters.section, "A");
+    if (process.env.SSU_REPORTS_CAPTURE_DIR) await page.locator(".reports-academic-grid").screenshot({
+      path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR, "academic-breakdown.png"),
+    });
+    await department.selectOption("");
+    await scoped("Program Analytics").getByText("Select a department to display program participation.").waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Section Analytics" }).count(), 0);
     await page.getByText("Programs Only", { exact: true }).click();
     await page.getByRole("button", { name: "Apply filters" }).click();
     await busy();

@@ -76,12 +76,12 @@ function axisLabels(max, rate) {
   return axis;
 }
 
-export function bars(node, rows, series, { onSelect, rate = false, integer = false, emptyLabel = "No figures available for this selection." } = {}) {
+export function bars(node, rows, series, { onSelect, rate = false, integer = false, columns = false, emptyLabel = "No figures available for this selection." } = {}) {
   const values = rows.flatMap(row => series.map(({ key }) => row[key])).filter(Number.isFinite);
   if (!values.length) { empty(node, emptyLabel); return; }
   const max = rate ? 100 : integer ? Math.max(4, maxScale(values)) : maxScale(values);
   if (series.length > 1) keyList(node, series);
-  const vertical = rows.length * series.length <= 12 &&
+  const vertical = columns || rows.length * series.length <= 12 &&
     rows.every(row => row.label.length <= 16 && !row.note);
   const plot = element("div", null, vertical ? "reports-bars reports-bars-vertical" : "reports-bars");
   const axis = axisLabels(max, rate);
@@ -122,7 +122,7 @@ export function bars(node, rows, series, { onSelect, rate = false, integer = fal
         bar.dataset.series = index;
         track.append(bar);
       }
-      const result = element("strong", printable(value, rate));
+      const result = element("strong", columns && !Number.isFinite(value) ? "—" : printable(value, rate));
       result.setAttribute("aria-label", label + " " + printable(value, rate));
       line.title = row.label + " · " + label + " " + printable(value, rate);
       line.append(track, result);

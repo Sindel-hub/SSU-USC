@@ -161,7 +161,9 @@ function initialize() {
     try {
       const result = await call({ action: "preview", filters, dashboard: true });
       if (request !== ticket) return;
-      const unchanged = quiet && result.signature === analytics?.signature;
+      const unchanged = quiet && result.signature === analytics?.signature &&
+        JSON.stringify(result.dashboard?.participation?.academicGroups) ===
+        JSON.stringify(analytics?.dashboard?.participation?.academicGroups);
       analytics = result;
       if (!unchanged) display(result, filters);
       moduleLoaded("reports");
@@ -186,23 +188,9 @@ function initialize() {
     }
   }
 
-  function breadcrumb(filters) {
-    const nav = element("nav", null, "reports-breadcrumb");
-    nav.setAttribute("aria-label", "Academic breakdown");
-    const clear = index => {
-      for (const key of ACADEMIC_LEVELS.slice(index)) controls[key].value = "";
-      void refresh();
-    };
-    const trail = [["University-wide", 0], ...ACADEMIC_LEVELS.flatMap((key, i) => filters[key] ? [[filters[key], i + 1]] : [])];
-    for (const [name, level] of trail.slice(0, -1)) nav.append(button(name, () => clear(level), "reports-chart-link"));
-    const current = element("span", trail.at(-1)[0]);
-    current.setAttribute("aria-current", "location");
-    nav.append(current);
-    return nav;
-  }
-
   function display(result, filters, isPreview = false) {
     const target = isPreview ? previewContent : content;
+    const focusedField = target.contains(document.activeElement) && document.activeElement.dataset.academicField;
     target.replaceChildren();
     const { report, dashboard } = result;
     const { participation: p, complaints: c, council: g } = report;
@@ -215,17 +203,18 @@ function initialize() {
       return;
     }
     if (p) {
-      for (const field of ACADEMIC_LEVELS) {
-        // The selected level and its ancestors already have their broader choice list.
-        if (!isPreview && !filters[field]) fill(controls[field], p.groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
+      if (!isPreview) {
+        const groups = dashboard?.participation?.academicGroups || p.groups;
+        for (const field of ACADEMIC_LEVELS) {
+          fill(controls[field], groups[field].map(row => row.label).filter(value => value !== "Not recorded"));
+        }
       }
-      const drill = (level, name) => {
-        const index = ACADEMIC_LEVELS.indexOf(level);
-        for (const key of ACADEMIC_LEVELS.slice(index + 1)) controls[key].value = "";
-        controls[level].value = name;
-        void refresh();
+      const selectAcademic = (field, value) => {
+        controls[field].value = value;
+        controls[field].dispatchEvent(new Event("change", { bubbles: true }));
       };
-      renderParticipation(target, p, dashboard?.participation, { filters, drill, breadcrumbs: isPreview ? null : breadcrumb(filters), preview: isPreview });
+      renderParticipation(target, p, dashboard?.participation, { filters, selectAcademic, preview: isPreview });
+      if (focusedField) target.querySelector(`[data-academic-field="${focusedField}"]`)?.focus({ preventScroll: true });
     }
     if (c) {
       if (!isPreview && !filters.college) fill(controls.college, COMPLAINT_DEPARTMENTS.filter(code => c.departments.some(row => row.department === code)));
@@ -400,12 +389,16 @@ function initialize() {
       fillActivities();
     }
     const index = ACADEMIC_LEVELS.indexOf(event.target.name);
-    if (index >= 0) for (const field of ACADEMIC_LEVELS.slice(index + 1)) controls[field].value = "";
+    if (index >= 0) for (const field of ACADEMIC_LEVELS.slice(index + 1)) {
+      controls[field].value = "";
+      if (tab === "participation") fill(controls[field], []);
+    }
     visibility();
     ticket++;
     analytics = pending = null;
     busy(false);
-    message("Apply filters to update the displayed figures.");
+    if (tab === "participation" && index >= 0) void refresh();
+    else message("Apply filters to update the displayed figures.");
   };
 
   function selectTab(node, focus) {

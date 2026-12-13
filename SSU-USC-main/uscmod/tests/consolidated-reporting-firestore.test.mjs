@@ -216,6 +216,18 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       type: "participation", period: "activities", activities: "programs/schedule-" + id,
     } }), { code: "failed-precondition" });
 
+    const singleActivity = { type: "participation", period: "overall", source: "events", activity: id };
+    const university = await call({ action: "preview", filters: singleActivity, dashboard: true });
+    const department = university.dashboard.participation.academicGroups.college.find(row => row.label === "CAS");
+    assert(department);
+    const scopedActivity = await call({ action: "preview", filters: { ...singleActivity, college: "CAS" }, dashboard: true });
+    assert.deepEqual(scopedActivity.dashboard.participation.academicGroups.college,
+      university.dashboard.participation.academicGroups.college);
+    for (const key of ["registered", "checkIns", "completed"]) {
+      assert.equal(scopedActivity.report.participation.totals[key], department[key]);
+    }
+    assert.deepEqual(scopedActivity.dashboard.participation.academicGroups.yearLevel, scopedActivity.report.participation.groups.yearLevel);
+
     const repPermissions = ["dashboard.view", "organization.view", "complaints.view", "complaints.review", "complaints.status"];
     await db.doc("users/" + rep).update({ officerPermissions: repPermissions });
     await db.doc("officer_assignments/" + rep).update({ permissions: repPermissions });

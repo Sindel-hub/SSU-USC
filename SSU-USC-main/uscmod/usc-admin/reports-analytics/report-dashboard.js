@@ -1,7 +1,7 @@
 import { manilaDate } from "../../shared/consolidated-reporting-model.mjs";
 import { count, percent } from "../../shared/consolidated-reporting-export.mjs";
 import { COMPLAINT_DEPARTMENTS, COMPLAINT_STATUSES, COMPLAINT_STATUS_COLORS, complaintStatusKey, complaintDepartmentSummary } from "../../shared/reporting-model.mjs?v=verified-complaint-departments";
-import { departmentStyle } from "../../shared/module-analytics-model.mjs";
+import { departmentStyle, yearKey } from "../../shared/module-analytics-model.mjs";
 import { bars, button, donut, element, metricGrid, panel, trend } from "./report-charts.js?v=integrated-reports";
 
 export function table(parent, headings, rows, { search = false, sort = false, filters, searchColumns, action, pagination = true, emptyLabel = "No records for this scope." } = {}) {
@@ -294,27 +294,53 @@ export function recordDialog(dialogHost, title, headings, rows, { buttonLabel = 
   return trigger;
 }
 
-export function renderParticipation(parent, p, analytics, { filters, drill, breadcrumbs, preview = false }) {
+export function renderParticipation(parent, p, analytics, { filters, selectAcademic, preview = false }) {
   metricGrid(parent, preview ? "Report preview" : "Participation indicators", participationMetrics(p, true));
   const grid = suite(parent);
   sourceChart(grid, p, analytics, filters.source);
   studentAttendance(grid, p);
   if (preview) return;
-  const levels = [["college", "Department participation"], ["program", "Academic program participation"],
-    ["yearLevel", "Year-level participation"], ["section", "Section participation"]];
-  const index = levels.findIndex(([key]) => !filters[key]);
-  const groups = panel(index === -1 ? "Selected section" : levels[index][1], "Registration and attendance by academic classification.");
-  groups.append(breadcrumbs);
-  if (index >= 0) {
-    const [level] = levels[index];
-    bars(groups, p.groups[level].map(row => ({
-      ...row,
-      selectable: row.label !== "Not recorded",
-    })), registrationSeries, { onSelect: row => drill(level, row.label) });
-  } else {
-    bars(groups, [{ ...p.totals, label: filters.section }], registrationSeries);
+  const academic = analytics?.academicGroups || p.groups;
+  const comparisons = element("div", null, "reports-chart-grid reports-academic-grid");
+  const selector = (field, label, all) => {
+    const wrapper = element("label", label, "reports-academic-filter");
+    const select = element("select");
+    select.dataset.academicField = field;
+    const choices = academic[field].filter(row => row.label !== "Not recorded");
+    select.append(new Option(all, ""), ...choices.map(row => new Option(row.label, row.label)));
+    select.value = filters[field] || "";
+    select.onchange = () => selectAcademic(field, select.value);
+    wrapper.append(select);
+    return wrapper;
+  };
+
+  const departments = panel("Department Analytics");
+  departments.append(selector("college", "Academic department", "All departments"));
+  bars(departments, academic.college.map(row => ({
+    ...row, label: row.label === "Not recorded" ? row.label : departmentStyle(row.label).abbreviation,
+  })), registrationSeries, { columns: academic.college.length <= 6 &&
+    academic.college.every(row => row.label === "Not recorded" || departmentStyle(row.label).abbreviation.length <= 8) });
+
+  const programs = panel("Program Analytics", filters.college || "Select a department to view its programs.");
+  if (filters.college) bars(programs, academic.program, registrationSeries);
+  else programs.append(element("p", "Select a department to display program participation.", "reports-chart-empty reports-academic-empty"));
+
+  const years = panel("Year Level Analytics", "Registered, attended, and completed by year level");
+  years.classList.add("reports-academic-wide");
+  const sortedYears = [...academic.yearLevel].sort((a, b) =>
+    (Number(yearKey(a.label)) || Infinity) - (Number(yearKey(b.label)) || Infinity) || a.label.localeCompare(b.label));
+  bars(years, sortedYears, registrationSeries, { columns: sortedYears.length <= 6 &&
+    sortedYears.every(row => row.label.length <= 16) });
+  comparisons.append(departments, programs, years);
+
+  if (filters.program && filters.yearLevel) {
+    const sections = panel("Section Analytics");
+    sections.classList.add("reports-academic-wide");
+    sections.append(selector("section", "Academic section", "All sections"));
+    bars(sections, academic.section, registrationSeries);
+    comparisons.append(sections);
   }
-  parent.append(groups);
+  parent.append(comparisons);
   const records = panel("Activity participation summary");
   const totals = new Map(analytics?.byActivity.map(row => [row.source + "/" + row.id, row]));
   const formatRate = value => Number.isFinite(value) ? percent(value) : "Unavailable";
