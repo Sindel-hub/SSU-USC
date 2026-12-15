@@ -213,9 +213,7 @@
     </header>
     <div class="reports-filters">
       <label id="reportReasonLabel" hidden>Revision reason<input type="text" id="reportReason" maxlength="240"></label>
-      <button type="button" class="reports-primary" data-report-export="pdf" disabled>Download PDF</button>
       <button type="button" class="reports-primary" data-report-export="excel" disabled>Download Excel</button>
-      <button type="button" class="reports-primary" data-report-export="both" disabled>Download PDF and Excel</button>
     </div>
   </section>
   </dialog>
@@ -224,11 +222,6 @@
       <h2 id="report-history-title">Report history</h2>
       <form method="dialog"><button aria-label="Close report history">Close</button></form>
     </header>
-    <div class="reports-filters">
-      <label>File format<select id="historyFormat">
-        <option value="pdf">Narrative PDF</option><option value="excel">Detailed Excel</option><option value="both">PDF and Excel</option>
-      </select></label>
-    </div>
     <p id="reportHistoryStatus" role="status" aria-live="polite"></p>
     <div id="reportHistory"></div>
   </dialog>
@@ -241,6 +234,6 @@
 <script type="module" src="../shared/js/admin-auth.js?v=rbac4"></script>
 <script type="module" src="../../shared/profile-manager.js?v=registered-name-2"></script>
 <script type="module" src="../shared/js/officer-rbac.js?v=6"></script>
-<script type="module" src="reports-analytics.js?v=council-records"></script>
+<script type="module" src="reports-analytics.js?v=excel-only-1"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-import {openActivityAnalytics} from './module-analytics.js?v=completed-exports';
+import {openActivityAnalytics} from './module-analytics.js?v=excel-only-1';
 import { CHART_STATUS_DEFINITIONS, STATUS_DEFINITIONS, classifyEngagement, buildEngagementReport, registrationSummary, reportDocument, escapeReportHtml as e } from './engagement-report-model.mjs';
 
 export function mountEngagementAnalytics(root, { kind, canGenerate, reportOnly = false, chartOnly = false, portal = document.body }) {

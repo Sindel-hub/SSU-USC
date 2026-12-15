@@ -249,7 +249,7 @@ function initialize() {
         latest.add(row.key);
         const action = button("Download", async () => {
           action.disabled = true;
-          try { await download(row.id, $("historyFormat").value); message("Report downloaded.", false, historyStatus); }
+          try { await download(row.id, "excel"); message("Report downloaded.", false, historyStatus); }
           catch (error) { message(error.message, true, historyStatus); }
           finally { action.disabled = false; }
         }, "reports-chart-link");

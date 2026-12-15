@@ -335,7 +335,7 @@ export function mountModuleAnalytics(source, canGenerate, dialog) {
       ${rows.some(row => row.identityVerified === false) ? "<p>Some registrations have no verified account UID. Affected unique-student totals are unavailable.</p>" : ""}
       ${details ? studentTable() : "<p>Individual attendance records are restricted by your assigned permissions.</p>"}
       ${canGenerate() ? `<footer><small>${ready ? "Reports use active participation record filters, or the chart scope when no record filters are set. Section selection applies to Excel reports." : ATTENDANCE_EXPORT_PENDING}</small>
-        ${[["narrative", "Generate Narrative Report"], ["excel", "Generate Excel Report"], ["summary", "Download Overall Report"],
+        ${[["excel", "Generate Excel Report"], ["summary", "Download Overall Report"],
           ...(details ? [["attendees", "Download Completed Attendance"]] : [])].map(([mode, title]) =>
           `<button type="button" data-export="${mode}" ${ready ? "" : "disabled"}>${title}</button>`).join("")}
         <p data-message role="status"></p></footer>` : ""}`;

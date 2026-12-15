@@ -554,29 +554,21 @@ async function run() {
     for (const control of await generator.locator("[data-report-export]").all()) assert(await control.isEnabled());
     await generator.locator("#reportGeneration").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(process.env.SSU_REPORTS_CAPTURE_DIR || "/tmp", "report-export-review.png") });
-    const received = [];
-    page.on("download", download => received.push(download));
-    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
-    await page.getByText("Report downloaded.", { exact: true }).waitFor();
-    assert(saved.finalize);
-    for (let i = 0; i < 30 && received.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 100));
-    assert.equal(received.length, 2);
-    const files = await Promise.all(received.map(async download => (await readFile(await download.path())).subarray(0, 5).toString()));
-    assert(files.some(value => value.startsWith("%PDF-")));
-    assert(files.some(value => value.startsWith("PK")));
-    for (const [button, signature] of [["Download PDF", "%PDF-"], ["Download Excel", "PK"]]) {
+    assert.equal(await generator.locator("[data-report-export]").count(), 1);
+    for (let attempt = 0; attempt < 2; attempt++) {
       const downloaded = page.waitForEvent("download");
-      await generator.getByRole("button", { name: button, exact: true }).click();
-      assert((await readFile(await (await downloaded).path())).subarray(0, signature.length).toString() === signature);
+      await generator.getByRole("button", { name: "Download Excel", exact: true }).click();
+      assert.equal((await readFile(await (await downloaded).path())).subarray(0, 2).toString(), "PK");
       await generator.getByText("Report downloaded.", { exact: true }).waitFor();
+      assert(saved.finalize);
       assert.equal(archive.length, 1);
     }
     revision = true;
     await page.getByRole("button", { name: "Preview report" }).click();
     await page.getByText("Revision required", { exact: true }).waitFor();
-    assert(await page.getByRole("button", { name: "Download PDF and Excel" }).isDisabled());
+    assert(await page.getByRole("button", { name: "Download Excel" }).isDisabled());
     await page.getByLabel("Revision reason").fill("Late approval");
-    await page.getByRole("button", { name: "Download PDF and Excel" }).click();
+    await page.getByRole("button", { name: "Download Excel" }).click();
     await generator.getByText("Report downloaded.", { exact: true }).waitFor();
     await closeGenerator();
     const history = page.locator("#reportArchive");
@@ -586,10 +578,10 @@ async function run() {
     assert(await history.getByText("Superseded", { exact: true }).isVisible());
     await history.getByLabel("Statuses").selectOption("Finalized");
     assert(!await history.getByRole("cell", { name: "Revised", exact: true }).isVisible());
-    await history.getByLabel("File format").selectOption("pdf");
+    assert.equal(await history.getByLabel("File format").count(), 0);
     const historicalDownload = page.waitForEvent("download");
     await history.getByRole("button", { name: "Download General Consolidated Report version 1" }).click();
-    assert((await historicalDownload).suggestedFilename().endsWith(".pdf"));
+    assert((await historicalDownload).suggestedFilename().endsWith(".xlsx"));
     await history.getByRole("button", { name: "Close report history" }).click();
     await open("Complaints & Feedback", "Complaint indicators");
     await page.getByRole("button", { name: "Report History", exact: true }).click();
