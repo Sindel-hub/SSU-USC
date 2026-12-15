@@ -49,6 +49,21 @@ export function participationGroups(rows, field) {
     checkInRate: group.attendanceRate, rate: ratio(group.completed, group.registered),
   }));
 }
+// Preserve the full academic path even for aggregate-only access. Identical
+// section names in different programs must never collapse into one section.
+export function participationSections(rows) {
+  const sections = new Map();
+  for (const row of rows) {
+    const path = ACADEMIC_LEVELS.map(key => String(row[key] || "").trim() || "Not Recorded");
+    const key = JSON.stringify(path);
+    if (!sections.has(key)) sections.set(key, { path, records: [] });
+    sections.get(key).records.push(row);
+  }
+  return Array.from(sections.values(), ({ path, records }) => {
+    const { registered, checkIns, completed, incomplete, absent } = participationTotals(records);
+    return { path, registered, checkIns, completed, incomplete, absent };
+  });
+}
 const unresolved = status => ["Submitted", "Under Review", "In Progress"].includes(status);
 export function complaintBalance(complaints, transitions, { start, end, cutoff, historyComplete = true }) {
   const byCase = new Map();
@@ -113,4 +128,41 @@ export function complaintBalance(complaints, transitions, { start, end, cutoff, 
     for (const status of COMPLAINT_STATUSES) counts[status] = null;
   }
   return { totals, counts, rows, unverifiable };
+}
+
+// Check each dataset independently before finalization and again on download.
+// Detail rows may be permission-filtered, so use the authorized aggregates.
+export function workbookIssues({ participation: p, complaints: c, council: g }) {
+  const issues = [];
+  const sum = (rows, field) => rows.reduce((total, row) => total + row[field], 0);
+  if (p) {
+    const activities = p.catalog.map(row => row.counts);
+    const valid = t => t.registered === t.checkIns + t.absent && t.checkIns === t.completed + t.incomplete;
+    if (p.catalog.some(row => row.status !== "Completed") ||
+        new Set(p.catalog.map(row => row.source + "/" + row.id)).size !== p.catalog.length ||
+        p.totals.events + p.totals.programs !== activities.length ||
+        [activities, p.sections].filter(Boolean).some(rows => !rows.every(valid) ||
+          ["registered", "checkIns", "completed", "incomplete", "absent"].some(key => sum(rows, key) !== p.totals[key]))) {
+      issues.push("Participation counts do not reconcile. Check attendance finalization.");
+    }
+  }
+  if (c) {
+    const total = c.currentSummary?.total ?? c.cutoffSummary?.total;
+    if (c.verified == null || c.verified > total || sum(c.departments, "count") !== total ||
+        sum(c.categories, "count") !== total || Object.values(c.counts).some(value => value == null) ||
+        Object.values(c.counts).reduce((a, b) => a + b, 0) !== total) {
+      issues.push("Complaint counts do not reconcile. Check the status history.");
+    }
+  }
+  if (g) {
+    const t = g.totals;
+    if ((t.meetings != null && (g.meetings.length !== t.meetings ||
+        [g.meetings, g.officers].some(rows => ["required", "attended"].some(key => sum(rows, key) !== t.attendance[key])))) ||
+        (t.announcements != null && g.announcements.length !== t.announcements) ||
+        (t.council != null && g.records.filter(row => row.kind === "council").length !== t.council) ||
+        (t.documents != null && g.records.filter(row => row.kind === "document").length !== t.documents)) {
+      issues.push("Council records do not match the activity totals.");
+    }
+  }
+  return issues;
 }

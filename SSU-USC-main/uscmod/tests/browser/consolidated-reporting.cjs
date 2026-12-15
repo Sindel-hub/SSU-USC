@@ -565,6 +565,11 @@ async function run() {
     await open("General Analytics", "Key performance indicators");
     assert(!await page.locator("#reportMonth").isVisible());
     await launch();
+    assert(!await month.isVisible());
+    await previewButton.click();
+    await previewReady();
+    assert.equal(appliedFilters.period, "current-term");
+    await generator.locator('[name="generalPeriod"]').selectOption("monthly");
     assert(await month.isVisible());
     failureHistory = true;
     await previewButton.click();
@@ -612,7 +617,7 @@ async function run() {
     assert.equal(await history.getByLabel("File format").count(), 0);
     const historicalDownload = page.waitForEvent("download");
     await history.getByRole("button", { name: "Download General Consolidated Report version 1" }).click();
-    assert((await historicalDownload).suggestedFilename().endsWith(".xlsx"));
+    assert.match((await historicalDownload).suggestedFilename(), /^SSU-USC_General-Consolidated_.*_v[0-9]+[.]xlsx$/);
     await history.getByRole("button", { name: "Close report history" }).click();
     await open("Complaints & Feedback", "Complaint indicators");
     await page.getByRole("button", { name: "Report History", exact: true }).click();

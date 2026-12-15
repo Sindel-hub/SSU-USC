@@ -79,10 +79,10 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     return response.body.data;
   }
   const presidentAccount = { uid: president, role: "officer", label: "President", assignment: "Active" };
-  const event = { title: "Synthetic Event", eventDate: "2026-11-20", status: "Completed", completedAtMs: date + 100, timeOutClosesAtMs: date + 1000 };
+  const event = { title: "Synthetic Event", venue: "Activity Hall", eventDate: "2026-11-20", status: "Completed", completedAtMs: date + 100, timeOutClosesAtMs: date + 1000 };
   try {
     const batch = db.batch();
-    batch.set(db.doc("users/" + admin), { role:"admin", accountStatus:"approved", isActive:true });
+    batch.set(db.doc("users/" + admin), { role:"admin", fullName:"Synthetic Reviewer", accountStatus:"approved", isActive:true });
     const presidentPermissions = ["dashboard.view", "organization.view", "reports.generate", "complaints.report", "complaints.view", "bulletin.manage", "programs.manage"];
     batch.set(db.doc("users/" + president), { role:"officer", accountStatus:"approved", isActive:true, officePosition:"President",
       officerAssignmentId:president, officerPermissionSource:"custom", officerPermissions:presidentPermissions });
@@ -99,11 +99,11 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     batch.set(db.doc("governance_meetings/nov-" + id), { term, status:"approved", meetingType:"Regular Council Meeting", title:"November test meeting", date:"2026-11-20",
       startsAtMs:date + 28800000, approvedAtMs:date + 36000000,
       roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
-        assignmentId:"assignment-" + i, name:"Test officer " + i, status, includedInAttendance:true })) });
+        assignmentId:"assignment-" + i, name:"Test officer " + i, position:["President", "Executive Secretary", "USC Representative"][i], status, includedInAttendance:true })) });
     batch.set(db.doc("governance_meetings/" + id), { term, status:"approved", meetingType:"Regular Council Meeting", title:"Test Council Meeting", date:"2026-12-01",
       startsAtMs:december + 28800000, approvedAtMs:december + 36000000,
       roster:["Present","Late","Notified Absence"].map((status, i) => ({ uid:"officer-" + i,
-        assignmentId:"assignment-" + i, name:"Test officer " + i, status, includedInAttendance:true })) });
+        assignmentId:"assignment-" + i, name:"Test officer " + i, position:["President", "Executive Secretary", "USC Representative"][i], status, includedInAttendance:true })) });
     batch.set(db.doc("governance_meetings/non-regular-" + id), {
       term, status:"approved", meetingType:"Special Council Meeting", title:"Legacy special meeting", date:"2026-11-20",
       startsAtMs:date + 28800000, approvedAtMs:date + 36000000,
@@ -119,7 +119,9 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     }
     batch.set(db.doc("programs/schedule-" + id + "/registrations/student"), { registeredAtMs:december + 50,
       timeInAtMs:december + 100, timeOutAtMs:december + 150, academicSnapshot:{ studentId:"0001" } });
-    batch.set(db.doc("complaints/updated-" + id), { status:"Resolved", college:"CAS", createdAt:Timestamp.fromMillis(december),
+    batch.set(db.doc("complaints/updated-" + id), { status:"Resolved", college:"CAS", category:"Facilities", subject:"=Synthetic subject", complaintRef:"CASE-1",
+      thread:[{ by:"Officer", kind:"feedback", message:"Repair completed", at:Timestamp.fromMillis(december + 450) },
+        { by:"Student", message:"Private text", at:Timestamp.fromMillis(december) }], createdAt:Timestamp.fromMillis(december),
       updatedAt:Timestamp.fromMillis(december + 500), resolvedAt:Timestamp.fromMillis(december + 500), resolutionOutcome:"resolved" });
     batch.set(db.doc("users/" + pio), { role:"officer", accountStatus:"approved", isActive:true, officePosition:"Public Information Officer" });
     batch.set(db.doc("users/" + rep), { role:"officer", accountStatus:"approved", isActive:true, officePosition:"USC Representative", officerAssignmentId:rep, officerPermissionSource:"custom",
@@ -128,28 +130,30 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       administration:term, position:"USC Representative", department:"CAS", permissions:["dashboard.view", "organization.view", "complaints.view"] });
     for (const source of ["events", "programs"]) {
       batch.set(db.doc(source + "/" + id), source === "events" ? event : {
-        title:event.title, archivedEventDate:event.eventDate, status:"Archived", completedAtMs:event.completedAtMs, timeOutClosesAtMs:event.timeOutClosesAtMs,
+        title:"Synthetic Program", venue:"Learning Center", archivedEventDate:event.eventDate, status:"Archived", completedAtMs:event.completedAtMs, timeOutClosesAtMs:event.timeOutClosesAtMs,
       });
       batch.set(db.doc(source + "/" + id + "/registrations/student"), { registeredAtMs: date - 100,
-        timeInAtMs: date, timeOutAtMs: date + 50, academicSnapshot: { studentId:"0001", college:"CAS", fullName:"Synthetic Student" } });
+        timeInAtMs: date, timeOutAtMs: date + 50, academicSnapshot: { studentId:"0001", college:"CAS", program:"BS Psychology", yearLevel:"2nd Year", section:"A", fullName:"Synthetic Student" } });
     }
     batch.set(db.doc("events/" + id + "/registrations/duplicate-" + id), { studentUid:"student",
       registeredAtMs:date - 100, timeInAtMs:date, timeOutAtMs:date + 50 });
     batch.set(db.doc("programs/" + id + "/registrations/legacy-copy-" + id), { uid:"student",
       registeredAtMs:date - 100, timeInAtMs:date, timeOutAtMs:date + 50 });
     batch.set(db.doc("events/" + id + "/registrations/check-in-" + id), { studentUid:"another-student",
+      academicSnapshot:{ studentId:"0002", fullName:"Example Student", college:"COED", program:"Elementary Education", yearLevel:"3rd Year" },
       schemaVersion:1, registeredAtMs:date - 100, timeInAtMs:date });
     batch.set(db.doc("programs/" + id + "/registrations/absent-" + id), { studentUid:"another-student",
+      academicSnapshot:{ studentId:"0002", fullName:"Example Student", college:"COED", program:"Elementary Education", yearLevel:"3rd Year" },
       schemaVersion:1, registeredAtMs:date - 100 });
     batch.set(db.doc("events/private-" + id), { title:"Confidential draft", status:"Draft", eventDate:"2026-11-20" });
     batch.set(db.doc("complaints/" + id), { status:"Resolved", updatedAt:Timestamp.fromMillis(december + 750), studentDepartment:"CAS", createdAt:Timestamp.fromMillis(date),
-      description:"Confidential case", studentId:"private-id" });
+      complaintRef:"CASE-2", subject:"Library access", category:"Services", description:"Confidential case", studentId:"private-id" });
     batch.set(db.doc("officer_records/resolution-" + id), { module:"Complaints", action:"Resolved", recordId:id,
       status:"Resolved", previousStatus:"Submitted", createdAtMs:december + 750 });
     batch.set(db.doc("governance_records/accomplishment-" + id), { term, status:"approved", kind:"council",
-      title:"Verified outcome", date:"2026-11-20", approvedAtMs:midnight("2026-12-02") });
+      title:"Synthetic Event", outcome:"Student workshops completed.", date:"2026-11-20", approvedAtMs:midnight("2026-12-02") });
     batch.set(db.doc("governance_records/document-" + id), { term, status:"published", kind:"document",
-      title:"Published council minutes", date:"2026-11-20", publishedAtMs:date });
+      title:"Published council minutes", category:"Minutes", date:"2026-11-20", publishedAtMs:date });
     batch.set(db.doc("governance_records/draft-" + id), { term, status:"draft", kind:"document",
       title:"Draft council minutes", date:"2026-11-20" });
     batch.set(db.doc("needs_assessment_surveys/" + id), { title:"Closed survey", status:"closed", responseCount:12 });
@@ -163,7 +167,7 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       batch.set(db.doc("governance_records/contribution-" + owner), { status:"approved", kind:"officer", term, ownerUid:owner, assignmentId:owner,
         title:owner === rep ? "Own verified contribution" : "Other private contribution", date:"2026-11-20", approvedAtMs:date + 200 });
     }
-    batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", studentDepartment:"College of Engineering (CoEng)", createdAt:Timestamp.fromMillis(date) });
+    batch.set(db.doc("complaints/outside-" + id), { status:"Submitted", complaintRef:"CASE-3", subject:"Workshop access", category:"Facilities", studentDepartment:"College of Engineering (CoEng)", createdAt:Timestamp.fromMillis(date) });
     const liveBulletins = Array.from({ length: 11 }, (_, index) => "Live bulletin " + index);
     for (const [index, title] of liveBulletins.entries()) {
       batch.set(db.doc(`announcements/live-${id}-${index}`), { title, createdAtMs:date });
@@ -174,12 +178,25 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     for (const kind of ["archived", "deleted", "unpublished", "pending", "draft"]) {
       batch.set(db.doc(`announcement_drafts/${kind}-${id}`), { status:"published", publishedAtMs:date, content:{ title:kind } });
     }
+    batch.set(db.doc("announcements/deleted-" + id), { title:"Deleted bulletin", status:"published", deleted:true, createdAtMs:date });
     await batch.commit();
+    await db.doc("users/" + president).update({ studentId: "170020", displayName: "uscpresident", fullName: "uscpresident" });
+    const linked = db.doc("school_accounts/170020");
+    await linked.set({ uid: "another-account", fullName: "Unrelated Person" });
+    const fallback = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
+    assert.equal(fallback.report.generatedBy, "Synthetic President");
+    await db.doc("officer_assignments/" + president).update({ officerName: "uscpresident" });
+    const unnamed = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
+    assert.equal(unnamed.canFinalize, false);
+    assert(unnamed.exportIssues.some(message => message.includes("full name")));
+    await linked.set({ uid: president, firstName: "Jamie", middleName: "R.", lastName: "Santos" });
     const termPreview = await call({ action: "preview", filters: { type: "general", period: "current-term" } }, president, "officer");
+    assert.equal(termPreview.report.generatedBy, "Jamie R. Santos");
+    assert.equal(termPreview.report.role, "President");
     assert.equal(termPreview.report.councilTerm, term);
     assert.equal(termPreview.report.complaints.snapshotOnly, true);
     assert(termPreview.report.participation && termPreview.report.council);
-    assert.equal(termPreview.canSave, false);
+    assert.equal(termPreview.canSave, true);
 
     failAudit = true;
     const overallComplaints = await call({ action: "preview", filters: { type: "complaints", period: "overall" } });
@@ -344,6 +361,62 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     assert.deepEqual(council.report.council.surveys.map(row => row.title), ["Closed survey"]);
     assert(!council.report.council.records.some(row => row.kind === "officer"));
 
+    const excel = createRequire(import.meta.url)("../vendor/exceljs/exceljs-4.4.0.min.js");
+    const exportAsOfficer = data => call(data, president, "officer");
+    const setPermissions = async permissions => {
+      await db.doc("users/" + president).update({ officerPermissions: permissions });
+      await db.doc("officer_assignments/" + president).update({ permissions });
+    };
+    await setPermissions([...presidentPermissions, "events.manage", "complaints.review"]);
+    for (const [type, period, names] of [
+      ["participation", "activities", ["Events and Programs", "Department Analytics", "Program Analytics", "Year Level Analytics", "Section Analytics", "Student Attendance"]],
+      ["complaints", "overall", ["Department Breakdown", "Category Breakdown", "Complaint Records", "Resolutions", "Outstanding Concerns"]],
+      ["council", "monthly", ["Council Meetings", "Officer Attendance", "Council Accomplishments", "Governance Documents", "Published Announcements"]],
+      ["general", "current-term", ["Events and Participation", "Complaints and Feedback", "Student Council Activities"]],
+    ]) {
+      const filters = { type, period, ...(type === "participation" && { activities: "events/" + id + ",programs/" + id }),
+        ...(type === "council" && { month:"2026-11" }) };
+      const preview = await exportAsOfficer({ action:"preview", filters });
+      assert(preview.canFinalize, preview.exportIssues.join("; "));
+      const saved = await exportAsOfficer({ action:"save", filters, signature:preview.signature, finalize:true });
+      const dataset = await exportAsOfficer({ action:"download", id:saved.id });
+      const file = await consolidatedWorkbook(excel, dataset).xlsx.writeBuffer();
+      const book = new excel.Workbook();
+      await book.xlsx.load(file);
+      assert.deepEqual(book.worksheets.map(sheet => sheet.name), ["General Summary", ...names, "Report Information"]);
+      for (const sheet of book.worksheets) {
+        assert.equal(sheet.views[0].ySplit, 7);
+        assert.equal(Boolean(sheet.autoFilter), sheet.name !== "Report Information");
+        assert.equal(sheet.pageSetup.fitToWidth, 1);
+      }
+      const values = name => book.getWorksheet(name).getSheetValues().slice(8);
+      const info = values("Report Information");
+      assert.deepEqual(info.map(row => row[1]), ["Report Reference", "Council Term", "Report Coverage",
+        ...(type === "participation" ? ["Activities"] : []), "Academic Scope", "Generated By", "Position", "Date Generated", "Data Cutoff"]);
+      assert.equal(info.at(-4)[2], "Jamie R. Santos");
+      assert.equal(info.at(-3)[2], "President");
+      assert(info.at(-1)[2] instanceof Date && info.at(-2)[2] instanceof Date);
+      if (type === "participation") {
+        assert.equal(values("Student Attendance").length, 4);
+        assert.equal(values("Student Attendance").filter(row => row[6] === "Not Recorded").length, 2);
+        assert(values("Section Analytics").some(row => row[1] === "CAS" && row[2] === "BS Psychology" && row[3] === "2nd Year" && row[4] === "A"));
+        assert(values("Events and Programs").some(row => row[4] === "Activity Hall"));
+        assert.deepEqual(values("Section Analytics").at(-1).slice(5), [4,3,2,1,1]);
+      }
+      if (type === "complaints") {
+        assert.equal(values("Outstanding Concerns").length, 1);
+        assert.equal(values("Resolutions").length, 2);
+        assert(values("Resolutions").some(row => row[2] === "=Synthetic subject" && row[3] === "Repair completed" && row[4] instanceof Date));
+        assert(!JSON.stringify(dataset).includes("Private text"));
+      }
+      if (type === "council") assert.equal(values("Published Announcements").length, liveBulletins.length);
+      if (type === "general") assert(!JSON.stringify(dataset).includes("Repair completed"));
+      if (process.env.SSU_REPORT_EVIDENCE_DIR) {
+        await mkdir(process.env.SSU_REPORT_EVIDENCE_DIR, { recursive:true });
+        await writeFile(join(process.env.SSU_REPORT_EVIDENCE_DIR, type + ".json"), JSON.stringify(dataset));
+      }
+    }
+    await setPermissions(presidentPermissions);
     const reconciliation = [
       ["Events conducted", 1, p.events], ["Programs conducted", 1, p.programs],
       ["Registrations", 4, p.registered], ["Unique registered students", 2, p.uniqueRegistered],
@@ -426,12 +499,15 @@ test("centralized reports enforce scope, combine activity sources and preserve i
       await workbook.xlsx.load(xlsx);
       const labels = Object.fromEntries(workbook.getWorksheet("General Summary").getSheetValues().filter(Boolean)
         .map(row => [row[2], row[3]]));
-      assert.equal(labels["Check-in Attendance Rate"], "75.00%");
-      assert.equal(labels["Completed Attendance Rate"], "50.00%");
-      assert.equal(labels.council, dataset.report.council.totals.council);
+      assert.equal(labels["Total Attendances"] / labels["Total Registrations"], .75);
+      assert.equal(labels["Completed Attendances"] / labels["Total Registrations"], .5);
+      assert.equal(labels["Council Accomplishments"], dataset.report.council.totals.council);
       const metadata = Object.fromEntries(workbook.getWorksheet("Report Information").getSheetValues().filter(Boolean)
         .map(row => [row[1], row[2]]));
-      assert.equal(String(metadata.Version), String(dataset.metadata.version));
+      assert.equal(metadata.Version, undefined);
+      assert(metadata["Report Reference"].endsWith("-" + dataset.metadata.version));
+      assert.equal(metadata["Generated By"], "Jamie R. Santos");
+      assert.equal(metadata.Position, "President");
       const workbookContent = workbook.worksheets.map(sheet => [sheet.name, sheet.getSheetValues()]);
       return { pdf, xlsx, workbookContent: hash(JSON.stringify(workbookContent)) };
     }

@@ -27,6 +27,28 @@ const parts = ["council", "document", "meetings", "announcements", "surveys"];
 const safeText = (value, length = 200) => typeof value === "string" ? value.slice(0, length) : "";
 const knownId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
+// Use only records tied to the authenticated account. Historical downloads
+// return the saved attribution before reaching this lookup.
+async function generatingOfficer(db, uid, profile, assignment) {
+  const studentId = safeText(profile.studentId);
+  const school = /^\d{1,64}$/.test(studentId)
+    ? (await db.doc("school_accounts/" + studentId).get()).data() : null;
+  const candidates = [];
+  for (const record of [school?.uid === uid ? school : null, profile]) {
+    if (!record) continue;
+    candidates.push(record.fullName);
+    if (record.firstName && record.lastName) {
+      candidates.push([record.firstName, record.middleName, record.lastName, record.suffix]
+        .map(part => safeText(part).trim()).filter(Boolean).join(" "));
+    }
+  }
+  candidates.push(assignment?.officerName);
+  return candidates.map(value => safeText(value).trim().replace(/\s+/g, " ")).find(name =>
+    /\p{L}.*\s+.*\p{L}/u.test(name) && !name.includes("@") &&
+    ![profile.username, uid, assignment?.position, "USC " + assignment?.position, "Unnamed officer", "Not recorded", "Unknown officer", "Test User", "Test Officer"]
+      .some(alias => name.toLowerCase() === safeText(alias).trim().toLowerCase())) || "";
+}
+
 async function bounded(query, fields, maximum, include) {
   const rows = [];
   let cursor, scanned = 0;
@@ -147,7 +169,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         return !["events", "programs"].includes(source) || !knownId(id) || extra.length;
       }))) fail("invalid-argument", "Select between one and twenty completed activities.");
     if ((input.activities && input.period !== "activities") ||
-      (input.period === "current-term" && (type !== "general" || action !== "preview")) ||
+      (input.period === "current-term" && type !== "general") ||
       (input.period === "overall" && type === "general") ||
       (action === "save" && input.period === "overall" && type !== "complaints")) {
       fail("invalid-argument", "Select a reporting scope supported by this report.");
@@ -171,18 +193,18 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     filter.month = filter.period === "monthly" ? filter.month || model.manilaDate(now).slice(0, 7) : "";
     if (filter.period !== "custom") filter.from = filter.until = "";
     let window;
+    let administration = scope.term;
+    if (admin) {
+      const active = await bounded(db.collection("officer_assignments").where("status", "==", "active"),
+        ["administration", "startsAtMs", "actualEndsAtMs"], 300);
+      const terms = [...new Set(active.filter(row => row.startsAtMs <= now &&
+        (!row.actualEndsAtMs || row.actualEndsAtMs > now)).map(row => row.administration).filter(Boolean))];
+      if (terms.length === 1) administration = terms[0];
+    }
     const academicSettings = (await db.doc("enrollment_settings/current").get()).data();
     const overall = ["overall", "activities"].includes(filter.period);
     if (overall) window = { start: 0, end: Date.UTC(2100, 0, 1) };
     else if (filter.period === "current-term") {
-      let administration = scope.term;
-      if (admin) {
-        const active = await bounded(db.collection("officer_assignments").where("status", "==", "active"),
-          ["administration", "startsAtMs", "actualEndsAtMs"], 300);
-        const terms = [...new Set(active.filter(row => row.startsAtMs <= now &&
-          (!row.actualEndsAtMs || row.actualEndsAtMs > now)).map(row => row.administration).filter(Boolean))];
-        if (terms.length === 1) administration = terms[0];
-      }
       if (!administration) fail("failed-precondition", "The current council term could not be identified from active assignments.");
       const members = await bounded(db.collection("officer_assignments").where("administration", "==", administration), ["startsAtMs"], 300);
       const starts = [...members, ...(assignment ? [assignment] : [])]
@@ -224,11 +246,12 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       return indexed(() => bounded(range(source, "createdAtMs", from, until), fields, max),
         () => bounded(source, fields, max, row => inRange(row.createdAtMs, from, until)));
     };
-    const result = { filters: filter, start, end, cutoff, organization: "Samar State University · University Student Council",
-      councilTerm: window.administration || scope.term || "Not recorded", academicYear: academicSettings?.academicYear &&
+    const result = { workbookVersion: 2, filters: filter, start, end, cutoff, organization: "Samar State University · University Student Council",
+      councilTerm: administration || "Not recorded", academicYear: academicSettings?.academicYear &&
         model.midnight(academicSettings.academicYearStartDate) !== null && start >= model.midnight(academicSettings.academicYearStartDate) &&
         model.midnight(academicSettings.academicYearEndDate) !== null && end <= model.midnight(academicSettings.academicYearEndDate)
-        ? safeText(academicSettings.academicYear) : "", generatedBy: safeText(profile.fullName || profile.displayName), role: safeText(role), limits };
+        ? safeText(academicSettings.academicYear) : "", generatedBy: await generatingOfficer(db, actor, profile, assignment),
+      role: admin ? "Administrator" : safeText(assignment.position), limits };
     const trend = overall ? [] : model.monthsBetween(start, Math.max(start + 1, observedEnd));
     const unavailable = async (name, read) => {
       try { return await read(); }
@@ -242,7 +265,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
 
     if (enabled.participation) result.participation = await unavailable("Events & Participation", async () => {
       const sources = filter.source ? [filter.source] : ["events", "programs"];
-      const fields = ["title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt", "timeOutClosesAtMs", "timeInClosesAtMs",
+      const fields = ["title", "venue", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt", "timeOutClosesAtMs", "timeInClosesAtMs",
         "registrationMode", "participationVersion", "registrationOpensAtMs", "registrationClosesAtMs", "startTime", "endTime"];
       let activities = [];
       for (const source of sources) {
@@ -271,6 +294,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (activities.length > 80) fail("resource-exhausted", "Narrow the report to no more than 80 activities.");
       const catalog = [];
       const activityMetrics = dashboard ? [] : null;
+      let finalizedAttendance = true;
       const academicRows = dashboard && type === "participation" && filter.period !== "activities" ? [] : null;
       const rows = [];
       for (const { row: event, date: association, recorded } of activities) {
@@ -293,9 +317,11 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
           return { ...row, timeInAtMs, timeOutAtMs };
         }), cutoff, false);
         catalog.push({ source: event.source, id: event.id, title: safeText(event.title), date: association,
+          activityDate: periodDay(event.eventDate || event.archivedEventDate), venue: safeText(event.venue),
           completion: recorded, conducted: true, basis, status: "Completed" });
         if ([event.timeInClosesAtMs, event.timeOutClosesAtMs, ...dated.map(row => row.attendanceClosesAtMs)]
           .some(value => stamp(value) > cutoff) || sourceRows.some(row => ["Registered", "Checked In"].includes(row.status))) {
+          finalizedAttendance = false;
           limitation("Some completed activities still have provisional attendance records.", true);
         }
         if (registrations.some(row => !stamp(row.registeredAtMs || row.registeredAt))) limitation("Undated registration records are excluded from historical cutoffs.", true);
@@ -305,6 +331,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         const selected = normalized.filter(row => model.ACADEMIC_LEVELS.every(field => !filter[field] || row[field] === filter[field]));
         if (academicRows) academicRows.push(...normalized);
         rows.push(...selected);
+        const { registered, checkIns, completed, incomplete, absent } = model.participationTotals(selected);
+        catalog.at(-1).counts = { registered, checkIns, completed, incomplete, absent };
         if (activityMetrics) activityMetrics.push({ source: event.source, id: event.id, ...model.participationTotals(academicRows ? normalized : selected) });
       }
       const conducted = (source, from, until) => catalog.filter(item => item.source === source && item.conducted && inRange(item.date, from, until)).length;
@@ -312,12 +340,12 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (totals.unverifiedIdentities) limitation(
         `${totals.unverifiedIdentities} registration records have no verified account UID. Affected unique-student totals are unavailable.`, true);
       const groups = Object.fromEntries(model.ACADEMIC_LEVELS.map(field => [field, model.participationGroups(rows, field)]));
-      const details = rows.filter(row => scope[row.source + "Details"]).map(row => ({
+      const details = type === "general" ? [] : rows.filter(row => scope[row.source + "Details"]).map(row => ({
         studentId: safeText(row.studentId, 75), name: safeText(row.fullName), source: row.source, college: safeText(row.college), program: safeText(row.program),
         yearLevel: safeText(row.yearLevel), section: safeText(row.section), activity: safeText(row.eventTitle),
         registration: row.identityVerified ? "Registered" : "Registered · unverified UID", timeIn: row.timeInAtMs, timeOut: row.timeOutAtMs, status: row.status,
       }));
-      if (details.length < rows.length) limitation("Individual attendance is restricted for part or all of this scope.");
+      if (type !== "general" && details.length < rows.length) limitation("Individual attendance is restricted for part or all of this scope.");
       // Additional aggregates are preview-only, separate from the archived dataset and signature.
       if (dashboard) dashboard.participation = {
         bySource: sources.map(source => ({ source, ...model.participationTotals((academicRows || rows).filter(row => row.source === source)) })),
@@ -327,7 +355,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
             .every(parent => !filter[parent] || row[parent] === filter[parent])), field),
         ])) } : {}),
       };
-      return { totals, groups, details, catalog, trend: trend.map(({ month, start: from, end: until }) => ({
+      return { totals, groups, details, catalog, finalizedAttendance,
+        ...(type === "participation" && filter.period !== "overall" && {
+          sections: model.participationSections(rows),
+        }), trend: trend.map(({ month, start: from, end: until }) => ({
         month, events: conducted("events", from, until), programs: conducted("programs", from, until),
         ...model.participationTotals(rows.filter(row => inRange(row.date, from, until))),
       })) };
@@ -335,10 +366,12 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
 
     if (enabled.complaints) result.complaints = await unavailable("Complaints & Feedback", async () => {
       const collection = db.collection("complaints");
+      const includeDetails = scope.complaintDetails && type === "complaints";
       const cases = scope.representativeDepartment ? collection.where("studentDepartment", "==", scope.representativeDepartment) : collection;
       const fields = ["createdAt", "status", "college", "department", "studentCollege", "studentDepartment", "collegeDepartment", "updatedAt", "statusUpdatedAt", "statusUnchangedSinceSubmission", "resolvedAt",
         "resolutionOutcome", "assignedOfficerUid", "assignedTo", "category",
-        ...(scope.complaintDetails ? ["complaintRef", "subject", "details"] : [])];
+        ...(includeDetails ? ["thread"] : []),
+        ...(includeDetails ? ["complaintRef", "subject", "details"] : [])];
       const current = observedEnd === now + 1;
       const source = current ? await bounded(cases, fields, 2200, row => overall || stamp(row.createdAt) <= now)
         : await indexed(() => bounded(cases.where("createdAt", "<", new Date(observedEnd)).orderBy("createdAt"), fields, 2200),
@@ -346,9 +379,34 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const rows = source.map(row => ({ id: row.id, created: reporting.complaintTimestamp(row.createdAt, now) || 0, status: row.status || "Submitted",
         department: reporting.complaintDepartment(row), reference: safeText(row.complaintRef, 160), subject: safeText(row.subject), description: safeText(row.details, 1000), updated: stamp(row.updatedAt),
         statusUpdated: stamp(row.statusUpdatedAt), statusUnchangedSinceSubmission: row.statusUnchangedSinceSubmission === true, resolvedAtMs: stamp(row.resolvedAt), resolutionOutcome: row.resolutionOutcome, assigned: Boolean(row.assignedOfficerUid || row.assignedTo),
-        category: safeText(row.category) }))
+        category: safeText(row.category), thread: row.thread }))
         .filter(row => (overall || !filter.college || row.department === filter.college) &&
           (filter.period !== "current-term" || row.created >= start));
+      const byId = new Map(rows.map(row => [row.id, row]));
+      function complaintExport(records, verified, transitions = []) {
+        const categories = reporting.complaintBreakdown(records.map(row => byId.get(row.id)), "category")
+          .map(({ label, count }) => ({ label, count }));
+        const details = !includeDetails ? [] : records.map(row => {
+          const source = byId.get(row.id);
+          const resolved = row.resolutionVerified ?? reporting.complaintResolved(source);
+          const detail = { id: row.id, reference: source.reference, subject: source.subject,
+            department: source.department, category: source.category, received: source.created || null,
+            status: reporting.complaintStatusKey(row.status), resolved };
+          if (resolved) {
+            const resolvedAt = current ? source.resolvedAtMs : Math.max(0, ...transitions
+              .filter(t => t.id === row.id && t.to === "Resolved" && t.at < observedEnd).map(t => t.at));
+            detail.resolvedAt = resolvedAt && resolvedAt < observedEnd ? resolvedAt : null;
+            // Only dated official feedback, never attachments, identities or internal notes.
+            detail.actions = (Array.isArray(source.thread) ? source.thread : [])
+              .filter(entry => entry?.by === "Officer" && entry.kind === "feedback" &&
+                stamp(entry.at) > 0 && stamp(entry.at) < observedEnd)
+              .map(entry => safeText(entry.message, 4000)).filter(Boolean).join("\n");
+            if (detail.actions.length > 32767) limitation("Documented actions exceed the Excel cell limit.", true);
+          }
+          return detail;
+        });
+        return { categories, verified, details };
+      }
       if (overall || filter.period === "current-term") {
         const statusRows = rows.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
         const selected = statusRows.filter(row => !filter.college || row.department === filter.college);
@@ -378,7 +436,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
         return { totals: { received: selected.length }, counts: metrics.counts,
           currentSummary: { total: metrics.total, verifiedResolutionRate: metrics.resolutionRate },
           snapshotOnly: true, departments: [...groups.values()].filter(row => !filter.college || row.department === filter.college), unverifiable: [], trend: [],
-          details: scope.complaintDetails ? selected.map(({ id, reference, subject, department, status, created }) => ({ id, reference, subject, department, status, received: created || null })) : [] };
+          ...complaintExport(selected, metrics.resolved) };
       }
       const logs = await unavailable("Complaint transition history", () => audit("Complaints",
         ["action", "status", "recordId", "createdAtMs", "previousStatus"], 0, now + 1, 3000));
@@ -399,9 +457,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (totals.unknownHistory) limitation(current
         ? "Complaint transition history is incomplete. The current complaint snapshot is available. Historical transitions and unresolved balances are unavailable."
         : "Complaint histories are incomplete. Case totals and department counts use submission records. Status totals, transitions, and unresolved balances require verifiable history.", true);
-      const sourceRecords = new Map(rows.map(row => [row.id, row]));
+
       const visible = (current ? rows : atCutoff).map(row => ({
-        ...row, reference: sourceRecords.get(row.id)?.reference, subject: sourceRecords.get(row.id)?.subject,
+        ...row, reference: byId.get(row.id)?.reference, subject: byId.get(row.id)?.subject,
         received: row.received ?? row.created,
       }));
       const selected = visible.filter(row => !filter.complaintStatus || reporting.complaintStatusKey(row.status) === filter.complaintStatus);
@@ -435,9 +493,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       }
       if (!scope.complaintDetails) limitation("Individual complaint records are restricted.");
       return { totals, counts: metrics?.counts || counts, currentSummary, ...(cutoffSummary && { cutoffSummary }),
-        unverifiable: scope.complaintDetails ? unverifiable.map(row => ({ ...row, reference: sourceRecords.get(row.id)?.reference })) : [],
-        departments: [...byDepartment.values()], details: scope.complaintDetails ? selected.map(({ id, reference, subject, department, status, received }) =>
-          ({ id, reference, subject, department, status, received: received || null })) : [],
+        unverifiable: scope.complaintDetails ? unverifiable.map(row => ({ ...row, reference: byId.get(row.id)?.reference })) : [],
+        departments: [...byDepartment.values()], ...complaintExport(departmentCases, metrics?.resolved ?? (totals.ending == null ? null : selected.filter(row => row.resolutionVerified).length), transitions),
         trend: trend.map(({ month, start: from, end: until }) => ({ month, ...balance(from, until).totals })) };
     }); else if (type === "general") limitation("Complaints & Feedback is restricted.");
 
@@ -470,7 +527,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
             basis: row.kind === "document" && row.publishedAtMs ? "Publication" : row.kind === "document" ? "Issuance" : "Activity",
             title: safeText(row.title), category: safeText(row.category), status: row.status, term: safeText(row.term),
             reference: safeText(row.kind === "document" ? row.reference : ""),
-            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 500) }))
+            description: safeText(row.publicDescription, 500), related: safeText(row.related), outcome: safeText(row.outcome, 2500) }))
           .filter(row => inRange(row.date));
       }
       if (include("meetings") && scope.internalGovernance) {
@@ -514,9 +571,9 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       let announcementsAvailable = true;
       if (include("announcements")) {
         const posts = await unavailable("Published announcements", () => bounded(range(db.collection("announcements"),
-          "createdAtMs", start, observedEnd), ["title", "category", "createdAtMs", "status", "officerArchived"], 500));
+          "createdAtMs", start, observedEnd), ["title", "category", "createdAtMs", "status", "officerArchived", "deleted", "deletedAt", "deletedAtMs", "archived"], 500));
         announcementsAvailable = posts !== null;
-        announcements = (posts || []).filter(row => !row.officerArchived &&
+        announcements = (posts || []).filter(row => !row.officerArchived && !row.deleted && !row.deletedAt && !row.deletedAtMs && !row.archived &&
           (!row.status || String(row.status).toLowerCase() === "published")).map(row => ({
           title: safeText(row.title), category: safeText(row.category), date: row.createdAtMs,
         }));
@@ -557,15 +614,16 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const key = digest([scopeHash, filter, start, end]);
     const signature = createHash("sha256")
       .update(canonicalDataset({ ...snapshot, cutoff: null, generatedBy: null })).digest("hex");
-    const canSave = filter.period !== "current-term" && canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
+    const canSave = canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
       enabled.complaints && enabled.council && scope.complaintExport && scope.internalGovernance)) &&
       (!enabled.complaints || scope.complaintExport);
     const exceedsArchiveLimit = Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 750000;
     const exportIssues = [
+      ...(!snapshot.generatedBy || !snapshot.role ? ["Confirm your full name and position in your officer profile before finalizing this report."] : []),
       ...(!canSave || !president || !(admin || assignment) ? ["Your role or reporting scope does not allow finalizing this report."] : []),
-      ...(end > now && filter.period !== "activities" && !(type === "complaints" && overall)
+      ...(end > now && !["activities", "current-term"].includes(filter.period) && !(type === "complaints" && overall)
         ? ["This reporting period is still open. Select a completed period."] : []),
-      ...validationIssues,
+      ...validationIssues, ...model.workbookIssues(snapshot),
       ...(exceedsArchiveLimit
         ? ["This report is too large to save. Select fewer records or activities."] : []),
     ];
@@ -606,7 +664,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       const id = key + "-" + version;
       const status = finalize ? (saved?.finalized ? "Revised" : "Finalized") : "Preliminary";
       const metadata = { key, type, start, end, cutoff, generatedAt: now, generatedBy: snapshot.generatedBy,
-        ...(overall ? { period: filter.period } : {}),
+        ...(overall || filter.period === "current-term" ? { period: filter.period } : {}),
         status, version, reason: finalize && saved?.finalized ? data.reason.trim() : "" };
       tx.create(reports.doc(id), { scopeHash, generatedAt: now, metadata, report: snapshot });
       tx.set(manifest, { id, signature, finalized: finalize, status, version });

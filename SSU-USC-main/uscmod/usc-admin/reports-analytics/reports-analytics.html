@@ -194,6 +194,12 @@
       </header>
       <p id="reportParticipationScope" class="reports-section-caption" hidden></p>
       <form id="reportOptions" class="reports-filters">
+        <label id="reportGeneralPeriod" hidden>Reporting scope
+          <select name="generalPeriod">
+            <option value="current-term">Active council term to date</option>
+            <option value="monthly">Completed month</option>
+          </select>
+        </label>
         <label id="reportGenerateMonth" hidden>Month<input name="month" type="month"></label>
         <fieldset id="reportActivitySelection" aria-describedby="reportActivityHelp" hidden>
           <legend>Completed activities</legend>

@@ -202,7 +202,8 @@ export function previewNarrativeReport(report, authorizeDownload = null) {
 export async function downloadConsolidatedReport(dataset, format) {
   const { consolidatedNarrative, consolidatedWorkbook } = await import("./consolidated-reporting-export.mjs");
   const { metadata, report } = dataset;
-  const period = new Date(report.start + 8 * 3600000).toISOString().slice(0, 10);
+  const fileDate = report.workbookVersion === 2 && !report.start ? report.cutoff : report.start;
+  const period = new Date(fileDate + 8 * 3600000).toISOString().slice(0, 10);
   const name = `SSU-USC-${metadata.type}-${period}-v${metadata.version}`;
   const files = [];
   if (format === "pdf" || format === "both") {
@@ -211,8 +212,9 @@ export async function downloadConsolidatedReport(dataset, format) {
   }
   if (format === "excel" || format === "both") {
     const ExcelJS = await library("ExcelJS", "../vendor/exceljs/exceljs-4.4.0.min.js");
+    const { excelFilename } = await import("./report-workbook.mjs");
     files.push([await consolidatedWorkbook(ExcelJS, dataset).xlsx.writeBuffer(),
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx"]);
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excelFilename(dataset)]);
   }
   for (const file of files) download(...file);
 }

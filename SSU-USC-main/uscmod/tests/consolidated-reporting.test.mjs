@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { monthPeriod, midnight, participationTotals, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
+import { monthPeriod, midnight, participationTotals, participationSections, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
+import { excelFilename } from "../shared/report-workbook.mjs";
 import { consolidatedNarrative, consolidatedWorkbook } from "../shared/consolidated-reporting-export.mjs";
 import { writeNarrativePdf } from "../shared/reporting-documents.js";
 const require = createRequire(import.meta.url);
@@ -151,4 +152,39 @@ test("complaint department normalization and zero-activity months retain verifie
   ], Date.parse("2026-11-05"));
   assert.deepEqual(activity, [{ month: "2026-08", submitted: 1, resolved: 0 },
     { month: "2026-09", submitted: 0, resolved: 0 }, { month: "2026-10", submitted: 0, resolved: 1 }]);
+});
+
+test("Excel keeps separate academic paths without exposing restricted details and rejects mismatched totals", async () => {
+  const records = ["CAS", "COED"].map((college, index) => ({ ...rows[index], college, program: "Shared",
+    yearLevel: "1st Year", section: "" }));
+  const totals = { ...participationTotals(records), events: 1, programs: 0 };
+  const participation = { totals, sections: participationSections(records), details: [],
+    catalog: [{ source: "events", id: "one", title: "=Activity", status: "Completed", counts: { ...totals } }] };
+  const dataset = { report: { workbookVersion: 2, filters: { type: "participation", period: "activities" },
+    cutoff: now, participation, limits: ["Individual attendance is restricted for part or all of this scope."] },
+    metadata: { key: "scope", version: 1, generatedAt: now, status: "Finalized" } };
+  const book = new Excel.Workbook();
+  await book.xlsx.load(await consolidatedWorkbook(Excel, dataset).xlsx.writeBuffer());
+  assert.equal(book.getWorksheet("Events and Programs").getCell("A8").value, "=Activity");
+  assert.match(book.getWorksheet("Student Attendance").getCell("A8").value, /restricted/);
+  for (const sheet of ["Program Analytics", "Year Level Analytics", "Section Analytics"]) {
+    assert.deepEqual(book.getWorksheet(sheet).getSheetValues().slice(8).map(row => row[1]), ["CAS", "COED", "Total"]);
+  }
+  assert.equal(book.getWorksheet("Section Analytics").getCell("D8").value, "Not Recorded");
+  participation.catalog[0].counts.absent++;
+  assert.throws(() => consolidatedWorkbook(Excel, dataset), /reconcile/);
+});
+
+test("Excel names use Manila dates, safe scope labels and distinct report references", () => {
+  const report = { filters: { type: "participation", college: "CAS", program: "Arts & Design", period: "activities" },
+    participation: { catalog: [{ title: "../Fiesta: Niño / 2026?" }] }, councilTerm: "2026–2027" };
+  const metadata = { key: "1234567890abcdef", generatedAt: now, version: 2 };
+  const name = excelFilename({ report, metadata });
+  assert.match(name, /Fiesta-Nino-2026_CAS-Arts-Design_2026-2027_2026-12-04_1234567890_v2.xlsx$/);
+  assert.match(name, /^[a-z0-9_-]+[.]xlsx$/i);
+  report.participation.catalog[0].title = "Festival".repeat(100);
+  const long = excelFilename({ report, metadata });
+  assert(long.length < 220);
+  assert.notEqual(long, excelFilename({ report, metadata: { ...metadata, key: "abcdef0123456" } }));
+  assert.notEqual(long, excelFilename({ report, metadata: { ...metadata, version: 3 } }));
 });
