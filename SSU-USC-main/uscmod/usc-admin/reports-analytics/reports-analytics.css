@@ -255,7 +255,6 @@
 .reports-disclosure { padding: 8px 0; border-top: 1px solid var(--reports-line); }
 .reports-disclosure:not(:first-child) { margin-top: 8px; }
 .reports-disclosure[open] > summary { margin-bottom: 8px; }
-#reportGeneration { margin-top: 12px; }
 @container (min-width: 710px) {
   .reports-complaint-summary:has(> :nth-child(2)) { grid-template-columns: minmax(280px, .85fr) minmax(0, 1.35fr); }
 }
@@ -383,7 +382,15 @@
   padding: 4px 10px;
   font-size: .82rem;
 }
-#reportOptions { margin-bottom: 12px; }
+/* Keep the generator's spacing independent of the archive and dashboard. */
+.reports-generator-body, #reportPreview {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(12px, 1.25vw, 18px);
+  min-width: 0;
+}
+.reports-generator-body > :is(.reports-dialog-header, #reportOptions, p) { margin: 0; }
+#reportPreviewContext:empty, #reportPreview:empty { display: none; }
 #reportActivitySelection {
   box-sizing: border-box;
   flex: 0 0 100%;

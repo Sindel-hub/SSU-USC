@@ -479,7 +479,21 @@ async function run() {
     const closeGenerator = () => generator.getByRole("button", { name: "Close report generator" }).click();
     const month = generator.getByLabel("Month", { exact: true });
     const previewButton = generator.getByRole("button", { name: "Preview report" });
-    const previewReady = () => generator.locator("#reportGeneration").waitFor();
+    const previewReady = async () => {
+      await generator.locator("#reportGeneration").waitFor();
+      await generator.locator("#reportPreview").evaluate(preview => {
+        const visible = [...preview.children].filter(node => node.getClientRects().length);
+        const layouts = visible.map(node => node.getBoundingClientRect());
+        const sections = [...preview.parentElement.children].filter(node => node.getClientRects().length);
+        const previous = sections[sections.indexOf(preview) - 1].getBoundingClientRect();
+        const exportPanel = preview.nextElementSibling.getBoundingClientRect();
+        if (!layouts.length || layouts[0].top - previous.bottom < 10 ||
+            exportPanel.top - layouts.at(-1).bottom < 10 ||
+            layouts.some((layout, i) => i > 0 && layout.top - layouts[i - 1].bottom < 10)) {
+          throw Error("Report preview sections need visible vertical spacing.");
+        }
+      });
+    };
     await launch();
     assert(await month.isVisible());
     await month.fill("2026-11");
@@ -530,6 +544,10 @@ async function run() {
     await previewReady();
     await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
     assert.equal(appliedFilters.period, "overall");
+    await capture("complaint-report-preview");
+    await page.setViewportSize({ width: 390, height: 920 });
+    await previewReady();
+    await page.setViewportSize({ width: 1440, height: 920 });
     await closeGenerator();
     await open("General Analytics", "Key performance indicators");
     assert(!await page.locator("#reportMonth").isVisible());
