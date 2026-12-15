@@ -246,11 +246,16 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       return indexed(() => bounded(range(source, "createdAtMs", from, until), fields, max),
         () => bounded(source, fields, max, row => inRange(row.createdAtMs, from, until)));
     };
+    const officerName = await generatingOfficer(db, actor, profile, assignment);
+    // Legacy office accounts may have only a username. Attribute the report
+    // to the authenticated office without inventing a personal name.
+    const office = admin ? "USC Administration" : role === governance.ROLES.president
+      ? "Office of the USC President" : safeText(assignment.position);
     const result = { workbookVersion: 2, filters: filter, start, end, cutoff, organization: "Samar State University · University Student Council",
       councilTerm: administration || "Not recorded", academicYear: academicSettings?.academicYear &&
         model.midnight(academicSettings.academicYearStartDate) !== null && start >= model.midnight(academicSettings.academicYearStartDate) &&
         model.midnight(academicSettings.academicYearEndDate) !== null && end <= model.midnight(academicSettings.academicYearEndDate)
-        ? safeText(academicSettings.academicYear) : "", generatedBy: await generatingOfficer(db, actor, profile, assignment),
+        ? safeText(academicSettings.academicYear) : "", generatedBy: officerName || office,
       role: admin ? "Administrator" : safeText(assignment.position), limits };
     const trend = overall ? [] : model.monthsBetween(start, Math.max(start + 1, observedEnd));
     const unavailable = async (name, read) => {
@@ -612,14 +617,16 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
 
     const snapshot = JSON.parse(JSON.stringify(result));
     const key = digest([scopeHash, filter, start, end]);
+    // A later verified name should permit a revision of an office-attributed
+    // report without changing the signatures of existing named reports.
     const signature = createHash("sha256")
-      .update(canonicalDataset({ ...snapshot, cutoff: null, generatedBy: null })).digest("hex");
+      .update(canonicalDataset({ ...snapshot, cutoff: null, generatedBy: officerName ? null : office })).digest("hex");
     const canSave = canExport && Boolean(result.participation || result.complaints || result.council) && (type !== "general" || ((president || role === governance.ROLES.secretary) &&
       enabled.complaints && enabled.council && scope.complaintExport && scope.internalGovernance)) &&
       (!enabled.complaints || scope.complaintExport);
     const exceedsArchiveLimit = Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 750000;
     const exportIssues = [
-      ...(!snapshot.generatedBy || !snapshot.role ? ["Confirm your full name and position in your officer profile before finalizing this report."] : []),
+      ...(!snapshot.role ? ["An active officer position is required to finalize this report."] : []),
       ...(!canSave || !president || !(admin || assignment) ? ["Your role or reporting scope does not allow finalizing this report."] : []),
       ...(end > now && !["activities", "current-term"].includes(filter.period) && !(type === "complaints" && overall)
         ? ["This reporting period is still open. Select a completed period."] : []),
