@@ -470,7 +470,7 @@ const server = http.createServer(async (req, res) => {
       const panel = page.locator(".module-analytics-panel:visible");
       const notice = panel.getByText("Reports are available once the activity is completed and attendance records are finalized.", { exact: true });
       await notice.waitFor();
-      assert.equal(await panel.locator("[data-export]:disabled").count(), 4);
+      assert.equal(await panel.locator("[data-export]:disabled").count(), 3);
       await panel.locator(".ma-records tbody tr").first().waitFor();
       await panel.locator("footer").screenshot({ path: path.join(output, source + "-locked.png") });
 
@@ -482,7 +482,7 @@ const server = http.createServer(async (req, res) => {
       }, { source, eventId });
       await refresh();
       await panel.getByRole("cell", { name: "Absent", exact: true }).waitFor();
-      assert.equal(await panel.locator("[data-export]:disabled").count(), 4);
+      assert.equal(await panel.locator("[data-export]:disabled").count(), 3);
       activity.completedAtMs = f.now;
       const updated = page.waitForResponse(response => response.url().endsWith("/api/management") &&
         response.request().postDataJSON()?.action === "reportingPage");
@@ -490,7 +490,7 @@ const server = http.createServer(async (req, res) => {
       const payload = (await (await updated).json()).data;
       assert.equal(payload.event.completedAtMs, f.now);
       await notice.waitFor({ state: "hidden" });
-      assert.equal(await panel.locator("[data-export]:enabled").count(), 4);
+      assert.equal(await panel.locator("[data-export]:enabled").count(), 3);
 
       const download = page.waitForEvent("download");
       await panel.getByRole("button", { name: "Download Overall Report" }).click();
@@ -498,7 +498,7 @@ const server = http.createServer(async (req, res) => {
       await page.close();
     }
     assert.deepEqual(errors, []);
-    console.log("PASS: Events and Programs preserve records and unlock all four downloads after official completion and finalization.");
+    console.log("PASS: Events and Programs preserve records and unlock all three Excel downloads after official completion and finalization.");
     return;
   }
   if (process.argv.includes("--monitoring-roster")) {
@@ -655,7 +655,7 @@ const server = http.createServer(async (req, res) => {
     console.log("PASS: Events and Programs list registered no-shows under Absent after window closure or official completion.");
     return;
   }
-  if (process.argv.includes("--complaint-feedback")) {
+  if (process.argv.includes("--complaint-feedback") || process.argv.includes("--complaint-exports")) {
     const output = "/workspace/review-artifacts/event-program-composer-scroll";
     fs.mkdirSync(output, { recursive: true });
     f.records.get("users/operator").officerPermissions.push(
@@ -668,6 +668,19 @@ const server = http.createServer(async (req, res) => {
       category: "Facilities and Infrastructure", status: "Under Review", classification: "Student Level",
       createdAt: f.now, thread: [],
     });
+    if (process.argv.includes("--complaint-exports")) {
+      const reports = await pageFor("operator", "/usc-admin/complaints/complaint-reports.html");
+      await reports.getByRole("heading", { name: "Complaint status", exact: true }).waitFor();
+      assert.equal(await reports.getByRole("heading", { name: "Complaint Status by Department" }).count(), 0);
+      assert.equal(await reports.getByText("Verified resolution rate", { exact: true }).count(), 0);
+      assert.equal(await reports.getByRole("button", { name: "Generate Narrative Report" }).count(), 0);
+      const completed = reports.waitForEvent("download");
+      await reports.getByRole("button", { name: "Generate Excel Report" }).click();
+      assert.match((await completed).suggestedFilename(), /\.xlsx$/);
+      await reports.close();
+      console.log("PASS: Complaint reports show Excel export and omit the requested dashboard sections.");
+      return;
+    }
     const review = await pageFor("operator", "/usc-admin/complaints/complaints.html");
     await review.unroute("**/shared/security-client.js*");
     await review.route("**/shared/security-client.js*", route => route.fulfill({
@@ -706,7 +719,11 @@ const server = http.createServer(async (req, res) => {
     await review.evaluate(() => document.querySelector("#complaintCaseDialog")?.close());
     await review.getByRole("button", { name: "Complaint Reports", exact: true }).click();
     const detailed = review.frameLocator('iframe[title="Complaint reports and analytics"]');
-    await detailed.getByRole("heading", {name:"Complaint Status by Department"}).waitFor();
+    await detailed.getByRole("heading", { name: "Complaint status", exact: true }).waitFor();
+    assert.equal(await detailed.getByRole("heading", { name: "Complaint Status by Department" }).count(), 0);
+    assert.equal(await detailed.getByText("Verified resolution rate", { exact: true }).count(), 0);
+    assert.equal(await detailed.getByRole("button", { name: "Generate Narrative Report" }).count(), 0);
+    assert(await detailed.getByRole("button", { name: "Generate Excel Report" }).isVisible());
     assert(!await detailed.locator('input[name="from"]').isVisible());
     const departmentChart = detailed.getByRole("heading", {name:"Complaints by department", exact:true}).locator("..");
     await departmentChart.getByRole("button", {name:/COED/}).click();
@@ -1653,13 +1670,7 @@ const server = http.createServer(async (req, res) => {
   await phaseAnalytics.locator("[data-program]").first().click();
   await phaseAnalytics.locator('[data-year="4"]').click();
   await phaseAnalytics.locator("[data-section]").first().click();
-  await phaseAnalytics.getByRole("button", { name: "Generate Narrative Report" }).click();
-  const officialAttendance = officer.getByRole("dialog", { name: "EVENT AND PROGRAM PARTICIPATION NARRATIVE REPORT" });
-  await officialAttendance.getByRole("heading", { name: "V. Year-Level Participation Analysis" }).waitFor();
-  assert.doesNotMatch(await officialAttendance.innerText(), /Section|\[\[[^\]]+\]\]/i);
-  assert.match(await officialAttendance.innerText(), /Prepared by:/);
-  await officialAttendance.screenshot({ path: path.join(output, "official-attendance-narrative-preview.png") });
-  await officialAttendance.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await phaseAnalytics.getByRole("button", { name: "Generate Narrative Report" }).count(), 0);
   const records = phaseAnalytics.locator(".ma-records");
   assert.equal(await records.locator('[data-academic-filter="college"]').inputValue(), "");
   await records.locator('[data-academic-filter="college"]').selectOption("College of Arts and Sciences");
@@ -1776,16 +1787,9 @@ const server = http.createServer(async (req, res) => {
   await reportFrame.locator("#reportCharts").evaluate((node) => node.scrollIntoView({ block: "start" }));
   await checkReportPosition();
   await officer.screenshot({ path: path.join(output, "complaint-reports-charts.png") });
-  await reportFrame.getByRole("button", { name: "Generate Narrative Report" }).click();
-  const narrative = reportFrame.getByRole("dialog", { name: "Complaints and Feedback Narrative Report" });
-  await narrative.getByRole("heading", { name: "V. Summary of Findings" }).waitFor();
-  await officer.screenshot({ path: path.join(output, "complaint-narrative-preview.png") });
-  const pdfDownload = officer.waitForEvent("download");
-  await narrative.getByRole("button", { name: "Download PDF" }).click();
-  const pdf = await pdfDownload;
-  assert.match(pdf.suggestedFilename(), /\.pdf$/);
-  assert.equal(fs.readFileSync(await pdf.path()).subarray(0, 5).toString(), "%PDF-");
-  await narrative.getByRole("button", { name: "Close", exact: true }).click();
+  assert.equal(await reportFrame.getByRole("button", { name: "Generate Narrative Report" }).count(), 0);
+  assert.equal(await reportFrame.getByText("Verified resolution rate", { exact: true }).count(), 0);
+  assert.equal(await reportFrame.getByRole("heading", { name: "Complaint Status by Department" }).count(), 0);
   const complaintDownload = officer.waitForEvent("download");
   await downloadButton.click();
   assert.match((await complaintDownload).suggestedFilename(), /\.xlsx$/);

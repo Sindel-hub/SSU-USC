@@ -24,7 +24,6 @@ export function mountStudentAnalyticsReports(button) {
         <p role="status">Loading authorized records…</p>
       </div>
       <footer><button type="button" data-report-close>Close</button>
-        <button type="button" data-report="narrative" disabled>Generate Narrative Report</button>
         <button type="button" data-report="excel" disabled>Generate Excel Report</button></footer>`;
     const form = dialog.querySelector("form");
     const message = dialog.querySelector("[role=status]");

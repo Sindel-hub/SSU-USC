@@ -1,5 +1,5 @@
 import { chartColor } from "./chart-colors.mjs";
-import { complaintRecords, complaintSummaryTable } from "../usc-admin/reports-analytics/report-dashboard.js?v=verified-complaint-departments";
+import { complaintRecords } from "../usc-admin/reports-analytics/report-dashboard.js?v=verified-complaint-departments";
 import { departmentStyle } from "./module-analytics-model.mjs";
 import { moduleLoaded } from "./module-loading.js";
 import { timestampMillis } from "./engagement-report-model.mjs";
@@ -29,7 +29,7 @@ narrativeButton.textContent = "Generate Narrative Report";
 narrativeButton.disabled = true;
 const excelButton = document.querySelector("#reportExport");
 excelButton.textContent = "Generate Excel Report";
-excelButton.before(narrativeButton);
+// Keep the narrative action detached while the reporting UI offers Excel only.
 const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -460,8 +460,7 @@ function complaintReport() {
     card("Total complaints", num(s.total)) +
     model.COMPLAINT_STATUSES.map((k) =>
       card(k, num(s.counts[k]), `data-status="${esc(k)}"`),
-    ).join("") +
-    card("Verified resolution rate", pct(s.resolutionRate));
+    ).join("");
   const other = s.total - Object.values(s.counts).reduce((total, count) => total + count, 0);
   const chartCounts = other ? { ...s.counts, Other: other } : s.counts;
   document.querySelector("#reportCharts").innerHTML =
@@ -489,14 +488,6 @@ function complaintReport() {
   const tableHost = document.querySelector("#reportTable");
   tableHost.replaceChildren();
   document.querySelector("#reportPagination").replaceChildren();
-  const filterRecords = caps.complaintDetails ? (college, status) => {
-    state.college = college;
-    state.status = status;
-    form.elements.status.value = status;
-    save();
-    void refreshFilteredReport();
-  } : null;
-  complaintSummaryTable(tableHost, analytics.departmentRows || [], filterRecords);
   if (caps.complaintDetails) {
     const records = document.createElement("div");
     complaintRecords(records, rows.map(r => ({
