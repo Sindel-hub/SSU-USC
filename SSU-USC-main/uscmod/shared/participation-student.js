@@ -4,7 +4,7 @@ import { listenAttendanceChanges } from "./attendance-updates.js";
 import { loadStudentParticipation, participationTotals } from "./student-participation.mjs";
 import { hostedManagementCall as call } from "./hosted-management-client.js";
 import { auth } from "../firebase/firebase-config.js";
-import { participationStatCards, showParticipationHistory } from "./participation-history.js?v=tracker-headings-1";
+import { participationStatCards, showParticipationHistory } from "./participation-history.js?v=three-summary-cards-1";
 const authorized = await (globalThis.USC_AUTH_READY || Promise.resolve(false));
 const host = document.getElementById("myStudentQR");
 const message = document.getElementById("studentQRMessage");
