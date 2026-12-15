@@ -336,7 +336,22 @@ test("centralized reports enforce scope, combine activity sources and preserve i
     await assert.rejects(call({ action:"save", filters:selectedProgram, signature:provisional.signature, finalize:true }),
       { code:"failed-precondition" });
     await program.update({ timeOutClosesAtMs:clock() });
-    assert.equal((await call({ action:"preview", filters:selectedProgram })).canFinalize, true);
+    const ready = await call({ action:"preview", filters:selectedProgram });
+    assert.equal(ready.canFinalize, true);
+    const saveProgram = signature => call({ action:"save", filters:selectedProgram, signature, finalize:true });
+    const first = await saveProgram(ready.signature);
+    await program.update({ venue: "Updated venue" });
+    const refreshed = await call({ action:"preview", filters:selectedProgram });
+    assert.equal(refreshed.canFinalize, true);
+    assert.equal(refreshed.reportStatus, "Preliminary");
+    await assert.rejects(saveProgram(ready.signature), { code:"failed-precondition" });
+    const second = await saveProgram(refreshed.signature);
+    assert.equal(second.metadata.status, "Finalized");
+    assert.equal(second.metadata.reason, "");
+    assert.equal(second.metadata.version, 2);
+    assert.equal((await saveProgram(refreshed.signature)).id, second.id);
+    const originalProgram = await call({ action:"download", id:first.id });
+    assert.equal(originalProgram.report.participation.catalog[0].venue, "");
     failAudit = true;
     const complaintFilters = { type:"complaints", month:"2026-12" };
     const available = await call({ action:"preview", filters:complaintFilters }, president, "officer");
