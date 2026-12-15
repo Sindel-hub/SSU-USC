@@ -19,13 +19,11 @@ export function participationSummary(rows, includeIncomplete = false) {
   const registered = rows.filter(row => row.status !== "Not Registered");
   const attended = registered.filter(row => row.status === "Completed").length;
   const missed = registered.filter(row => row.status === "Absent").length;
-  const rate = registered.length ? Math.round(attended / registered.length * 100) + "%" : "—";
   return [
     ["Registered", registered.length],
     ["Attended", attended],
     ["Missed", missed],
     ...(includeIncomplete ? [["Incomplete", registered.filter(row => row.status === "Incomplete").length]] : []),
-    ["Participation Rate", rate],
   ];
 }
 
