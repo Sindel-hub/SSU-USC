@@ -1,3 +1,4 @@
+import { analyticsWorkbook } from "./report-workbook.mjs";
 import { manilaDate, REPORT_LABELS } from "./consolidated-reporting-model.mjs";
 
 const period = report => ({ overall: "Overall", activities: "Selected completed activities" })[report.filters?.period] || `${manilaDate(report.start)} to ${manilaDate(report.end - 1)}`;
@@ -55,6 +56,8 @@ function filterText(filters) {
 }
 
 export function consolidatedWorkbook(ExcelJS, { report, metadata }) {
+  if (report.workbookVersion === 2) return analyticsWorkbook(ExcelJS, { report, metadata });
+  // Keep archived snapshots on their original schema and worksheet layout.
   const book = new ExcelJS.Workbook();
   book.creator = "Samar State University · University Student Council";
   book.created = new Date(metadata.generatedAt);

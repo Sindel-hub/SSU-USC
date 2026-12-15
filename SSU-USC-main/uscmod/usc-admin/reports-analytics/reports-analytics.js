@@ -289,9 +289,10 @@ function initialize() {
 
   async function refreshPreview() {
     if (!generator.open || !options.reportValidity()) return;
-    const monthly = ["general", "council"].includes(tab);
-    const filters = { type: tab, period: monthly ? "monthly" : tab === "participation" ? "activities" : "overall" };
-    if (monthly) filters.month = options.elements.month.value;
+    const period = tab === "general" ? options.elements.generalPeriod.value :
+      tab === "council" ? "monthly" : tab === "participation" ? "activities" : "overall";
+    const filters = { type: tab, period };
+    if (period === "monthly") filters.month = options.elements.month.value;
     if (tab === "participation") {
       const selected = selectedActivities();
       if (!selected.length || selected.length > 20) {
@@ -331,6 +332,10 @@ function initialize() {
 
   options.onsubmit = event => { event.preventDefault(); void refreshPreview(); };
   options.onchange = event => {
+    if (event.target.name === "generalPeriod") {
+      $("reportGenerateMonth").hidden = event.target.value !== "monthly";
+      options.elements.month.required = event.target.value === "monthly";
+    }
     if (event.target.name === "activities") {
       if (selectedActivities().length > 20) {
         event.target.checked = false;
@@ -348,7 +353,9 @@ function initialize() {
   archive.onclose = () => { historyTicket++; };
 
   $("openReportGenerator").onclick = () => {
-    const monthly = ["general", "council"].includes(tab);
+    $("reportGeneralPeriod").hidden = tab !== "general";
+    options.elements.generalPeriod.value = "current-term";
+    const monthly = tab === "council";
     $("report-generator-title").textContent = "Generate report · " + REPORT_LABELS[tab];
     $("reportGenerateMonth").hidden = !monthly;
     options.elements.month.required = monthly;

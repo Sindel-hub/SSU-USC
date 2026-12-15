@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { monthPeriod, midnight, participationTotals, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
+import { monthPeriod, midnight, participationTotals, participationSections, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
 import { consolidatedNarrative, consolidatedWorkbook } from "../shared/consolidated-reporting-export.mjs";
 import { writeNarrativePdf } from "../shared/reporting-documents.js";
 const require = createRequire(import.meta.url);
@@ -151,4 +151,25 @@ test("complaint department normalization and zero-activity months retain verifie
   ], Date.parse("2026-11-05"));
   assert.deepEqual(activity, [{ month: "2026-08", submitted: 1, resolved: 0 },
     { month: "2026-09", submitted: 0, resolved: 0 }, { month: "2026-10", submitted: 0, resolved: 1 }]);
+});
+
+test("Excel keeps separate academic paths without exposing restricted details and rejects mismatched totals", async () => {
+  const records = ["CAS", "COED"].map((college, index) => ({ ...rows[index], college, program: "Shared",
+    yearLevel: "1st Year", section: "" }));
+  const totals = { ...participationTotals(records), events: 1, programs: 0 };
+  const participation = { totals, sections: participationSections(records), details: [],
+    catalog: [{ source: "events", id: "one", title: "=Activity", status: "Completed", counts: { ...totals } }] };
+  const dataset = { report: { workbookVersion: 2, filters: { type: "participation", period: "activities" },
+    cutoff: now, participation, limits: ["Individual attendance is restricted for part or all of this scope."] },
+    metadata: { key: "scope", version: 1, generatedAt: now, status: "Finalized" } };
+  const book = new Excel.Workbook();
+  await book.xlsx.load(await consolidatedWorkbook(Excel, dataset).xlsx.writeBuffer());
+  assert.equal(book.getWorksheet("Events and Programs").getCell("A8").value, "=Activity");
+  assert.match(book.getWorksheet("Student Attendance").getCell("A8").value, /restricted/);
+  for (const sheet of ["Program Analytics", "Year Level Analytics", "Section Analytics"]) {
+    assert.deepEqual(book.getWorksheet(sheet).getSheetValues().slice(8).map(row => row[1]), ["CAS", "COED", "Total"]);
+  }
+  assert.equal(book.getWorksheet("Section Analytics").getCell("D8").value, "Not Recorded");
+  participation.catalog[0].counts.absent++;
+  assert.throws(() => consolidatedWorkbook(Excel, dataset), /reconcile/);
 });
