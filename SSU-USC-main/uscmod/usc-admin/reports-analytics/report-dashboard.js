@@ -302,6 +302,12 @@ export function recordDialog(dialogHost, title, headings, rows, { buttonLabel = 
   return trigger;
 }
 
+function studentAttendanceTable(parent, details) {
+  table(parent, ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
+      details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
+        time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true, emptyLabel: "No student records are available in this scope." });
+}
+
 export function renderParticipation(parent, p, analytics, { filters, selectAcademic, preview = false, academicOnly = false }) {
   if (!academicOnly) {
     const totals = !preview && analytics?.overview ? analytics.overview : p.totals;
@@ -318,7 +324,14 @@ export function renderParticipation(parent, p, analytics, { filters, selectAcade
     sourceChart(grid, { totals }, analytics, filters.source, participationSeries);
     studentAttendance(grid, { totals }, true);
   }
-  if (preview) return;
+  if (preview) {
+    if (p.details.length) {
+      const attendance = panel("Student Attendance");
+      studentAttendanceTable(attendance, p.details);
+      parent.append(attendance);
+    }
+    return;
+  }
   const academicPanel = parent.querySelector(".reports-academic-participation") ||
     element("section", null, "reports-academic-participation");
   academicPanel.replaceChildren(element("h2", "Academic Participation"));
@@ -364,9 +377,7 @@ export function renderParticipation(parent, p, analytics, { filters, selectAcade
     const sections = panel("Section Analytics & Student Records");
     sections.append(selector("section", "Academic section", "All sections"));
     bars(sections, academic.section, participationSeries);
-    table(sections, ["Student ID", "Name", "Department", "Program", "Year", "Section", "Activity", "Registration", "Time-in", "Time-out", "Status"],
-      p.details.map(row => [row.studentId, row.name, row.college, row.program, row.yearLevel, row.section, row.activity, row.registration,
-        time(row.timeIn), time(row.timeOut), row.status]), { search: true, sort: true, emptyLabel: "No student records are available in this scope." });
+    studentAttendanceTable(sections, p.details);
     academicPanel.append(sections);
   }
   if (academicOnly) return;
