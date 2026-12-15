@@ -27,6 +27,28 @@ const parts = ["council", "document", "meetings", "announcements", "surveys"];
 const safeText = (value, length = 200) => typeof value === "string" ? value.slice(0, length) : "";
 const knownId = value => typeof value === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
 
+// Use only records tied to the authenticated account. Historical downloads
+// return the saved attribution before reaching this lookup.
+async function generatingOfficer(db, uid, profile, assignment) {
+  const studentId = safeText(profile.studentId);
+  const school = /^\d{1,64}$/.test(studentId)
+    ? (await db.doc("school_accounts/" + studentId).get()).data() : null;
+  const candidates = [];
+  for (const record of [school?.uid === uid ? school : null, profile]) {
+    if (!record) continue;
+    candidates.push(record.fullName);
+    if (record.firstName && record.lastName) {
+      candidates.push([record.firstName, record.middleName, record.lastName, record.suffix]
+        .map(part => safeText(part).trim()).filter(Boolean).join(" "));
+    }
+  }
+  candidates.push(assignment?.officerName);
+  return candidates.map(value => safeText(value).trim().replace(/\s+/g, " ")).find(name =>
+    /\p{L}.*\s+.*\p{L}/u.test(name) && !name.includes("@") &&
+    ![profile.username, uid, assignment?.position, "USC " + assignment?.position, "Unnamed officer", "Not recorded", "Unknown officer", "Test User", "Test Officer"]
+      .some(alias => name.toLowerCase() === safeText(alias).trim().toLowerCase())) || "";
+}
+
 async function bounded(query, fields, maximum, include) {
   const rows = [];
   let cursor, scanned = 0;
@@ -228,7 +250,8 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       councilTerm: administration || "Not recorded", academicYear: academicSettings?.academicYear &&
         model.midnight(academicSettings.academicYearStartDate) !== null && start >= model.midnight(academicSettings.academicYearStartDate) &&
         model.midnight(academicSettings.academicYearEndDate) !== null && end <= model.midnight(academicSettings.academicYearEndDate)
-        ? safeText(academicSettings.academicYear) : "", generatedBy: safeText(profile.fullName || profile.displayName || assignment?.officerName), role: safeText(role || (admin ? "Administrator" : "")), limits };
+        ? safeText(academicSettings.academicYear) : "", generatedBy: await generatingOfficer(db, actor, profile, assignment),
+      role: admin ? "Administrator" : safeText(assignment.position), limits };
     const trend = overall ? [] : model.monthsBetween(start, Math.max(start + 1, observedEnd));
     const unavailable = async (name, read) => {
       try { return await read(); }
@@ -596,6 +619,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       (!enabled.complaints || scope.complaintExport);
     const exceedsArchiveLimit = Buffer.byteLength(JSON.stringify(snapshot), "utf8") > 750000;
     const exportIssues = [
+      ...(!snapshot.generatedBy || !snapshot.role ? ["Confirm your full name and position in your officer profile before finalizing this report."] : []),
       ...(!canSave || !president || !(admin || assignment) ? ["Your role or reporting scope does not allow finalizing this report."] : []),
       ...(end > now && !["activities", "current-term"].includes(filter.period) && !(type === "complaints" && overall)
         ? ["This reporting period is still open. Select a completed period."] : []),

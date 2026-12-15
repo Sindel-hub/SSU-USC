@@ -617,7 +617,7 @@ async function run() {
     assert.equal(await history.getByLabel("File format").count(), 0);
     const historicalDownload = page.waitForEvent("download");
     await history.getByRole("button", { name: "Download General Consolidated Report version 1" }).click();
-    assert((await historicalDownload).suggestedFilename().endsWith(".xlsx"));
+    assert.match((await historicalDownload).suggestedFilename(), /^SSU-USC_General-Consolidated_.*_v[0-9]+[.]xlsx$/);
     await history.getByRole("button", { name: "Close report history" }).click();
     await open("Complaints & Feedback", "Complaint indicators");
     await page.getByRole("button", { name: "Report History", exact: true }).click();

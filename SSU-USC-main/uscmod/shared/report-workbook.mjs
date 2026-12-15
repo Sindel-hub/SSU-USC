@@ -18,6 +18,27 @@ const scopePeriod = report => {
     manilaDate(start) + " to " + manilaDate(end - 1);
 };
 
+const academicFilters = filters => [filters.college, filters.program, filters.yearLevel, filters.section].filter(Boolean);
+
+// Keep the reference suffix even when long titles or academic paths are shortened.
+export function excelFilename({ report, metadata }) {
+  const filters = report.filters;
+  const type = filters.type;
+  const category = { general: "General-Consolidated", participation: "Events-Programs-Participation",
+    complaints: "Complaints-Feedback", council: "Student-Council-Activities" }[type];
+  const clean = (value, length) => String(value || "").normalize("NFKD").replace(/\p{M}/gu, "")
+    .replace(/[^a-z0-9]+/gi, "-").slice(0, length).replace(/^-+|-+$/g, "");
+  const activities = type === "participation" ? report.participation?.catalog || [] : [];
+  const activity = activities.length === 1 ? activities[0].title : activities.length ? activities.length + " activities" : "";
+  const scope = [...academicFilters(filters), filters.complaintStatus, filters.council].filter(Boolean).join("-")
+    || (type === "participation" ? "University-wide" : "");
+  const coverage = filters.period === "current-term" ? "Term-to-date" : filters.month ||
+    (filters.period === "overall" ? "Overall" : "");
+  return ["SSU-USC", category, clean(activity, 46), clean(scope, 45), clean(coverage, 14),
+    clean(report.councilTerm, 20), manilaDate(metadata.generatedAt), clean(metadata.key, 10),
+    "v" + metadata.version].filter(Boolean).join("_") + ".xlsx";
+}
+
 function rollup(sections, depth) {
   const groups = new Map();
   for (const section of sections) {
@@ -99,7 +120,7 @@ export function analyticsWorkbook(ExcelJS, { report, metadata }) {
   const general = filters.type === "general";
   const title = REPORT_LABELS[filters.type] + (general ? "" : " Report");
   const scope = scopePeriod(report);
-  const academicScope = [filters.college, filters.program, filters.yearLevel, filters.section].filter(Boolean).join(" · ");
+  const academicScope = academicFilters(filters).join(" · ");
   const subtitle = [p && !general && p.catalog.length === 1 ? text(p.catalog[0].title) : scope,
     academicScope, filters.complaintStatus].filter(Boolean).join(" · ");
   const book = new ExcelJS.Workbook();
@@ -132,7 +153,9 @@ export function analyticsWorkbook(ExcelJS, { report, metadata }) {
     banner(2, "SAMAR STATE UNIVERSITY", 14, "FFFFFF", true);
     banner(3, "University Student Council · Catbalogan City, Samar", 11, "FFFFFF");
     banner(4, title, 14, navy, true);
-    banner(5, "Council term: " + text(report.councilTerm) + "   |   " + subtitle, 10, "F2F8FE");
+    const information = name === "Report Information";
+    if (information) page.getRow(5).height = 6;
+    else banner(5, "Council term: " + text(report.councilTerm) + "   |   " + subtitle, 10, "F2F8FE");
     banner(6, name === "General Summary" ? name + "   ·   Generated " + manilaDate(metadata.generatedAt) : name, 12, "FFFFFF", true);
     function line(values, kind) {
       const row = page.addRow(values);
@@ -144,7 +167,9 @@ export function analyticsWorkbook(ExcelJS, { report, metadata }) {
         cell.font = { name: "Calibri", size: 11, bold: !!kind, color: { argb: kind ? "FF174675" : "FF243F59" } };
         cell.alignment = { vertical: "middle", wrapText: true, indent: 1,
           horizontal: typeof value === "number" ? "right" : "left" };
-        if (value instanceof Date) cell.numFmt = /Time|Submitted|Resolved|Published|Value/.test(label)
+        if (information && value instanceof Date) {
+          cell.numFmt = values[0] === "Data Cutoff" ? "mmmm d, yyyy, h:mm AM/PM" : "mmmm d, yyyy";
+        } else if (value instanceof Date) cell.numFmt = /Time|Submitted|Resolved|Published/.test(label)
           ? "mmm d, yyyy h:mm AM/PM" : "mmm d, yyyy";
         if (label === "Attendance Rate" && typeof value === "number") cell.numFmt = "0.00%";
         if (typeof value === "string") lines = Math.max(lines, value.split("\n")
@@ -154,7 +179,7 @@ export function analyticsWorkbook(ExcelJS, { report, metadata }) {
     }
     line(headers, "header");
     rows.forEach(values => line(values));
-    page.autoFilter = { from: { row: header, column: 1 }, to: { row: page.rowCount, column: headers.length } };
+    if (!information) page.autoFilter = { from: { row: header, column: 1 }, to: { row: page.rowCount, column: headers.length } };
     if (total) line(total, "total");
     if (!rows.length && !total) {
       const restricted = report.limits.some(note => note.includes("restricted") &&
@@ -254,16 +279,14 @@ export function analyticsWorkbook(ExcelJS, { report, metadata }) {
   }
   const info = [
     ["Report Reference", "SSU-" + metadata.key.slice(0, 16).toUpperCase() + "-" + metadata.version],
-    ["Reporting Scope", scope], ["Council Term", text(report.councilTerm)],
-    ...(report.academicYear ? [["Academic Year", report.academicYear]] : []),
-    ["Generated (Manila)", date(metadata.generatedAt)], ["Data Cutoff (Manila)", date(report.cutoff)],
-    ["Generating Officer", text(report.generatedBy)], ["Position", text(report.role)],
-    ["Report Status", metadata.status], ["Version", metadata.version],
-    ...(metadata.reason ? [["Revision Reason", metadata.reason]] : []),
-    ...(p && !general ? [["Activities", p.catalog.map(row => row.title).join("\n")],
-      ["Academic Scope", academicScope || "University-wide"]] : []),
-    ...report.limits.map(limit => ["Scope Note", limit]),
+    ["Council Term", text(report.councilTerm)],
+    ["Report Coverage", [scope, filters.complaintStatus, filters.council].filter(Boolean).join(" · ")],
+    ...(p && !general && p.catalog.length ? [[p.catalog.length === 1 ? "Activity" : "Activities",
+      p.catalog.map(row => text(row.title)).join("\n")]] : []),
+    ["Academic Scope", academicScope || "University-wide"],
+    ["Generated By", text(report.generatedBy)], ["Position", text(report.role)],
+    ["Date Generated", date(metadata.generatedAt)], ["Data Cutoff", date(report.cutoff)],
   ];
-  sheet("Report Information", ["Field", "Value"], [31, 72], info);
+  sheet("Report Information", ["Field", "Details"], [31, 72], info);
   return book;
 }

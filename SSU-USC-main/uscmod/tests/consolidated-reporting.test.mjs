@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { monthPeriod, midnight, participationTotals, participationSections, complaintBalance } from "../shared/consolidated-reporting-model.mjs";
+import { excelFilename } from "../shared/report-workbook.mjs";
 import { consolidatedNarrative, consolidatedWorkbook } from "../shared/consolidated-reporting-export.mjs";
 import { writeNarrativePdf } from "../shared/reporting-documents.js";
 const require = createRequire(import.meta.url);
@@ -172,4 +173,18 @@ test("Excel keeps separate academic paths without exposing restricted details an
   assert.equal(book.getWorksheet("Section Analytics").getCell("D8").value, "Not Recorded");
   participation.catalog[0].counts.absent++;
   assert.throws(() => consolidatedWorkbook(Excel, dataset), /reconcile/);
+});
+
+test("Excel names use Manila dates, safe scope labels and distinct report references", () => {
+  const report = { filters: { type: "participation", college: "CAS", program: "Arts & Design", period: "activities" },
+    participation: { catalog: [{ title: "../Fiesta: Niño / 2026?" }] }, councilTerm: "2026–2027" };
+  const metadata = { key: "1234567890abcdef", generatedAt: now, version: 2 };
+  const name = excelFilename({ report, metadata });
+  assert.match(name, /Fiesta-Nino-2026_CAS-Arts-Design_2026-2027_2026-12-04_1234567890_v2.xlsx$/);
+  assert.match(name, /^[a-z0-9_-]+[.]xlsx$/i);
+  report.participation.catalog[0].title = "Festival".repeat(100);
+  const long = excelFilename({ report, metadata });
+  assert(long.length < 220);
+  assert.notEqual(long, excelFilename({ report, metadata: { ...metadata, key: "abcdef0123456" } }));
+  assert.notEqual(long, excelFilename({ report, metadata: { ...metadata, version: 3 } }));
 });

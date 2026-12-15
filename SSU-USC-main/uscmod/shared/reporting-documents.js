@@ -212,8 +212,9 @@ export async function downloadConsolidatedReport(dataset, format) {
   }
   if (format === "excel" || format === "both") {
     const ExcelJS = await library("ExcelJS", "../vendor/exceljs/exceljs-4.4.0.min.js");
+    const { excelFilename } = await import("./report-workbook.mjs");
     files.push([await consolidatedWorkbook(ExcelJS, dataset).xlsx.writeBuffer(),
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx"]);
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", excelFilename(dataset)]);
   }
   for (const file of files) download(...file);
 }
