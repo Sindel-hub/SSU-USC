@@ -637,11 +637,14 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     const canFinalize = exportIssues.length === 0;
     const manifest = db.collection("reporting_consolidated").doc(actor).collection("scopes").doc(key);
     const previous = (await manifest.get()).data();
-    const changed = previous?.finalized === true && previous.signature !== signature;
+    // Participation is finalized in Events & Programs. A fresh export can
+    // archive a new snapshot without a second officer revision workflow.
+    const requiresRevision = type !== "participation" && previous?.finalized === true && previous.signature !== signature;
     if (action === "preview") return { report: type === "general" ? { ...snapshot,
       ...(snapshot.participation ? { participation: { ...snapshot.participation, details: [] } } : {}),
       ...(snapshot.complaints ? { complaints: { ...snapshot.complaints, details: [] } } : {}) } : snapshot, signature, canSave, canFinalize, exportIssues, ...(dashboard && { dashboard }),
-      reportStatus: changed ? "Revision Required" : previous?.finalized ? previous.status || "Finalized" : "Preliminary" };
+      reportStatus: requiresRevision ? "Revision Required" :
+        previous?.finalized && previous.signature === signature ? previous.status || "Finalized" : "Preliminary" };
 
     if (!canSave) fail("failed-precondition", "There is no report available to generate for this scope.");
     if (signature !== data.signature) fail("failed-precondition", "The source data changed. Refresh the preview before generating a report.");
@@ -649,7 +652,7 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
     if (finalize && !canFinalize) fail("failed-precondition", exportIssues.join(" "));
     if (exceedsArchiveLimit)
       fail("resource-exhausted", "The snapshot is too large to archive. Narrow the reporting scope.");
-    if (changed && finalize && (typeof data.reason !== "string" || !data.reason.trim() || data.reason.length > 240))
+    if (requiresRevision && finalize && (typeof data.reason !== "string" || !data.reason.trim() || data.reason.length > 240))
       fail("invalid-argument", "Enter a short reason for the revision.");
     return db.runTransaction(async tx => {
       const fresh = await history.context(tx, request, "reports.generate");
@@ -669,10 +672,10 @@ function createConsolidatedReportingHandler({ db, requireActiveRole, history, cl
       if (saved?.id !== previous?.id) fail("failed-precondition", "Another version was generated. Refresh the report.");
       const version = (saved?.version || 0) + 1;
       const id = key + "-" + version;
-      const status = finalize ? (saved?.finalized ? "Revised" : "Finalized") : "Preliminary";
+      const status = finalize ? (requiresRevision ? "Revised" : "Finalized") : "Preliminary";
       const metadata = { key, type, start, end, cutoff, generatedAt: now, generatedBy: snapshot.generatedBy,
         ...(overall || filter.period === "current-term" ? { period: filter.period } : {}),
-        status, version, reason: finalize && saved?.finalized ? data.reason.trim() : "" };
+        status, version, reason: finalize && requiresRevision ? data.reason.trim() : "" };
       tx.create(reports.doc(id), { scopeHash, generatedAt: now, metadata, report: snapshot });
       tx.set(manifest, { id, signature, finalized: finalize, status, version });
       return { id, metadata };
