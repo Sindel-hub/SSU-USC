@@ -9,7 +9,7 @@ let origin;
 const reports = [];
 let failureHistory = false;
 let appliedFilters, saved, revision = false, failure = false, extraAnnouncement = 0;
-let archive = [], unresolvedAttendance = false;
+let archive = [], unresolvedAttendance = false, restrictAttendanceDetails = false;
 const start = Date.parse("2026-11-01T00:00:00+08:00"), end = Date.parse("2026-12-01T00:00:00+08:00");
 const cas = "College of Arts and Sciences", ed = "College of Education";
 const program = "Bachelor of Information Technology";
@@ -75,7 +75,7 @@ function payload(filters) {
         college: [{ label: cas, registered: 68, checkIns: 60, completed: 55 }, { label: ed, registered: 35, checkIns: 34, completed: 31 },
           { label: "College of Engineering", registered: 17, checkIns: 14, completed: 14 }],
       },
-      details: filters.type === "general" ? [] : [{
+      details: filters.type === "general" || restrictAttendanceDetails ? [] : [{
         studentId: "TEST-01", name: "Sample Student", college: cas, program, yearLevel: "Third Year", section: "A",
         activity: "Student wellness seminar", registration: "Registered", timeIn: start, timeOut: start + 100, status: "Completed",
       }],
@@ -535,6 +535,19 @@ async function run() {
     await generator.getByText("Report Ready for Export", { exact: true }).waitFor();
     assert.equal(appliedFilters.period, "activities");
     assert.deepEqual(appliedFilters.activities.split(",").sort(), ["events/synthetic-event", "programs/synthetic-program"]);
+    const studentAttendance = generator.locator("#reportPreview section").filter({
+      has: page.getByRole("heading", { name: "Student Attendance", exact: true }),
+    });
+    await studentAttendance.getByRole("row", { name: /TEST-01.*Sample Student.*Completed/ }).waitFor();
+    await studentAttendance.getByRole("searchbox").fill("no matching student");
+    await studentAttendance.getByText("No matching records", { exact: true }).waitFor();
+    restrictAttendanceDetails = true;
+    await previewButton.click();
+    await previewReady();
+    assert.equal(await studentAttendance.count(), 0);
+    await generator.getByRole("heading", { name: "Student attendance outcomes" }).waitFor();
+    restrictAttendanceDetails = false;
+
     await closeGenerator();
     await open("Complaints & Feedback", "Complaint indicators");
     await launch();
