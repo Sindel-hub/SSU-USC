@@ -4,7 +4,7 @@ const { active } = require("./officer-term.cjs");
 const { allow, fail, queryRows, common } = require("./governance-common.cjs");
 const { attendanceReporting } = require("./governance-attendance.cjs");
 const { meetingMutations } = require("./governance-meetings.cjs");
-const { recordMutations, readUpload, activityChoices, publicRecord } = require("./governance-records.cjs");
+const { recordMutations, readUpload, activityChoices, completedCouncilActivities, publicRecord } = require("./governance-records.cjs");
 
 const MEETING_COMMANDS = new Set([
   "meetingCreate", "meetingOpen", "meetingLookup", "meetingScan", "meetingClose", "meetingAbsence",
@@ -80,12 +80,13 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
   async function workspace(who) {
     const role = who.position;
     const manage = [ROLES.secretary, ROLES.president].includes(role);
-    const [termRecords, sessions, delegates, corrections, activities, appointments] = await Promise.all([
+    const [termRecords, sessions, delegates, corrections, activities, completedActivities, appointments] = await Promise.all([
       role === ROLES.representative ? [] : listTerm("records", who.term),
       role === ROLES.representative ? [] : listTerm("meetings", who.term),
       delegatedTasks(who),
       role === ROLES.president ? listTerm("corrections", who.term) : [],
       role === ROLES.secretary ? activityChoices(db, clock) : [],
+      role === ROLES.secretary ? completedCouncilActivities(db, clock) : [],
       role === ROLES.secretary ? currentAppointments() : [],
     ]);
     const sort = (a, b) => b.date?.localeCompare(a.date || "") || 0;
@@ -107,7 +108,7 @@ function governance({ db, requireActiveRole, history, clock = Date.now }, model)
         row.ownerPosition !== ROLES.president).sort((a, b) => Number(b.status === "review") - Number(a.status === "review") ||
           (b.reviewedAtMs || b.requestedAtMs || 0) - (a.reviewedAtMs || a.requestedAtMs || 0)),
       alerts: role === ROLES.president ? absenceAlerts(termMeetings) : [],
-      delegated: delegates, activities,
+      delegated: delegates, activities, completedActivities,
       appointments: appointments.filter(row => row.administration === who.term)
         .map(row => ({ id: row.id, name: row.officerName, position: row.position, department: row.department })),
     };

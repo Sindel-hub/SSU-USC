@@ -213,6 +213,24 @@ test("council reports snapshot existing activity data and aggregate attendance t
   await assert.rejects(act(rep, "recordSave", input), denied);
   await assert.rejects(act("student", "recordSave", input), denied);
   await assert.rejects(act(secretary, "recordSave", { ...input, event: { id: "service", source: "programs" } }), wrongState);
+  const program = f.records.get("programs/service");
+  Object.assign(program, { eventDate: "2026-11-19", startTime: "08:00", endTime: "09:00", timeOutClosesAtMs: f.now - 5000 });
+  const programInput = { ...input, operationId: randomUUID(), event: { id: "service", source: "programs" } };
+  assert.deepEqual((await read(secretary, "workspace")).completedActivities.map(row => row.id), ["assembly"]);
+  await assert.rejects(act(secretary, "recordSave", programInput), wrongState);
+  for (const status of ["Draft", "Cancelled"]) {
+    Object.assign(program, { status, completedAtMs: f.now - 1000 });
+    await assert.rejects(act(secretary, "recordSave", programInput), wrongState);
+  }
+  Object.assign(program, { status: "Published", completedAtMs: f.now - 1000 });
+  assert.deepEqual(new Set((await read(secretary, "workspace")).completedActivities.map(row => row.id)), new Set(["assembly", "service"]));
+  f.records.set("governance_records/legacy-program", {
+    kind: "council", term: "2026–2027", status: "published", title: "Archived version of a program accomplishment",
+    sourceKey: "council/programs/service", event: programInput.event,
+  });
+  await assert.rejects(act(secretary, "recordSave", programInput), duplicate);
+  assert.deepEqual((await read(secretary, "workspace")).completedActivities.map(row => row.id), ["assembly"]);
+  f.records.delete("governance_records/legacy-program");
   const { id } = await act(secretary, "recordSave", input);
   assert.equal((await act(secretary, "recordSave", input)).id, id);
   await assert.rejects(act(secretary, "recordSave", { ...input, operationId: randomUUID() }), duplicate);

@@ -1,3 +1,4 @@
+import { milliseconds } from "./event-participation-model.mjs";
 import { attendanceStatistics, attendanceBreakdown, ratio, COMPLAINT_STATUSES, complaintStatusKey } from "./reporting-model.mjs";
 
 export const MANILA_OFFSET = 8 * 3600000;
@@ -10,6 +11,13 @@ export function midnight(value) {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const parsed = Date.parse(value + "T00:00:00+08:00");
   return Number.isFinite(parsed) && manilaDate(parsed) === value ? parsed : null;
+}
+export function completedActivity(row, cutoff) {
+  const status = typeof row?.status === "string" ? row.status.trim().toLowerCase() : "";
+  if (!["published", "archived", "completed"].includes(status)) return null;
+  const recorded = milliseconds(row.completedAtMs || row.completedAt);
+  const date = recorded || (status === "completed" && midnight(row.eventDate || row.archivedEventDate));
+  return date && date <= cutoff ? { date, recorded: recorded || 0 } : null;
 }
 export function monthPeriod(month) {
   const start = midnight(month + "-01");

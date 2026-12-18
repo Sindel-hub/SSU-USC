@@ -6,7 +6,7 @@ const { PDFDocument, PDFName } = require("../vendor/pdf-lib/pdf-lib-1.17.1.min.j
 const KINDS = ["council", "document"];
 const MAX_PDF_BYTES = 512 * 1024;
 
-function eligibleActivity(event, clock) {
+function documentActivityChoice(event, clock) {
   if (!event) return false;
   const status = String(event.status || "").trim().toLowerCase();
   if (status === "completed") return true;
@@ -61,16 +61,40 @@ async function activityChoices(db, clock) {
     }));
   const items = (await Promise.all(collections)).flat();
   return [...new Map(items.map(event => [event.source + "/" + event.id, event])).values()]
-    .filter(event => eligibleActivity(event, clock))
+    .filter(event => documentActivityChoice(event, clock))
     .map(event => ({ id: event.id, source: event.source, title: event.title, date: event.eventDate || event.archivedEventDate }))
     .sort((a, b) => (b.date || "").localeCompare(a.date || ""));
 }
+function councilActivityKey(record) {
+  const activity = record.event || record.activity;
+  return record.sourceKey || (activity?.id && activity?.source ? `council/${activity.source}/${activity.id}` : "");
+}
+
+async function completedCouncilActivities(db, clock) {
+  const { completedActivity } = await import("../shared/consolidated-reporting-model.mjs");
+  const now = clock();
+  const [events, programs, records] = await Promise.all([
+    ...["events", "programs"].map(source => queryRows(db.collection(source)
+      .select("title", "status", "eventDate", "archivedEventDate", "completedAtMs", "completedAt"), 1000)),
+    queryRows(db.collection("governance_records").where("kind", "==", "council").select("event", "activity.id", "activity.source", "sourceKey")),
+  ]);
+  const used = new Set(records.map(councilActivityKey));
+  return [["events", events], ["programs", programs]].flatMap(([source, rows]) => rows.flatMap(row => {
+    const completion = completedActivity(row, now);
+    return completion && !used.has(`council/${source}/${row.id}`)
+      ? [{ id: row.id, source, title: row.title, date: row.eventDate || row.archivedEventDate, completedAt: completion.date }] : [];
+  })).sort((a, b) => b.completedAt - a.completedAt || a.id.localeCompare(b.id));
+}
+
 function recordMutations({ db, clock }, { ref, get, audit }, { ROLES, DOCUMENT_CATEGORIES }) {
   async function linkedActivity(tx, input, completed = false) {
     if (!input) return null;
     const source = select(input.source, ["events", "programs"], "Choose an event or program.");
     const event = await get(tx, ref(source, input.id));
-    if (completed) requireState(eligibleActivity(event, clock), "Choose a completed event or program.");
+    if (completed) {
+      const { completedActivity } = await import("../shared/consolidated-reporting-model.mjs");
+      requireState(completedActivity(event, clock()), "Choose an event or program that has been officially completed.");
+    }
     return { ...event, source };
   }
   async function activitySnapshot(tx, event) {
@@ -107,7 +131,7 @@ function recordMutations({ db, clock }, { ref, get, audit }, { ROLES, DOCUMENT_C
   async function save(tx, who, data, upload) {
     const kind = select(data.kind, KINDS, "Choose a governance record type.");
     allow(who.position === ROLES.secretary);
-    const related = await linkedActivity(tx, data.event, kind === "council");
+    const related = await linkedActivity(tx, data.event, kind === "council" && !data.id);
     if (kind === "council") requireState(related, "Select the source event or program.");
     const unique = kind === "council" ? `council/${related.source}/${related.id}` : "";
     const operationId = id(data.operationId);
@@ -116,13 +140,26 @@ function recordMutations({ db, clock }, { ref, get, audit }, { ROLES, DOCUMENT_C
     const existing = (await tx.get(reference)).data();
     if (existing && !data.id) {
       if (existing.ownerUid === who.uid && existing.creationOperationId === operationId) return { id: recordId };
-      fail("already-exists", "An accomplishment report already exists for this source.");
+      fail("already-exists", "An accomplishment report already exists for this source. Open the existing record from Council Accomplishments.");
     }
     if (data.id) {
       requireState(existing && existing.kind === kind && ["draft", "returned"].includes(existing.status), "Only drafts and returned records may be edited.");
       allow(existing.term === who.term);
-      requireState((existing.sourceKey || "") === unique,
+      requireState((kind === "council" ? councilActivityKey(existing) : existing.sourceKey || "") === unique,
         "A referenced activity cannot be changed on an existing report.");
+    }
+    if (kind === "council" && !existing) {
+      // Older records may use a different document ID. The canonical ID above
+      // still serializes concurrent creates for the same source.
+      const records = db.collection("governance_records");
+      const matching = await Promise.all([
+        tx.get(records.where("sourceKey", "==", unique)),
+        tx.get(records.where("event.id", "==", related.id)),
+        tx.get(records.where("activity.id", "==", related.id)),
+      ]);
+      if (matching.some(({ docs }) => docs.some(doc => doc.data().kind === "council" && councilActivityKey(doc.data()) === unique))) {
+        fail("already-exists", "An accomplishment report already exists for this source. Open the existing record from Council Accomplishments.");
+      }
     }
     const meeting = data.meetingId && kind === "document" ? await get(tx, ref("governance_meetings", data.meetingId)) : null;
     if (meeting) allow(meeting.term === who.term);
@@ -203,4 +240,4 @@ function recordMutations({ db, clock }, { ref, get, audit }, { ROLES, DOCUMENT_C
   return { update, readAttachment };
 }
 
-module.exports = { readUpload, recordMutations, activityChoices, publicRecord };
+module.exports = { readUpload, recordMutations, activityChoices, completedCouncilActivities, publicRecord };
